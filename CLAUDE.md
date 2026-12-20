@@ -48,6 +48,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Install backend | `.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev]"` |
 | Update database | `.\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head` |
 | Create operator | `.\.venv\Scripts\python.exe -m app.cli create-operator you@example.com` |
+| Rotate the master key | `.\.venv\Scripts\python.exe -m app.cli rotate-keys`, after the settings in `env.example` |
 | Run API | `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --port 8000` |
 | Backend tests | `.\.venv\Scripts\python.exe -m pytest backend` |
 | Backend lint | `.\.venv\Scripts\python.exe -m ruff check backend` |
@@ -66,10 +67,10 @@ Folders marked * arrive in a later phase.
 | Path | Contents |
 |---|---|
 | `backend/app/api/` | HTTP routes |
-| `backend/app/core/` | Settings, sign-in, encryption, SSRF-safe client |
+| `backend/app/core/` | Settings, sign-in, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
 | `backend/app/adapters/` | Email now; storage, queue, vector store and OCR later |
-| `backend/app/providers/` * | LLM, speech-to-text, text-to-speech |
+| `backend/app/providers/` | Provider adapters: connection test and model and voice lists now; generation and speech later |
 | `backend/app/ingestion/` * | Parsing, text quality, chunking, jobs |
 | `backend/app/rag/` * | Search, grounding, citations |
 | `backend/app/voice/` * | LiveKit voice worker |

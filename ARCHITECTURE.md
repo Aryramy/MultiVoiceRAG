@@ -85,7 +85,7 @@ Embedded Qdrant allows one process at a time, so the local API and worker share 
 
 ## 4. Multi-tenant schema
 
-Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Phase 1 built `users` to `invitations` and `audit_logs`; the rest arrive with their phase.
+Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: `users` to `invitations`, `provider_keys` and `audit_logs`; the rest arrive with their phase.
 
 ```mermaid
 erDiagram
@@ -107,11 +107,11 @@ erDiagram
 |---|---|---|
 | `users` | | email, password hash, encrypted two-step secret, operator flag |
 | `access_tokens`, `recovery_codes`, `sign_in_attempts` | | hashes only; sessions, two-step recovery, attempt limits |
-| `workspaces` | Own policy | name; later status, limits, retention days, allowed providers |
+| `workspaces` | Own policy | name, allowed providers (empty means all); later status, limits, retention days |
 | `memberships` | T | user, role (`admin`, `staff`, `client`); quota in Phase 4 |
 | `invitations` | T | email, role, token hash, expiry |
 | `presets` | T | persona, disclaimer, strictness, branding, starter prompts |
-| `provider_keys` | T | provider, endpoint, ciphertext, nonce, key version, capabilities |
+| `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
 | `documents` | T | file hash, visibility, language, state, pages processed and total |
 | `pages` | T | original text, source (`text` or `ocr`), quality, content hash |
 | `chunks` | T | original text, normalised text, page range, vector ID |
@@ -140,6 +140,7 @@ erDiagram
 | Search and download `internal` | Yes | Yes | No |
 | Search and download `admin_only` | Yes | No | No |
 | Manage documents, users, keys | Yes | No | No |
+| Set a workspace's allowed providers | Operator only | No | No |
 | See own conversations | Yes | Yes | Yes |
 | See others' conversations | Reported answers only | No | No |
 
@@ -236,6 +237,8 @@ sequenceDiagram
 
 - The master key lives outside the database and its backups. Losing it means every customer re-enters their keys.
 - Voice stays off until speech-to-text, LLM and text-to-speech all work.
+- A key is saved only if its connection test passes. The test lists models and never generates.
+- Master-key rotation: new key and version in the settings, old key kept, then `rotate-keys`. Backups made before it still need the old key.
 - Private endpoints are allowed only when the deployment flag marks the instance local or self-hosted.
 
 ## 8. Targets

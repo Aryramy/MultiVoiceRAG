@@ -32,9 +32,10 @@ Rewrite this file at the end of each session. Keep it under one page.
 
 ## Waiting on the user
 - Approval to start Phase 3
+- OCR comparison needs Google and Azure accounts, which are paid services. No account or key exists yet; ask first
 
 ## Next step
-Start Phase 3 in `TASKS.md` with the upload checks.
+Plan Phase 3 in `TASKS.md` and wait for approval. Build the upload checks first.
 
 ## Know before starting Phase 3
 - A new tenant table needs `TenantMixin`, grants, a forced row-level security policy and rows in the `two` fixture of `test_isolation.py`. `0002_provider_keys.py` is the latest example.
@@ -42,3 +43,4 @@ Start Phase 3 in `TASKS.md` with the upload checks.
 - The laptop clock was about 5 minutes slow, so authenticator codes were rejected. Sync the clock, or use a recovery code.
 - Another project on the laptop uses ports 3000 and 8000. This app ran on 3001 and 8001, with `VR_WEB_ORIGINS` and `VR_API_URL` set to match.
 - Phase 7: servers must keep their clocks synchronised.
+- The local database already has an operator and one workspace with three saved keys. Do not delete `var/`.
