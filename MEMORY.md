@@ -43,3 +43,13 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **F002 PGlite:** real PostgreSQL in WebAssembly, so row-level security can be checked on the laptop without an installer. It has one shared session and no real logins, so GitHub Actions remains the official check. It is not part of the project.
 - **D022 Public repository:** the code is at github.com/Aryramy/MultiVoiceRAG and is public by the user's choice. Replaces the private repository in the approved plan. Never commit customer names, real data, server addresses or internal notes.
 - **C001 Isolation checks proven:** on 2026-12-20 a branch with both isolation layers broken failed in GitHub Actions, while `main` passed. The branch was deleted.
+
+## 2026-12-20: Phase 2
+
+- **D023 Allowed providers:** set by the operator, seen by admins. It limits where customer data is sent. Empty means all.
+- **D024 Local model servers:** HTTPS only, also when private endpoints are allowed. Plain HTTP was offered and not chosen.
+- **D025 Keys:** one per provider per workspace, saved only if its connection test passes. The nonce is stored inside the encrypted value.
+- **D026 Rotation:** `VR_MASTER_KEY_VERSION` and `VR_PREVIOUS_MASTER_KEYS`, then `rotate-keys`. It goes one workspace at a time, so row-level security stays on. Old database backups still need the old key.
+- **D027 Adapters:** plain HTTPS calls through the SSRF-safe client, no provider SDKs. Only our own error codes are stored or shown, because provider messages can echo keys.
+- **B002 Gemini model sorting:** image, music, video and agent models showed as language models and speech-to-text, because the list marks them all `generateContent`. They are now excluded by name. Found on the first real key; `test_gemini_models_are_sorted_by_purpose` covers it.
+- **F003 Laptop clock:** about 5 minutes slow on this date, so correct authenticator codes were rejected. Check the clock before debugging two-step sign-in.

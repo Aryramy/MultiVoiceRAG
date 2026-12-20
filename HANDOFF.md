@@ -4,70 +4,41 @@ Rewrite this file at the end of each session. Keep it under one page.
 
 ## Current state
 - **Last updated:** 2026-12-20
-- **Phase:** 1 finished. Phase 2 not started
+- **Phase:** 2 finished. Phase 3 not started
 - **Git:** `main` is pushed to github.com/Aryramy/MultiVoiceRAG, a public repository
 
-## Built
-- Sign-in, two-step sign-in, password reset, invitations, three roles, workspace creation by the operator
-- Workspace isolation in the app and in PostgreSQL
-- English and Arabic interface for all of the above
-- GitHub Actions checks on every push
+## Built in Phase 2
+- Keys encrypted per record, with master-key versions and `python -m app.cli rotate-keys`
+- SSRF-safe client (`backend/app/core/safe_http.py`), used for every provider call
+- Adapters for OpenAI, Gemini, OpenRouter and OpenAI-compatible: connection test, model and voice lists only
+- Operator sets each workspace's allowed providers; admins manage keys, in English and Arabic
 
 ## Test results
 | Check | Result |
 |---|---|
-| Backend tests on SQLite and PGlite | 80 passed |
-| App filters switched off | 17 isolation tests fail, as they should |
-| Row-level security switched off on one table | 3 isolation tests fail, as they should |
-| GitHub Actions on `main`, with a normal PostgreSQL 17 server | Passed |
-| GitHub Actions on a branch with isolation broken | Failed, as it should |
-| Frontend lint, types and production build | Passed |
-| Operator and admin journey in the browser | Worked in both languages and at phone width |
+| Backend tests on the laptop (SQLite) | 136 passed, 9 PostgreSQL tests skipped |
+| GitHub Actions on `main`, PostgreSQL 17 and frontend build | Passed |
+| SSRF attacks, leak scan for a test key, key rotation | Passed (automated) |
+| Real connection: OpenAI, Gemini, OpenRouter | Each saved and listed models and voices |
+| Key screen in the browser, both languages and phone width | Worked |
 
 ## Not tested
-- Real email delivery over SMTP
-- The Arabic wording, which needs a fluent reader
-- LiveKit access from the office network (Phase 5)
+- **OpenAI-compatible: no real server or key.** Only the fake provider
+- Private endpoints with a real local model server
+- Rotation on a real deployment
+- Any generation, speech-to-text or text-to-speech call
+- That Gemini text models really transcribe: marked from their names
+- Arabic wording, real email over SMTP, LiveKit access
 
 ## Waiting on the user
-- Approval to start Phase 2
-- For Phase 2 testing: which provider keys they have (OpenAI, Gemini, OpenRouter). Keys are entered in the app, never in chat or files
+- Approval to start Phase 3
 
 ## Next step
-Start Phase 2 in `TASKS.md` with key encryption, rotation and the SSRF-safe client, then the provider adapters, then the key settings screen.
+Start Phase 3 in `TASKS.md` with the upload checks.
 
-## Know before starting Phase 2
-- `backend/app/core/crypto.py` does AES-256-GCM with a key version, but loads only one master key. Rotation must also cover `users.totp_secret`, which uses the same key.
-- `provider_keys` is a tenant table: use `TenantMixin`, and add grants, a forced row-level security policy and cross-workspace tests in the same migration. `test_isolation.py` covers new tenant models in some tests automatically; its `two` fixture needs a row for each.
-- Permission checks live in `backend/app/api/deps.py`. Use `AdminDep` for key routes, and `access.audit(...)` for every change.
-- API errors are short codes. Each one needs an `error_...` text in both languages in `frontend/lib/i18n.ts`.
-- Tests marked `postgres` are skipped on the laptop. They run in GitHub Actions, so a phase is not finished until that run passes.
-- The laptop has no local database yet. Run "Update database" and "Create operator" from `CLAUDE.md` before using the app.
-- No speech provider key exists yet. OpenRouter alone may not cover voice, so show which features each key unlocks.
-
----
-
-## Template for the next handoff
-
-```markdown
-## Current state
-- **Last updated:** YYYY-MM-DD
-- **Phase:**
-- **Branch and last commit:**
-
-## Done this session
--
-
-## Test results
-| Check | Command | Result |
-|---|---|---|
-
-## Not finished or not tested
--
-
-## Waiting on the user
--
-
-## Next step
-One specific action, with the files involved.
-```
+## Know before starting Phase 3
+- A new tenant table needs `TenantMixin`, grants, a forced row-level security policy and rows in the `two` fixture of `test_isolation.py`. `0002_provider_keys.py` is the latest example.
+- Model sorting is by name for OpenAI, Gemini and compatible servers. Confirm a model on first use.
+- The laptop clock was about 5 minutes slow, so authenticator codes were rejected. Sync the clock, or use a recovery code.
+- Another project on the laptop uses ports 3000 and 8000. This app ran on 3001 and 8001, with `VR_WEB_ORIGINS` and `VR_API_URL` set to match.
+- Phase 7: servers must keep their clocks synchronised.

@@ -29,18 +29,18 @@ One phase per session. Tick a box only after the check has been run. Each phase 
 - [x] Deliberately broken isolation turns the automated checks red
 
 ## Phase 2: Keys and models
-- [ ] AES-256-GCM encryption with key versions and rotation
-- [ ] SSRF-safe client for every admin-supplied endpoint
-- [ ] Adapters: OpenAI, Gemini, OpenRouter, OpenAI-compatible
-- [ ] Model and voice discovery, connection test, capability display
-- [ ] Allowed-provider list per workspace
-- [ ] Key settings screen in both languages
+- [x] AES-256-GCM encryption with key versions and rotation
+- [x] SSRF-safe client for every admin-supplied endpoint
+- [x] Adapters: OpenAI, Gemini, OpenRouter, OpenAI-compatible
+- [x] Model and voice discovery, connection test, capability display
+- [x] Allowed-provider list per workspace
+- [x] Key settings screen in both languages
 
 **Definition of Done**
-- [ ] Automated scan finds no test key in logs, responses, errors or audit entries
-- [ ] Private, loopback, link-local, metadata, redirect and DNS-rebinding attacks are blocked
-- [ ] Rotation keeps existing keys working
-- [ ] One real connection per available provider key is tested; untested providers are listed
+- [x] Automated scan finds no test key in logs, responses, errors or audit entries
+- [x] Private, loopback, link-local, metadata, redirect and DNS-rebinding attacks are blocked
+- [x] Rotation keeps existing keys working
+- [x] One real connection per available provider key is tested; untested providers are listed (OpenAI, Gemini and OpenRouter tested; OpenAI-compatible untested)
 
 ## Phase 3: Documents
 - [ ] Streamed upload with limits, file-type, ZIP-bomb and XXE checks
