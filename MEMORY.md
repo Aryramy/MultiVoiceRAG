@@ -41,3 +41,5 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **B001 Connection held during sign-in:** the attempt limiter left a transaction open, so one request could hold a connection while its background email job needed another. It now commits before continuing. Found by running the API tests on PGlite, which allows one transaction at a time.
 - **F001 Script policy:** office policy blocks unsigned `.ps1` files. Use Python or `npm.cmd`, and do not try to bypass it.
 - **F002 PGlite:** real PostgreSQL in WebAssembly, so row-level security can be checked on the laptop without an installer. It has one shared session and no real logins, so GitHub Actions remains the official check. It is not part of the project.
+- **D022 Public repository:** the code is at github.com/Aryramy/MultiVoiceRAG and is public by the user's choice. Replaces the private repository in the approved plan. Never commit customer names, real data, server addresses or internal notes.
+- **C001 Isolation checks proven:** on 2026-12-20 a branch with both isolation layers broken failed in GitHub Actions, while `main` passed. The branch was deleted.

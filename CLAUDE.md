@@ -24,6 +24,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 - Never log, return or commit API keys, tokens, passwords or document contents.
 - Outbound calls to admin-supplied URLs go through the SSRF-safe client.
 - Only fake or public data in tests, GitHub and LiveKit Cloud.
+- The GitHub repository is public. Never commit customer names, server addresses or internal notes.
 
 ### Product
 - Text and voice share one answering pipeline. No separate grounding path for voice.

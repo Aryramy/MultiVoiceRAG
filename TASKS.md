@@ -10,7 +10,7 @@ One phase per session. Tick a box only after the check has been run. Each phase 
 - [x] User confirms their employer allows this project and GitHub pushes from the laptop
 - [x] Check that Python packages, npm packages and GitHub are reachable
 - [x] Initialise Git with `.gitignore`
-- [ ] Create a private GitHub repository with the user's approval
+- [x] Create a GitHub repository (public, by the user's choice)
 - [x] Scaffold FastAPI and Next.js, with English/Arabic and LTR/RTL from the start
 - [x] Settings and adapter selection from environment variables
 - [x] Database models and migrations for SQLite and PostgreSQL
@@ -20,13 +20,13 @@ One phase per session. Tick a box only after the check has been run. Each phase 
 - [x] Workspace scoping in the app and row-level security in PostgreSQL
 - [x] Sign-in provider interface (no single sign-on implementation)
 - [x] Write the GitHub Actions file: lint, tests, migrations, isolation tests on PostgreSQL
-- [ ] First GitHub Actions run passes
+- [x] First GitHub Actions run passes
 
 **Definition of Done**
 - [x] App starts on the laptop without admin rights or Docker
 - [x] Cross-workspace read, write, update and delete are blocked on SQLite and PostgreSQL
 - [x] PostgreSQL tests still block access with app-level filters switched off (run on PGlite, a WebAssembly build of PostgreSQL)
-- [ ] A deliberately broken isolation test turns the automated checks red (done on the laptop; still to do in GitHub Actions)
+- [x] Deliberately broken isolation turns the automated checks red
 
 ## Phase 2: Keys and models
 - [ ] AES-256-GCM encryption with key versions and rotation

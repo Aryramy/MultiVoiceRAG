@@ -4,14 +4,14 @@ Rewrite this file at the end of each session. Keep it under one page.
 
 ## Current state
 - **Last updated:** 2026-12-20
-- **Phase:** 1. Built and tested on the laptop. Not finished: GitHub steps remain
-- **Git:** initialised on `main`, nothing committed or pushed
+- **Phase:** 1 finished. Phase 2 not started
+- **Git:** `main` is pushed to github.com/Aryramy/MultiVoiceRAG, a public repository
 
 ## Built
 - Sign-in, two-step sign-in, password reset, invitations, three roles, workspace creation by the operator
 - Workspace isolation in the app and in PostgreSQL
 - English and Arabic interface for all of the above
-- GitHub Actions file, not run yet
+- GitHub Actions checks on every push
 
 ## Test results
 | Check | Result |
@@ -19,21 +19,22 @@ Rewrite this file at the end of each session. Keep it under one page.
 | Backend tests on SQLite and PGlite | 80 passed |
 | App filters switched off | 17 isolation tests fail, as they should |
 | Row-level security switched off on one table | 3 isolation tests fail, as they should |
+| GitHub Actions on `main`, with a normal PostgreSQL 17 server | Passed |
+| GitHub Actions on a branch with isolation broken | Failed, as it should |
 | Frontend lint, types and production build | Passed |
 | Operator and admin journey in the browser | Worked in both languages and at phone width |
 
 ## Not tested
-- A normal PostgreSQL server with separate owner and app accounts; GitHub Actions will do this
 - Real email delivery over SMTP
 - The Arabic wording, which needs a fluent reader
 - LiveKit access from the office network (Phase 5)
 
 ## Waiting on the user
-- An empty private GitHub repository and its address (the `gh` command is not installed)
-- Approval to commit and push. The employer's permission is confirmed
+- Approval to start Phase 2
+- For Phase 2 testing: which provider keys they have (OpenAI, Gemini, OpenRouter). Keys are entered in the app, never in chat or files
 
 ## Next step
-Commit, create the private repository, push, and get the first GitHub Actions run green. Then break an isolation test on a branch to confirm the checks go red. Phase 1 is finished after that.
+Start Phase 2 in `TASKS.md` with key encryption, rotation and the SSRF-safe client. `backend/app/core/crypto.py` already does AES-256-GCM with a key version, but holds only one key.
 
 ---
 
