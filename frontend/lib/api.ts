@@ -9,6 +9,28 @@ export type Me = {
   workspaces: { id: string; name: string; role: Role }[];
 };
 
+export type Provider = "openai" | "gemini" | "openrouter" | "compatible";
+export const providers: Provider[] = ["openai", "gemini", "openrouter", "compatible"];
+export type Capability = "llm" | "stt" | "tts";
+
+export type ProviderKey = {
+  provider: Provider;
+  endpoint: string | null;
+  masked_key: string;
+  allowed: boolean;
+  capabilities: Capability[];
+  models: { id: string; capabilities: Capability[] }[];
+  voices: string[];
+  checked_at: string;
+  error: string | null;
+};
+
+export type Providers = {
+  allowed: Provider[];
+  keys: ProviderKey[];
+  features: Record<Capability | "chat" | "voice", boolean>;
+};
+
 /** `code` is a short error name that lib/i18n translates. */
 export class ApiError extends Error {
   constructor(

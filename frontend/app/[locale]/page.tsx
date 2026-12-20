@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SignedInPage } from "@/components/session";
 import { Field, Form, useText } from "@/components/ui";
-import { api, type Me } from "@/lib/api";
+import { api, type Me, type Provider, providers } from "@/lib/api";
 
 export default function HomePage() {
   return <SignedInPage>{(me) => <Home me={me} />}</SignedInPage>;
@@ -35,9 +35,53 @@ function Home({ me }: { me: Me }) {
   );
 }
 
+type OperatorWorkspace = { id: string; name: string; allowed_providers: Provider[] | null };
+
+function Allowed({
+  workspace,
+  reload,
+}: {
+  workspace: OperatorWorkspace;
+  reload: () => Promise<void>;
+}) {
+  const { t } = useText();
+  const [done, setDone] = useState(false);
+  return (
+    <details>
+      <summary>{t("allowedProviders")}</summary>
+      <p className="muted">{t("allowedText")}</p>
+      <Form
+        action={t("save")}
+        onSubmit={async (values) => {
+          setDone(false);
+          const chosen = providers.filter((provider) => provider in values);
+          // Everything ticked is stored as "no limit".
+          await api("PUT", `/operator/workspaces/${workspace.id}/providers`, {
+            allowed: chosen.length === providers.length ? null : chosen,
+          });
+          await reload();
+          setDone(true);
+        }}
+      >
+        {providers.map((provider) => (
+          <label key={provider} className="check">
+            <input
+              type="checkbox"
+              name={provider}
+              defaultChecked={workspace.allowed_providers?.includes(provider) ?? true}
+            />
+            {t(`provider_${provider}`)}
+          </label>
+        ))}
+      </Form>
+      <p role="status">{done && t("saved")}</p>
+    </details>
+  );
+}
+
 function Operator() {
   const { t } = useText();
-  const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
+  const [workspaces, setWorkspaces] = useState<OperatorWorkspace[]>([]);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const load = useCallback(async () => {
     setWorkspaces(await api("GET", "/operator/workspaces"));
@@ -54,6 +98,7 @@ function Operator() {
           {workspaces.map((workspace) => (
             <li key={workspace.id}>
               <bdi>{workspace.name}</bdi>
+              <Allowed workspace={workspace} reload={load} />
             </li>
           ))}
         </ul>

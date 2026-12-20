@@ -198,3 +198,46 @@ button:disabled {
 code {
   overflow-wrap: anywhere;
 }
+
+h3 {
+  margin-block: 0 0.25rem;
+  font-size: 1rem;
+}
+
+.provider {
+  padding-block: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.provider bdi {
+  overflow-wrap: anywhere;
+}
+
+summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.scroll {
+  max-block-size: 16rem;
+  overflow-y: auto;
+}
+
+.features {
+  margin-block-end: 1rem;
+}
+
+.list details {
+  flex-basis: 100%;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
+}
+
+input[type="checkbox"] {
+  inline-size: auto;
+}

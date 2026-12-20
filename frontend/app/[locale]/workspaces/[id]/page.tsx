@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ProviderSettings } from "@/components/providers";
 import { SignedInPage } from "@/components/session";
 import { ErrorText, Field, Form, useAction, useText } from "@/components/ui";
 import { api, ApiError, type Role, roles } from "@/lib/api";
@@ -34,7 +35,12 @@ function WorkspaceView({ id }: { id: string }) {
         <p className="muted">{t("yourRole", { role: t(`role_${workspace.role}`) })}</p>
         <p>{t("nothingYet")}</p>
       </section>
-      {workspace.role === "admin" && <People id={workspace.id} />}
+      {workspace.role === "admin" && (
+        <>
+          <ProviderSettings id={workspace.id} />
+          <People id={workspace.id} />
+        </>
+      )}
     </>
   );
 }
