@@ -1,16 +1,27 @@
 """One workspace must never reach another. A failure here blocks release."""
 
 import uuid
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, func, insert, select, text, update
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.models import (
     AuditLog,
     Base,
+    Chunk,
+    DeletionLedger,
+    Document,
+    DocumentVersion,
+    EmbeddingSpace,
+    IngestionJob,
     Invitation,
     Membership,
+    OcrCache,
+    OcrSettings,
+    OcrUsage,
+    Page,
     Provider,
     ProviderKey,
     Role,
@@ -21,12 +32,15 @@ from app.db.models import (
 from app.db.session import Scope, ScopeError
 
 TENANT_MODELS = TenantMixin.__subclasses__()
+# Append-only or partly frozen: the app role has no full UPDATE or DELETE on these.
+RESTRICTED = {"audit_logs", "deletion_ledger"}
+CHANGEABLE = sorted({m.__tablename__ for m in TENANT_MODELS} - RESTRICTED)
 
 
 @pytest.fixture
 async def two(database):
-    """Workspaces A and B, each with one member, invitation and audit entry."""
-    from datetime import UTC, datetime, timedelta
+    """Workspaces A and B, each with exactly one row in every tenant table."""
+    now = datetime.now(UTC)
 
     result = []
     for name in ("A", "B"):
@@ -51,12 +65,56 @@ async def two(database):
                         email="x@example.com",
                         role=Role.CLIENT.value,
                         token_hash=uuid.uuid4().hex,
-                        expires_at=datetime.now(UTC) + timedelta(hours=1),
+                        expires_at=now + timedelta(hours=1),
                     ),
                     AuditLog(action="test"),
                     ProviderKey(
                         provider=Provider.OPENAI.value, secret="v1:x", key_version=1, hint=""
                     ),
+                    OcrCache(
+                        file_sha256="0" * 64,
+                        page_number=1,
+                        ocr_provider="x",
+                        ocr_model_version="x",
+                        prompt_version="1",
+                        result={},
+                    ),
+                    OcrUsage(month=date(2026, 12, 1)),
+                    OcrSettings(provider=Provider.OPENAI.value, model="x"),
+                    DeletionLedger(target_type="document", target_id=uuid.uuid4()),
+                ]
+            )
+            document = Document(id=uuid.uuid4(), title="x", visibility="internal")
+            session.add(document)
+            await session.flush()
+            version = DocumentVersion(
+                id=uuid.uuid4(),
+                document_id=document.id,
+                kind="txt",
+                state="queued",
+                upload_expires_at=now,
+            )
+            session.add(version)
+            await session.flush()
+            session.add_all(
+                [
+                    Page(
+                        version_id=version.id,
+                        page_number=1,
+                        source="text",
+                        text="x",
+                        content_hash="x",
+                    ),
+                    Chunk(
+                        version_id=version.id,
+                        page_start=1,
+                        page_end=1,
+                        ordinal=0,
+                        text="x",
+                        normalised_text="x",
+                        vector_id=uuid.uuid4(),
+                    ),
+                    IngestionJob(version_id=version.id),
                 ]
             )
             await session.commit()
@@ -155,6 +213,87 @@ async def test_pooled_connections_do_not_keep_the_last_workspace(database, two):
             assert [w.id for w in await session.scalars(select(Workspace))] == [scope.workspace_id]
 
 
+async def test_rows_cannot_hang_from_another_workspaces_parent(database, two):
+    a, b = two
+    async with database.session(b) as session:
+        document = await session.scalar(select(Document.id))
+        version = await session.scalar(select(DocumentVersion.id))
+    children = [
+        DocumentVersion(
+            document_id=document, kind="txt", state="queued", upload_expires_at=datetime.now(UTC)
+        ),
+        Page(version_id=version, page_number=9, source="text", text="x", content_hash="x"),
+        Chunk(
+            version_id=version,
+            page_start=9,
+            page_end=9,
+            ordinal=0,
+            text="x",
+            normalised_text="x",
+            vector_id=uuid.uuid4(),
+        ),
+    ]
+    for child in children:
+        async with database.session(a) as session:
+            session.add(child)
+            with pytest.raises(IntegrityError):
+                await session.commit()
+
+
+async def test_only_one_version_is_searchable_and_it_names_its_vector_space(database, two):
+    a, _ = two
+    async with database.session(a) as session:
+        first = await session.scalar(select(DocumentVersion))
+        first.state = "searchable"
+        with pytest.raises(IntegrityError):
+            await session.commit()
+    async with database.session(a) as session:
+        space = EmbeddingSpace(
+            id=uuid.uuid4(),
+            embedding_provider="fake",
+            embedding_model=uuid.uuid4().hex,
+            embedding_dim=8,
+            collection_version=1,
+        )
+        session.add(space)
+        await session.flush()
+        first = await session.scalar(select(DocumentVersion))
+        first.state, first.embedding_space_id = "searchable", space.id
+        first.published_at = datetime.now(UTC)
+        await session.commit()
+        session.add(
+            DocumentVersion(
+                document_id=first.document_id,
+                kind="txt",
+                state="searchable",
+                upload_expires_at=datetime.now(UTC),
+                published_at=datetime.now(UTC),
+                embedding_space_id=space.id,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+
+
+async def test_same_vector_space_is_stored_once(database, two):
+    model = uuid.uuid4().hex
+    for expected_failure in (False, True):
+        async with database.session(two[0]) as session:
+            session.add(
+                EmbeddingSpace(
+                    embedding_provider="fake",
+                    embedding_model=model,
+                    embedding_dim=8,
+                    collection_version=1,
+                )
+            )
+            if expected_failure:
+                with pytest.raises(IntegrityError):
+                    await session.commit()
+            else:
+                await session.commit()
+
+
 # Layer 2: PostgreSQL alone. Raw SQL skips every filter in the app.
 
 
@@ -163,18 +302,16 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
     a, b = two
     other = {"other": b.workspace_id}
     async with database.session(a) as session:
-        for table in ("memberships", "invitations", "audit_logs", "provider_keys"):
+        for table in (m.__tablename__ for m in TENANT_MODELS):
             rows = await session.execute(text(f"SELECT workspace_id FROM {table}"))
             assert {r[0] for r in rows} == {a.workspace_id}, table
         assert (await session.execute(text("SELECT id FROM workspaces"))).all() == [
             (a.workspace_id,)
         ]
         for statement in (
-            "UPDATE memberships SET role = 'client' WHERE workspace_id = :other",
-            "DELETE FROM memberships WHERE workspace_id = :other",
-            "DELETE FROM invitations WHERE workspace_id = :other",
-            "UPDATE provider_keys SET endpoint = 'x' WHERE workspace_id = :other",
-            "DELETE FROM provider_keys WHERE workspace_id = :other",
+            *(f"UPDATE {t} SET id = id WHERE workspace_id = :other" for t in CHANGEABLE),
+            *(f"DELETE FROM {t} WHERE workspace_id = :other" for t in CHANGEABLE),
+            "UPDATE deletion_ledger SET attempts = 9 WHERE workspace_id = :other",
             "UPDATE workspaces SET name = 'taken' WHERE id = :other",
         ):
             assert (await session.execute(text(statement), other)).rowcount == 0, statement
@@ -190,6 +327,13 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
         "INSERT INTO workspaces (id, name, created_at) VALUES (gen_random_uuid(), 'x', now())",
         "UPDATE audit_logs SET action = 'hidden'",
         "DELETE FROM audit_logs",
+        "DELETE FROM deletion_ledger",
+        "UPDATE deletion_ledger SET target_id = gen_random_uuid()",
+        "UPDATE deletion_ledger SET storage_key = 'x'",
+        "UPDATE deletion_ledger SET workspace_id = :other",
+        "UPDATE documents SET workspace_id = :other",
+        "UPDATE embedding_spaces SET embedding_dim = 9",
+        "DELETE FROM embedding_spaces",
         "ALTER TABLE memberships DISABLE ROW LEVEL SECURITY",
     ],
 )
@@ -206,7 +350,7 @@ async def test_postgres_refuses_forbidden_writes(database, two, statement):
 @pytest.mark.postgres
 async def test_postgres_shows_nothing_without_a_workspace(database, two):
     async with database.session() as session:
-        for table in ("memberships", "invitations", "audit_logs", "provider_keys", "workspaces"):
+        for table in (*(m.__tablename__ for m in TENANT_MODELS), "workspaces"):
             assert await session.scalar(text(f"SELECT count(*) FROM {table}")) == 0, table
 
 
@@ -222,3 +366,18 @@ async def test_every_tenant_table_is_protected(database):
             text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
         )
         assert unsafe is False
+
+
+@pytest.mark.postgres
+async def test_deletion_progress_can_be_recorded(database, two):
+    async with database.session(two[0]) as session:
+        changed = await session.execute(
+            update(DeletionLedger).values(
+                attempts=DeletionLedger.attempts + 1,
+                last_error="storage_unreachable",
+                next_retry_at=datetime.now(UTC),
+                completed_at=None,
+            )
+        )
+        assert changed.rowcount == 1
+        await session.commit()

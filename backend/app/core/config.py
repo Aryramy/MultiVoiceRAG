@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     attempts_per_account: int = 5
     attempts_per_address: int = 50
 
+    max_upload_bytes: int = Field(default=200 * 1024 * 1024, gt=0)
+    upload_reservation_minutes: int = Field(default=60, gt=0)
+    upload_max_minutes: int = Field(default=60, gt=0)
+    upload_idle_seconds: float = Field(default=60, gt=0)
+    # Limits for the separate process that opens an untrusted file.
+    file_check_seconds: int = Field(default=60, gt=0)
+    file_check_memory_mb: int = Field(default=512, gt=0)
+
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"
     smtp_host: str = ""

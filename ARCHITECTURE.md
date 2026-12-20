@@ -9,14 +9,15 @@ The v1 design as approved on 2026-12-20. Changing a locked decision needs the us
 | Hosting | Own servers in Europe, Docker Compose | We own patching, monitoring and recovery |
 | Files and backups | Managed S3-compatible bucket in Europe | The one exception to own servers |
 | Tenancy | Operator creates each workspace and invoices manually | No self-serve sign-up |
-| Keys | Workspace admin supplies LLM, speech-to-text and text-to-speech keys; no platform fallback | Nothing works until a key is added; voice may need a second provider |
-| Platform-paid | OCR, embeddings, servers, storage | Needs hard caps per workspace |
+| Keys | Workspace admin supplies LLM, speech-to-text, text-to-speech and OCR access; no platform fallback | Nothing works until a key is added; voice may need a second provider |
+| Platform-paid | Embeddings, servers, storage | Needs hard caps per workspace |
 | Local models | Only when a deployment flag marks the instance local or self-hosted | Hosted customers cannot use laptop models |
 | Users | Invited and signed in, with per-user quotas | No public widget |
 | Sign-in | Established library, email invitation and password; two-step sign-in required for admins | No single sign-on |
 | Sensitive data | Identifiable patient records prohibited by terms and confirmed at upload | No automatic detection |
 | Documents | PDF, DOCX, TXT, Markdown; up to 1,000 pages or 200 MB | Other formats wait |
-| OCR | Managed service on our account; estimate first; cached by file hash within a workspace | Vendor sees scanned pages and must be disclosed |
+| OCR | The workspace's own vision-capable provider, behind a replaceable interface; estimate and approval first; monthly page cap; cached within a workspace | Provider sees scanned pages and must be disclosed; a model can return plausible but wrong text without a confidence score |
+| Local only | `workspaces.strict_local_only` blocks every outside AI call: LLM, speech, embeddings and OCR | No cloud models for that workspace |
 | Embeddings | One self-hosted multilingual model for every workspace | Slow bulk indexing without a GPU |
 | Voice | Cascaded, over self-hosted LiveKit; hands-free, push-to-talk, interruption | No realtime speech-to-speech |
 | Arabic voice | Beta. Understands MSA, targets Gulf, replies in MSA | No Gulf support promise until a fluent speaker signs off |
@@ -48,7 +49,7 @@ flowchart LR
   VW -->|Authenticated API| P
   A --> S3[(S3-compatible bucket)]
   IW --> S3
-  IW --> OCR[OCR service]
+  IW --> OCR[Customer's vision provider for OCR]
   A --> LLM[Customer's LLM provider]
   VW --> SP[Customer's speech providers]
 ```
@@ -85,7 +86,7 @@ Embedded Qdrant allows one process at a time, so the local API and worker share 
 
 ## 4. Multi-tenant schema
 
-Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: `users` to `invitations`, `provider_keys` and `audit_logs`; the rest arrive with their phase.
+Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: everything except `presets`, `conversations` to `citations`, `answer_reports` and `usage_events`, which arrive with their phase. Rows below a document also carry the workspace in their foreign key, so they cannot point at another workspace's parent.
 
 ```mermaid
 erDiagram
@@ -94,9 +95,11 @@ erDiagram
   WORKSPACE ||--|| PRESET : uses
   WORKSPACE ||--o{ PROVIDER_KEY : owns
   WORKSPACE ||--o{ DOCUMENT : owns
-  DOCUMENT ||--o{ PAGE : contains
-  DOCUMENT ||--o{ CHUNK : contains
-  DOCUMENT ||--o{ INGESTION_JOB : processed_by
+  DOCUMENT ||--o{ DOCUMENT_VERSION : has
+  DOCUMENT_VERSION ||--o{ PAGE : contains
+  DOCUMENT_VERSION ||--o{ CHUNK : contains
+  DOCUMENT_VERSION ||--o| INGESTION_JOB : processed_by
+  EMBEDDING_SPACE ||--o{ DOCUMENT_VERSION : indexes
   WORKSPACE ||--o{ CONVERSATION : owns
   CONVERSATION ||--o{ MESSAGE : contains
   MESSAGE ||--o{ CITATION : has
@@ -107,21 +110,24 @@ erDiagram
 |---|---|---|
 | `users` | | email, password hash, encrypted two-step secret, operator flag |
 | `access_tokens`, `recovery_codes`, `sign_in_attempts` | | hashes only; sessions, two-step recovery, attempt limits |
-| `workspaces` | Own policy | name, allowed providers (empty means all); later status, limits, retention days |
+| `workspaces` | Own policy | name, allowed providers (empty means all), `strict_local_only`, OCR pages per month; changed by the operator only; later status, retention days |
 | `memberships` | T | user, role (`admin`, `staff`, `client`); quota in Phase 4 |
 | `invitations` | T | email, role, token hash, expiry |
 | `presets` | T | persona, disclaimer, strictness, branding, starter prompts |
 | `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
-| `documents` | T | file hash, visibility, language, state, pages processed and total |
+| `documents` | T | title, visibility, deleted time |
+| `document_versions` | T | upload reservation and expiry, file hash, storage key, state, pages, language, embedding space; at most one `searchable` per document |
 | `pages` | T | original text, source (`text` or `ocr`), quality, content hash |
 | `chunks` | T | original text, normalised text, page range, vector ID |
-| `ingestion_jobs` | T | state, next page, attempts, lease expiry, error code |
-| `ocr_cache` | T | file hash, page, engine, result |
+| `ingestion_jobs` | T | state, next page, attempts, lease token and expiry, OCR pages reserved, error code |
+| `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
+| `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
+| `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider and model |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source |
 | `answer_reports` | T | message, reporter, reason |
 | `usage_events` | T | user, kind, quantity, latency, provider |
 | `audit_logs` | T | actor, action, target, time; never secrets |
-| `deletion_ledger` | T | target, requested, completed; copied outside backups |
+| `deletion_ledger` | T | target, requested, attempts, last error, next retry, completed; no delete right and the target cannot be changed; copied outside backups |
 
 ### Isolation
 
@@ -176,8 +182,15 @@ flowchart TD
   M -->|No| R[Make new version searchable and remove the old one]
 ```
 
+- **Upload:** two steps. The first records the name, visibility and patient-data confirmation, and returns a reservation that expires and works once, for that admin only. The second streams the file to quarantine, counting bytes as they arrive.
+- **File checks** run in a separate process with no app secrets, a time limit and a memory limit. Linux enforces memory exactly; Windows watches it, so a sudden spike can pass briefly.
+- **Leases:** every batch save first updates the job row, and only if the worker still holds an unexpired lease by the database's clock. The row stays locked until pages and progress commit together.
+- **Vectors:** a lease cannot protect Qdrant. Points carry the workspace, document, version, visibility and attempt number. Retries delete by version and page range, for their own and earlier attempts only. Search accepts only points that match a committed chunk of a `searchable` version.
+- **Embedded Qdrant:** one client per process, owned by the API and shared with its worker. Kill tests start, kill and restart one process at a time.
 - Progress is saved after every batch. Writes are repeatable, so a restarted worker resumes safely.
 - The old version stays searchable until the replacement is complete. v1 offers no rollback.
+- **Vision OCR (3C):** one page at a time at up to 200 DPI and 2,000 pixels, no tools, fixed output schema, page images treated as untrusted. Temperature depends on the model: 0 where the provider recommends it; otherwise the default, with low thinking effort and the strict schema. No model is refused for rejecting `temperature=0`.
+- **Gemini free tier:** Google may use free-tier content to improve its products. Use it only with public or synthetic pages, never workspace data.
 - **Deletion:** search access ends at once. Files, text, vectors and OCR cache go within 24 hours, backups within 30 days. The deletion ledger is replayed after every restore.
 
 ## 6. Answering (text and voice)
@@ -245,7 +258,7 @@ sequenceDiagram
 
 | Item | Target |
 |---|---|
-| OCR allowance | 2,000 pages per workspace per month, operator adjustable |
+| OCR page cap | 2,000 pages per workspace per month, operator adjustable |
 | Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile; to be measured |
 | Recovery | lose at most 1 hour of data, online within 4 hours |
 
@@ -253,8 +266,8 @@ sequenceDiagram
 
 | Choice | Decide in |
 |---|---|
-| OCR service: compare Google and Azure on Arabic scans and tables | Phase 3 |
-| Embedding model: BGE-M3 is the first candidate; measure Arabic quality and CPU speed | Phase 3 |
+| Which vision models read Arabic scans and tables well enough | Phase 3C |
+| Embedding model: BGE-M3 is the first candidate; measure Arabic quality and CPU speed | Phase 3D |
 | Server and bucket vendors | Phase 7 |
 
 v1 defines interfaces for realtime voice and sign-in providers but ships no v2 implementation.

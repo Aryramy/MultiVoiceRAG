@@ -6,9 +6,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.api.auth import router as auth_router
 from app.api.deps import Services
+from app.api.documents import router as document_router
 from app.api.providers import router as provider_router
 from app.api.workspaces import operator_router
 from app.api.workspaces import router as workspace_router
@@ -16,15 +18,18 @@ from app.core.config import Settings
 from app.core.crypto import build_box
 from app.core.safe_http import SafeClient
 from app.db.session import Database
+from app.ingestion.uploads import expire_all_uploads
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_url)
+    files = build_files(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        await expire_all_uploads(database, files)
         yield
         await database.close()
 
@@ -39,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mailer=build_mailer(settings),
         box=build_box(settings),
         http=SafeClient(settings.allow_private_endpoints),
+        files=files,
     )
 
     @app.middleware("http")
@@ -67,4 +73,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspace_router)
     app.include_router(operator_router)
     app.include_router(provider_router)
+    app.include_router(document_router)
     return app
