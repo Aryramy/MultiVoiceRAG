@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-20
-- **Phase:** 3A built, waiting for its pull request to be merged. 3B not started
+- **Phase:** 3A built, waiting for its pull request to be opened and merged. 3B not started
 - **Git:** branch `phase-3a-upload-foundation` on github.com/Aryramy/MultiVoiceRAG, a public repository
 
 ## Built in 3A
@@ -22,7 +22,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Real local server: 200 MB accepted, one byte more refused | Passed; API memory rose by 10 MB |
 | Dropped connection on a real server | Upload closed, nothing left on disk |
 | Migration on a database with data, down and up again (SQLite) | Passed |
-| GitHub Actions, with PostgreSQL 17 and the frontend build | See the pull request |
+| GitHub Actions on the branch, with PostgreSQL 17 and the frontend build | Passed |
 
 ## Not tested
 - Upload from a browser: there is no screen until 3D
@@ -34,7 +34,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - From Phase 2: an OpenAI-compatible server, rotation on a real deployment, real email, LiveKit
 
 ## Waiting on the user
-- Review and merge the 3A pull request
+- Open, review and merge the 3A pull request. The laptop has no `gh`, and the built-in browser is not signed in to GitHub
 - Approval to start 3B, in a new session from the updated `main`
 
 ## Next step

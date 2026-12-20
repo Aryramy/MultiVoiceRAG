@@ -57,7 +57,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 **Definition of Done**
 - [x] Malicious sample files are rejected and leave nothing on disk
 - [x] A worker that lost its lease cannot write (SQLite)
-- [ ] The same isolation and lease tests pass on PostgreSQL in GitHub Actions
+- [x] The same isolation and lease tests pass on PostgreSQL in GitHub Actions
 
 ### 3B: Parsing and worker
 - [ ] PDF, DOCX, TXT and Markdown parsing, without joining neighbouring words
