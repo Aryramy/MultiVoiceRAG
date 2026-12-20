@@ -1,14 +1,16 @@
 """Who is asking, and what they may reach. Every permission check is here."""
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.files import FileStore
 from app.adapters.mailer import Mailer
 from app.core.config import Settings
 from app.core.crypto import SecretBox
@@ -29,6 +31,9 @@ class Services:
     mailer: Mailer
     box: SecretBox
     http: SafeClient
+    files: FileStore
+    # One file check at a time, so several uploads cannot use up the memory together.
+    check_slot: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
 
 
 def get_services(request: Request) -> Services:
@@ -128,11 +133,15 @@ class Access:
     user: User
     role: Role
 
+    def __post_init__(self) -> None:
+        # A rollback expires `user`, and reading it again would need a query.
+        self.user_id = self.user.id
+
     def audit(self, action: str, target_id: uuid.UUID | None = None) -> None:
         self.session.add(
             AuditLog(
                 workspace_id=self.workspace_id,
-                actor_id=self.user.id,
+                actor_id=self.user_id,
                 action=action,
                 target_id=target_id,
             )

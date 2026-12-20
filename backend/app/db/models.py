@@ -1,7 +1,7 @@
 """Tables. Anything using TenantMixin must also get a row-level security policy in its migration."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID
@@ -11,11 +11,14 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     MetaData,
     String,
     Text,
     UniqueConstraint,
+    false,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
@@ -37,6 +40,44 @@ class Provider(StrEnum):
 
 
 PROVIDER_CHECK = "provider IN ('openai', 'gemini', 'openrouter', 'compatible')"
+
+
+class Visibility(StrEnum):
+    PUBLIC = "public"
+    INTERNAL = "internal"
+    ADMIN_ONLY = "admin_only"
+
+
+class FileKind(StrEnum):
+    PDF = "pdf"
+    DOCX = "docx"
+    TXT = "txt"
+    MD = "md"
+
+
+class VersionState(StrEnum):
+    AWAITING_UPLOAD = "awaiting_upload"
+    RECEIVING = "receiving"
+    EXPIRED = "expired"
+    REJECTED = "rejected"
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    AWAITING_OCR = "awaiting_ocr"
+    FAILED = "failed"
+    SEARCHABLE = "searchable"
+    SUPERSEDED = "superseded"
+
+
+class JobState(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    PAUSED = "paused"
+    DONE = "done"
+    FAILED = "failed"
+
+
+def _one_of(column: str, values: type[StrEnum]) -> str:
+    return f"{column} IN ({', '.join(repr(v.value) for v in values)})"
 
 
 class Base(DeclarativeBase):
@@ -105,6 +146,9 @@ class Workspace(Base):
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
     # Providers the operator permits. NULL permits all of them.
     allowed_providers: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    # Privacy gate for the whole workspace: language, speech, embedding and OCR calls alike.
+    strict_local_only: Mapped[bool] = mapped_column(default=False, server_default=false())
+    ocr_pages_per_month: Mapped[int] = mapped_column(default=2000, server_default=text("2000"))
 
 
 class ProviderKey(TenantMixin, Base):
@@ -166,3 +210,227 @@ class AuditLog(TenantMixin, Base):
     action: Mapped[str] = mapped_column(String(60))
     target_id: Mapped[uuid.UUID | None] = mapped_column(GUID)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+def _child_of(parent: str, column: str) -> ForeignKeyConstraint:
+    """Includes the workspace, so a row cannot point at another workspace's parent."""
+    return ForeignKeyConstraint(
+        [column, "workspace_id"], [f"{parent}.id", f"{parent}.workspace_id"], ondelete="CASCADE"
+    )
+
+
+class EmbeddingSpace(Base):
+    """Global. Vectors may only be compared inside one space; a space never changes."""
+
+    __tablename__ = "embedding_spaces"
+    __table_args__ = (
+        UniqueConstraint(
+            "embedding_provider",
+            "embedding_model",
+            "embedding_dim",
+            "collection_version",
+            name="uq_embedding_spaces_space",
+        ),
+        CheckConstraint("embedding_dim > 0", name="embedding_dim"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    embedding_provider: Mapped[str] = mapped_column(String(40))
+    embedding_model: Mapped[str] = mapped_column(String(200))
+    embedding_dim: Mapped[int]
+    collection_version: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class Document(TenantMixin, Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        CheckConstraint(_one_of("visibility", Visibility), name="visibility"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(255))
+    visibility: Mapped[str] = mapped_column(String(10))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(GUID)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    deleted_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+
+
+class DocumentVersion(TenantMixin, Base):
+    """One uploaded file. Starts as a single-use upload reservation."""
+
+    __tablename__ = "document_versions"
+    __table_args__ = (
+        _child_of("documents", "document_id"),
+        UniqueConstraint("id", "workspace_id"),
+        CheckConstraint(_one_of("state", VersionState), name="state"),
+        CheckConstraint(_one_of("kind", FileKind), name="kind"),
+        CheckConstraint(
+            "state <> 'searchable' OR (embedding_space_id IS NOT NULL"
+            " AND published_at IS NOT NULL)",
+            name="searchable",
+        ),
+        Index(
+            "uq_document_versions_searchable",
+            "document_id",
+            unique=True,
+            sqlite_where=text("state = 'searchable'"),
+            postgresql_where=text("state = 'searchable'"),
+        ),
+        Index(None, "document_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    kind: Mapped[str] = mapped_column(String(10))
+    state: Mapped[str] = mapped_column(String(20))
+    upload_expires_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True))
+    file_sha256: Mapped[str | None] = mapped_column(String(64))
+    size_bytes: Mapped[int | None]
+    storage_key: Mapped[str | None] = mapped_column(String(80))
+    page_count: Mapped[int | None]
+    language: Mapped[str | None] = mapped_column(String(10))
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    embedding_space_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID, ForeignKey("embedding_spaces.id")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(GUID)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    published_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+
+
+class Page(TenantMixin, Base):
+    __tablename__ = "pages"
+    __table_args__ = (
+        _child_of("document_versions", "version_id"),
+        UniqueConstraint("version_id", "page_number"),
+        CheckConstraint("source IN ('text', 'ocr', 'skipped')", name="source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    version_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    page_number: Mapped[int]
+    source: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text)
+    quality: Mapped[str | None] = mapped_column(String(20))
+    content_hash: Mapped[str] = mapped_column(String(64))
+
+
+class Chunk(TenantMixin, Base):
+    __tablename__ = "chunks"
+    __table_args__ = (
+        _child_of("document_versions", "version_id"),
+        UniqueConstraint("version_id", "page_start", "ordinal"),
+        UniqueConstraint("vector_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    version_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    page_start: Mapped[int]
+    page_end: Mapped[int]
+    ordinal: Mapped[int]
+    text: Mapped[str] = mapped_column(Text)
+    normalised_text: Mapped[str] = mapped_column(Text)
+    vector_id: Mapped[uuid.UUID] = mapped_column(GUID)
+
+
+class IngestionJob(TenantMixin, Base):
+    """Change a running job only through app.ingestion.leases."""
+
+    __tablename__ = "ingestion_jobs"
+    __table_args__ = (
+        _child_of("document_versions", "version_id"),
+        UniqueConstraint("version_id"),
+        CheckConstraint(_one_of("state", JobState), name="state"),
+        CheckConstraint(
+            "(state = 'running') = (lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)",
+            name="lease",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    version_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    state: Mapped[str] = mapped_column(String(10), default=JobState.QUEUED.value)
+    next_page: Mapped[int] = mapped_column(default=1)
+    total_pages: Mapped[int | None]
+    attempts: Mapped[int] = mapped_column(default=0)
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(GUID)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+    ocr_pages_reserved: Mapped[int] = mapped_column(default=0)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class OcrCache(TenantMixin, Base):
+    __tablename__ = "ocr_cache"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "file_sha256",
+            "page_number",
+            "ocr_provider",
+            "ocr_model_version",
+            "prompt_version",
+            name="uq_ocr_cache_key",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    page_number: Mapped[int]
+    ocr_provider: Mapped[str] = mapped_column(String(20))
+    ocr_model_version: Mapped[str] = mapped_column(String(200))
+    prompt_version: Mapped[str] = mapped_column(String(20))
+    result: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class OcrUsage(TenantMixin, Base):
+    __tablename__ = "ocr_usage"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "month"),
+        CheckConstraint("pages_reserved >= 0 AND pages_used >= 0", name="pages"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    month: Mapped[date]
+    pages_reserved: Mapped[int] = mapped_column(default=0)
+    pages_used: Mapped[int] = mapped_column(default=0)
+
+
+class OcrSettings(TenantMixin, Base):
+    """Which provider and model read scans. Privacy is set on the workspace, not here."""
+
+    __tablename__ = "ocr_settings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id"),
+        CheckConstraint(PROVIDER_CHECK, name="provider"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(200))
+
+
+class DeletionLedger(TenantMixin, Base):
+    """Replayed after a restore. The PostgreSQL app role may change only the progress columns."""
+
+    __tablename__ = "deletion_ledger"
+    __table_args__ = (
+        CheckConstraint("target_type IN ('document', 'version')", name="target_type"),
+        CheckConstraint("attempts >= 0", name="attempts"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    # No foreign key: the entry must outlive what it deletes.
+    target_type: Mapped[str] = mapped_column(String(10))
+    target_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    storage_key: Mapped[str | None] = mapped_column(String(80))
+    file_sha256: Mapped[str | None] = mapped_column(String(64))
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(GUID)
+    requested_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    attempts: Mapped[int] = mapped_column(default=0)
+    last_error: Mapped[str | None] = mapped_column(String(40))
+    next_retry_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))

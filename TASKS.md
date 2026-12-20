@@ -43,23 +43,52 @@ One phase per session. Tick a box only after the check has been run. Each phase 
 - [x] One real connection per available provider key is tested; untested providers are listed (OpenAI, Gemini and OpenRouter tested; OpenAI-compatible untested)
 
 ## Phase 3: Documents
-- [ ] Streamed upload with limits, file-type, ZIP-bomb and XXE checks
-- [ ] Patient-data confirmation, recorded in the audit log
-- [ ] Resumable job worker with page progress
-- [ ] PDF, DOCX, TXT and Markdown parsing
-- [ ] Arabic text-quality check and search normalisation
-- [ ] Compare OCR services on public Arabic scans and tables; record cost and accuracy
-- [ ] OCR estimate, approval, allowance and cache
-- [ ] Benchmark the embedding model on CPU
-- [ ] Vector-store module with mandatory workspace and visibility filters
-- [ ] Replacement uploads, permission-checked downloads and deletion ledger
+One session, branch and pull request for each part. Each part needs approval to start.
+
+### 3A: Upload foundation
+- [x] Migration `0003`: documents, versions, pages, chunks, jobs, OCR tables, embedding spaces, deletion ledger
+- [x] Isolation tests cover every new table
+- [x] Lease module with fenced saves on both databases
+- [x] Quarantine storage with generated paths
+- [x] Two-step upload: single-use reservation, then a streamed file with limits
+- [x] File-type, ZIP-bomb, XXE, macro and encryption checks in a separate process
+- [x] Patient-data confirmation, recorded in the audit log
 
 **Definition of Done**
-- [ ] A small Arabic scan is processed on the laptop
-- [ ] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit
-- [ ] Killing the worker mid-file loses and duplicates no pages
+- [x] Malicious sample files are rejected and leave nothing on disk
+- [x] A worker that lost its lease cannot write (SQLite)
+- [ ] The same isolation and lease tests pass on PostgreSQL in GitHub Actions
+
+### 3B: Parsing and worker
+- [ ] PDF, DOCX, TXT and Markdown parsing, without joining neighbouring words
+- [ ] Arabic text-quality check and search normalisation
+- [ ] Vector-store module with mandatory workspace, visibility and searchable-version filters, and a dimension check
+- [ ] Resumable job worker with page progress and a limit on attempts
+
+**Definition of Done**
+- [ ] Killing the real worker process mid-file loses and duplicates no pages or vectors
+- [ ] Partly processed versions never appear in search
+- [ ] Qdrant and SQLite files can be deleted after every test on Windows
+
+### 3C: OCR, replacement and deletion
+- [ ] `OCRProvider` interface, simulated OCR and `VisionLLMOCRAdapter`
+- [ ] POST support in the SSRF-safe client, and a marker for models that can read images
+- [ ] Model-aware settings: `temperature=0` where recommended, otherwise the default with low thinking effort and a strict schema. Never refuse a model over temperature
+- [ ] `strict_local_only` enforced for every outside AI call, with an operator setting
+- [ ] OCR estimate, approval, page cap and cache
+- [ ] Replacement uploads, permission-checked downloads, and deletion with bounded retries
+
+**Definition of Done**
+- [ ] A small Arabic scan is processed on the laptop. Needs a live test with an existing key; on Gemini's free tier, public or synthetic pages only, because Google may use that content
 - [ ] Deletion removes file, text, vectors and OCR cache
-- [ ] Malicious sample files are rejected
+
+### 3D: Screen, scale and benchmark
+- [ ] Documents screen in English and Arabic
+- [ ] Benchmark the embedding model on CPU in GitHub Actions
+- [ ] Full checks and documents
+
+**Definition of Done**
+- [ ] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit (proposed: 512 MB)
 
 ## Phase 4: Text RAG
 - [ ] Hybrid search, including questions in one language about documents in the other

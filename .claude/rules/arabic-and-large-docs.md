@@ -19,7 +19,7 @@ paths:
 ## Processing
 - Never load a whole file or all its pages into memory. Work in small page batches.
 - Save progress after each batch. Writes are repeatable, so a retry creates no duplicates.
-- Workers hold a time-limited lease, so a crashed worker's job can be picked up.
+- Workers hold a time-limited lease, so a crashed worker's job can be picked up. Save every batch inside `fenced` from `app/ingestion/leases.py`.
 - Keep the old version searchable until its replacement is complete.
 - Show real progress as pages processed out of total, and a clear reason when paused or failed.
 
@@ -29,7 +29,10 @@ paths:
 
 ## OCR
 - Show the page estimate and get admin approval first. Reserve the allowance before starting and return what is unused.
-- Cache by file hash, page and engine, within one workspace only. Sharing it would reveal that another customer has the same file.
+- Use the workspace's own vision-capable provider through the OCR interface. Turn tools off, treat page images as untrusted and accept only the fixed output schema.
+- Follow each model's recommended temperature. Never refuse a model because it rejects 0.
+- On Gemini's free tier use public or synthetic pages only. Google may use that content.
+- Cache by file hash, page, provider, model version and prompt version, within one workspace only. Any change to page rendering also needs a new prompt version. Sharing it would reveal that another customer has the same file.
 - Keep table rows, columns and reading order. Mark low-confidence pages for the admin.
 
 ## Arabic search text

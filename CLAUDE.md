@@ -69,9 +69,9 @@ Folders marked * arrive in a later phase.
 | `backend/app/api/` | HTTP routes |
 | `backend/app/core/` | Settings, sign-in, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
-| `backend/app/adapters/` | Email now; storage, queue, vector store and OCR later |
+| `backend/app/adapters/` | Email and file storage now; queue, vector store and OCR later |
 | `backend/app/providers/` | Provider adapters: connection test and model and voice lists now; generation and speech later |
-| `backend/app/ingestion/` * | Parsing, text quality, chunking, jobs |
+| `backend/app/ingestion/` | Uploads, file checks, job leases now; parsing, text quality and chunking later |
 | `backend/app/rag/` * | Search, grounding, citations |
 | `backend/app/voice/` * | LiveKit voice worker |
 | `backend/migrations/` | Alembic |

@@ -53,3 +53,17 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **D027 Adapters:** plain HTTPS calls through the SSRF-safe client, no provider SDKs. Only our own error codes are stored or shown, because provider messages can echo keys.
 - **B002 Gemini model sorting:** image, music, video and agent models showed as language models and speech-to-text, because the list marks them all `generateContent`. They are now excluded by name. Found on the first real key; `test_gemini_models_are_sorted_by_purpose` covers it.
 - **F003 Laptop clock:** about 5 minutes slow on this date, so correct authenticator codes were rejected. Check the clock before debugging two-step sign-in.
+
+## 2026-12-20: Phase 3A
+
+- **D028 OCR:** the workspace's own vision-capable provider, behind a replaceable interface. Replaces D004 and the planned comparison of Google Document AI and Azure. No new accounts; the page cap now limits the customer's spending.
+- **D029 Phase 3 in four parts:** 3A to 3D, one session, branch and pull request each. Replaces committing straight to `main` for this phase.
+- **D030 `strict_local_only`:** on the workspace, not in the OCR settings, because it covers every outside AI call. Only the operator can change workspace rows. Stored now, enforced from 3C; there is no switch for it until it works.
+- **D031 OCR temperature:** follows each model's recommendation. Models that reject `temperature=0` are not refused; they use the default, low thinking effort and the strict schema.
+- **D032 Gemini free tier:** public or synthetic pages only, because Google may use free-tier content to improve its products.
+- **D033 Upload reservation:** single use, even after a failed or interrupted upload. Only a file declared too large before any data arrives leaves it usable.
+- **D034 Lease clock:** the database's clock, not the worker's. PostgreSQL uses `clock_timestamp()`, because `now()` stands still during a transaction.
+- **D035 Protected PDFs:** refused even when they open without a password, because the restrictions are the owner's instruction.
+- **B003 Rollback and the signed-in user:** an admin removed during their own upload caused a server error instead of a refusal, because a rollback expires loaded objects. `Access.user_id` is now kept separately. `test_admin_who_loses_the_role_meanwhile_cannot_finish` covers it.
+- **F004 Python in `.venv` on Windows:** it starts the real Python as a child process. Measure and stop the whole process tree, or the wrong process is watched.
+- **C002 Upload memory:** a 200 MB upload to a real local server raised API memory from 94 to 104 MB; the check process peaked at 42 MB.
