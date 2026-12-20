@@ -32,7 +32,7 @@ paths:
 - Use the workspace's own vision-capable provider through the OCR interface. Turn tools off, treat page images as untrusted and accept only the fixed output schema.
 - Follow each model's recommended temperature. Never refuse a model because it rejects 0.
 - On Gemini's free tier use public or synthetic pages only. Google may use that content.
-- Cache by file hash, page, provider, model version and prompt version, within one workspace only. Any change to page rendering also needs a new prompt version. Sharing it would reveal that another customer has the same file.
+- Cache by file hash, page, provider, model version and prompt version, within one workspace only. Sharing it would reveal that another customer has the same file. Any change to page rendering also needs a new prompt version.
 - Keep table rows, columns and reading order. Mark low-confidence pages for the admin.
 
 ## Arabic search text

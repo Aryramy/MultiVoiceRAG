@@ -117,7 +117,7 @@ erDiagram
 | `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
 | `documents` | T | title, visibility, deleted time |
 | `document_versions` | T | upload reservation and expiry, file hash, storage key, state, pages, language, embedding space; at most one `searchable` per document |
-| `pages` | T | original text, source (`text` or `ocr`), quality, content hash |
+| `pages` | T | original text, source (`text`, `ocr` or `skipped`), quality, content hash |
 | `chunks` | T | original text, normalised text, page range, vector ID |
 | `ingestion_jobs` | T | state, next page, attempts, lease token and expiry, OCR pages reserved, error code |
 | `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
@@ -146,7 +146,7 @@ erDiagram
 | Search and download `internal` | Yes | Yes | No |
 | Search and download `admin_only` | Yes | No | No |
 | Manage documents, users, keys | Yes | No | No |
-| Set a workspace's allowed providers | Operator only | No | No |
+| Set a workspace's allowed providers and `strict_local_only` | Operator only | No | No |
 | See own conversations | Yes | Yes | Yes |
 | See others' conversations | Reported answers only | No | No |
 

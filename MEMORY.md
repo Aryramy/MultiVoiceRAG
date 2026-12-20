@@ -67,3 +67,4 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **B003 Rollback and the signed-in user:** an admin removed during their own upload caused a server error instead of a refusal, because a rollback expires loaded objects. `Access.user_id` is now kept separately. `test_admin_who_loses_the_role_meanwhile_cannot_finish` covers it.
 - **F004 Python in `.venv` on Windows:** it starts the real Python as a child process. Measure and stop the whole process tree, or the wrong process is watched.
 - **C002 Upload memory:** a 200 MB upload to a real local server raised API memory from 94 to 104 MB; the check process peaked at 42 MB.
+- **F005 GitHub CLI:** a portable copy of `gh` sits in `%USERPROFILE%\tools\gh`, added to the user `PATH`, because the laptop allows no installers. The user approved this on 2026-12-20 and signed in with a device code. It lets the app track pull requests.

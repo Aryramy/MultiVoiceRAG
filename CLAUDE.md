@@ -33,7 +33,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 - Do not build v2 items. The list is in `TASKS.md`.
 
 ### Working method
-- One phase per session. Stop at the end of a phase and wait for approval.
+- One phase per session. Phase 3 is split into parts 3A to 3D, each with its own session, branch and pull request. Stop at the end and wait for approval. The user merges.
 - Adapters are chosen by environment variable. Business logic never checks which one is active.
 - Schema changes need an Alembic migration that runs on both SQLite and PostgreSQL. A new tenant table uses `TenantMixin` and gets grants and a forced row-level security policy in the same migration.
 - Use ORM statements for workspace data. Raw SQL skips the app's filter.
@@ -56,6 +56,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Run frontend | `npm.cmd --prefix frontend run dev`, then open http://127.0.0.1:3000 |
 | Frontend checks | `npm.cmd --prefix frontend run lint`, `typecheck` or `build` |
 
+- GitHub CLI is a portable copy at `%USERPROFILE%\tools\gh\bin\gh.exe`, not part of the project.
 - Office policy blocks unsigned `.ps1` files. Call the `.venv` Python and `npm.cmd` directly. Never try to bypass the policy.
 - Local emails are written to `var/outbox`. The links in them are how you set passwords and accept invitations.
 - Settings are listed in `env.example`. The laptop needs none.

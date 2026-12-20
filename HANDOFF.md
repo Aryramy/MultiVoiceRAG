@@ -4,8 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-20
-- **Phase:** 3A built, waiting for pull request #1 to be merged. 3B not started
-- **Git:** branch `phase-3a-upload-foundation` on github.com/Aryramy/MultiVoiceRAG, a public repository
+- **Phase:** 3A finished and merged (pull request #1). 3B not started
+- **Git:** 3A is on `main` at github.com/Aryramy/MultiVoiceRAG, a public repository
 
 ## Built in 3A
 - Migration `0003_documents`: all document, job, OCR, embedding-space and deletion tables
@@ -22,7 +22,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Real local server: 200 MB accepted, one byte more refused | Passed; API memory rose by 10 MB |
 | Dropped connection on a real server | Upload closed, nothing left on disk |
 | Migration on a database with data, down and up again (SQLite) | Passed |
-| GitHub Actions on the branch, with PostgreSQL 17 and the frontend build | Passed |
+| GitHub Actions on the pull request, with PostgreSQL 17 and the frontend build | Passed |
 
 ## Not tested
 - Upload from a browser: there is no screen until 3D
@@ -34,11 +34,10 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - From Phase 2: an OpenAI-compatible server, rotation on a real deployment, real email, LiveKit
 
 ## Waiting on the user
-- Review and merge pull request #1. The laptop has no `gh`, so pull requests are opened on github.com
 - Approval to start 3B, in a new session from the updated `main`
 
 ## Next step
-3B in `TASKS.md`: parsing, Arabic quality, vector module, worker and kill tests.
+3B in `TASKS.md`: parsing, Arabic quality, vector module, worker and kill tests. Show a short plan and wait for approval, then work on a branch and open a pull request.
 
 ## Know before starting 3B
 - Accepted uploads stay `queued`, with a waiting `ingestion_jobs` row. `claim` picks up jobs for one workspace at a time.
@@ -50,5 +49,6 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - DOCX: join text runs without a space, and separate tabs, breaks, paragraphs and cells.
 - `strict_local_only` is stored but not enforced until 3C.
 - `qdrant-client` is installed but unused so far.
+- GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`, signed in. A session opened before the app restarts may not find plain `gh`.
 - The laptop clock was about 5 minutes slow. Ports 3000 and 8000 belong to another project.
 - The local database holds an operator and a workspace with three saved keys. Do not delete `var/`.

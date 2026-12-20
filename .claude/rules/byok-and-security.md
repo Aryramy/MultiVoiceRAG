@@ -29,6 +29,7 @@ paths:
 - Responses show a masked key only. There is no endpoint to reveal a saved key.
 - Provider errors are cleaned before logging or display, because they can echo keys.
 - Changing a custom endpoint requires entering the key again, so a saved key cannot be sent to a new address.
+- `workspaces.strict_local_only` blocks every outside AI call: LLM, speech, embeddings and OCR. Every code path that makes one must check it (enforced from Phase 3C).
 
 ## Admin-supplied endpoints
 - Use the SSRF-safe client only: HTTPS, no redirects, no credentials in the URL, strict time and size limits.
