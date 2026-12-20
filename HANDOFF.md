@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-20
-- **Phase:** 3A built, waiting for its pull request to be opened and merged. 3B not started
+- **Phase:** 3A built, waiting for pull request #1 to be merged. 3B not started
 - **Git:** branch `phase-3a-upload-foundation` on github.com/Aryramy/MultiVoiceRAG, a public repository
 
 ## Built in 3A
@@ -34,7 +34,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - From Phase 2: an OpenAI-compatible server, rotation on a real deployment, real email, LiveKit
 
 ## Waiting on the user
-- Open, review and merge the 3A pull request. The laptop has no `gh`, and the built-in browser is not signed in to GitHub
+- Review and merge pull request #1. The laptop has no `gh`, so pull requests are opened on github.com
 - Approval to start 3B, in a new session from the updated `main`
 
 ## Next step
