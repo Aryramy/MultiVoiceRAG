@@ -1,0 +1,43 @@
+# Decision and bug log
+
+Append only. Add new entries at the end. If a decision changes, add an entry that names the one it replaces.
+
+**Decision format:** what was decided, why, and what it replaces.
+**Bug format:** symptom, cause, fix, and the test that now covers it.
+
+---
+
+## 2026-12-20: Decisions from the specification interview
+
+- **D001 Keys:** workspace admins supply provider keys; no platform fallback. Avoids carrying customers' AI bills and abuse risk.
+- **D002 Local models:** local or self-hosted deployments only. A cloud server cannot safely reach a customer's laptop.
+- **D003 Patient data:** prohibited in v1. A disclaimer does not make processing lawful.
+- **D004 OCR:** managed and paid by the platform, with caps. The exception to D001, because Arabic scans need consistent quality.
+- **D005 Voice:** cascaded only. Realtime speech cannot be checked before the user hears it.
+- **D006 Users:** signed-in only, so strangers cannot spend a customer's budget.
+- **D007 Embeddings:** one self-hosted model, so changing an LLM key never forces re-indexing.
+- **D008 Grounding:** check each sentence. Checking the full answer is too slow for voice.
+- **D009 Hosting:** own servers for everything. Replaces an earlier managed-platform choice that did not suit self-hosted LiveKit.
+- **D010 Files and backups:** managed bucket. Backups stored on the server they protect are lost with it.
+- **D011 Arabic voice:** beta until a fluent reviewer signs off. Nobody is available yet.
+- **D012 Roles:** admin, staff and client. Without separate client and staff roles, `public` and `internal` mean the same thing.
+- **D013 Retention:** no audio, 90-day transcripts, deletion ledger replayed after restores.
+- **D014 Laptop:** no admin rights and no Docker. SQLite, embedded Qdrant and an in-process worker locally. Replaces the earlier plan for PostgreSQL in Docker.
+- **D015 Isolation tests:** row-level security is tested on PostgreSQL in GitHub Actions, because SQLite does not support it.
+- **D016 Voice development:** LiveKit Cloud test project; production stays self-hosted.
+- **D017 File exclusions:** `.claudeignore` exists at the user's request but is not a documented Claude Code feature. `permissions.deny` in `.claude/settings.json` is the documented control.
+
+## 2026-12-20: Laptop facts
+
+- Python 3.12 (installed through uv), 3.13 and 3.14; Node 26; Git. The `uv` command is not on the PATH. Use Python 3.12.
+- 16 GB RAM with about 2 GB free when checked.
+
+## 2026-12-20: Phase 1
+
+- **D018 Sign-in library:** fastapi-users, with pyotp for authenticator codes. It stores sessions in our own database and handles password hashing and reset links. It has no two-step sign-in, so that part is ours and is tested.
+- **D019 Session tokens:** only a hash is stored, so a leaked database cannot be used to sign in.
+- **D020 One-time links:** the token follows `#`, so browsers do not send it to servers or write it to access logs.
+- **D021 Operator:** can create workspaces and see their names, but is not a member and cannot open them.
+- **B001 Connection held during sign-in:** the attempt limiter left a transaction open, so one request could hold a connection while its background email job needed another. It now commits before continuing. Found by running the API tests on PGlite, which allows one transaction at a time.
+- **F001 Script policy:** office policy blocks unsigned `.ps1` files. Use Python or `npm.cmd`, and do not try to bypass it.
+- **F002 PGlite:** real PostgreSQL in WebAssembly, so row-level security can be checked on the laptop without an installer. It has one shared session and no real logins, so GitHub Actions remains the official check. It is not part of the project.

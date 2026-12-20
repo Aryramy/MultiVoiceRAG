@@ -1,0 +1,70 @@
+"""Settings, encryption and migrations."""
+
+import base64
+import os
+
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from cryptography.exceptions import InvalidTag
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.core.crypto import SecretBox
+from app.db.models import Base
+
+KEY = base64.b64encode(os.urandom(32)).decode()
+HOSTED = {
+    "deployment_mode": "hosted",
+    "database_url": "postgresql+asyncpg://app@db/voicerag",
+    "secret_key": "s" * 40,
+    "master_key": KEY,
+    "web_origins": ["https://app.example.com"],
+    "email_backend": "smtp",
+    "smtp_host": "mail.example.com",
+}
+
+
+def test_hosted_settings_are_accepted():
+    assert Settings(_env_file=None, **HOSTED).hosted
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"database_url": "sqlite+aiosqlite:///x.db"},
+        {"secret_key": "short"},
+        {"master_key": ""},
+        {"master_key": base64.b64encode(b"short").decode()},
+        {"web_origins": ["http://app.example.com"]},
+        {"email_backend": "file"},
+    ],
+)
+def test_hosted_refuses_unsafe_settings(change):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **(HOSTED | change))
+
+
+def test_local_secrets_are_created_once(tmp_path):
+    first = Settings(_env_file=None, data_dir=tmp_path)
+    second = Settings(_env_file=None, data_dir=tmp_path)
+    assert first.master_key == second.master_key
+    assert first.master_key.get_secret_value() not in repr(first)
+
+
+def test_encrypted_values_cannot_move_between_records():
+    box = SecretBox(KEY)
+    sealed = box.encrypt("secret", "record:1")
+    assert box.decrypt(sealed, "record:1") == "secret"
+    assert sealed != box.encrypt("secret", "record:1")
+    with pytest.raises(InvalidTag):
+        box.decrypt(sealed, "record:2")
+
+
+async def test_migrations_match_the_models(database):
+    def differences(connection):
+        context = MigrationContext.configure(connection, opts={"compare_type": False})
+        return compare_metadata(context, Base.metadata)
+
+    async with database.engine.connect() as connection:
+        assert await connection.run_sync(differences) == []

@@ -1,0 +1,126 @@
+# Tasks
+
+One phase per session. Tick a box only after the check has been run. Each phase needs the user's approval to start.
+
+## Step 0: Governance
+- [x] Create governance files, scoped rules and settings
+- [x] User reviews and approves Phase 1
+
+## Phase 1: Foundation
+- [x] User confirms their employer allows this project and GitHub pushes from the laptop
+- [x] Check that Python packages, npm packages and GitHub are reachable
+- [x] Initialise Git with `.gitignore`
+- [ ] Create a private GitHub repository with the user's approval
+- [x] Scaffold FastAPI and Next.js, with English/Arabic and LTR/RTL from the start
+- [x] Settings and adapter selection from environment variables
+- [x] Database models and migrations for SQLite and PostgreSQL
+- [x] Choose the sign-in library and record why
+- [x] Invitations, sign-in, two-step sign-in for admins, password reset
+- [x] Workspaces, memberships and the three roles
+- [x] Workspace scoping in the app and row-level security in PostgreSQL
+- [x] Sign-in provider interface (no single sign-on implementation)
+- [x] Write the GitHub Actions file: lint, tests, migrations, isolation tests on PostgreSQL
+- [ ] First GitHub Actions run passes
+
+**Definition of Done**
+- [x] App starts on the laptop without admin rights or Docker
+- [x] Cross-workspace read, write, update and delete are blocked on SQLite and PostgreSQL
+- [x] PostgreSQL tests still block access with app-level filters switched off (run on PGlite, a WebAssembly build of PostgreSQL)
+- [ ] A deliberately broken isolation test turns the automated checks red (done on the laptop; still to do in GitHub Actions)
+
+## Phase 2: Keys and models
+- [ ] AES-256-GCM encryption with key versions and rotation
+- [ ] SSRF-safe client for every admin-supplied endpoint
+- [ ] Adapters: OpenAI, Gemini, OpenRouter, OpenAI-compatible
+- [ ] Model and voice discovery, connection test, capability display
+- [ ] Allowed-provider list per workspace
+- [ ] Key settings screen in both languages
+
+**Definition of Done**
+- [ ] Automated scan finds no test key in logs, responses, errors or audit entries
+- [ ] Private, loopback, link-local, metadata, redirect and DNS-rebinding attacks are blocked
+- [ ] Rotation keeps existing keys working
+- [ ] One real connection per available provider key is tested; untested providers are listed
+
+## Phase 3: Documents
+- [ ] Streamed upload with limits, file-type, ZIP-bomb and XXE checks
+- [ ] Patient-data confirmation, recorded in the audit log
+- [ ] Resumable job worker with page progress
+- [ ] PDF, DOCX, TXT and Markdown parsing
+- [ ] Arabic text-quality check and search normalisation
+- [ ] Compare OCR services on public Arabic scans and tables; record cost and accuracy
+- [ ] OCR estimate, approval, allowance and cache
+- [ ] Benchmark the embedding model on CPU
+- [ ] Vector-store module with mandatory workspace and visibility filters
+- [ ] Replacement uploads, permission-checked downloads and deletion ledger
+
+**Definition of Done**
+- [ ] A small Arabic scan is processed on the laptop
+- [ ] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit
+- [ ] Killing the worker mid-file loses and duplicates no pages
+- [ ] Deletion removes file, text, vectors and OCR cache
+- [ ] Malicious sample files are rejected
+
+## Phase 4: Text RAG
+- [ ] Hybrid search, including questions in one language about documents in the other
+- [ ] Bilingual test set with answerable, unanswerable and misleading questions
+- [ ] Evidence thresholds tuned on that set
+- [ ] Sentence checks and streamed output
+- [ ] Citations that open the page and download the original
+- [ ] Greeting path that cannot make factual claims
+- [ ] Chat interface, quotas, history, retention and answer reports
+
+**Definition of Done**
+- [ ] Pass marks are agreed before tuning, and results are recorded separately for each language
+- [ ] Unanswerable questions are refused at the agreed rate
+- [ ] No answer or citation exposes a document the user cannot open
+- [ ] Instructions hidden in documents do not change the assistant's rules
+
+## Phase 5: Voice
+- [ ] Check that LiveKit Cloud is reachable from the office network
+- [ ] Voice worker using the same answering pipeline
+- [ ] Speech-to-text and text-to-speech adapters
+- [ ] Hands-free, push-to-talk, noise filtering and interruption
+- [ ] Realtime voice interface (no implementation)
+- [ ] "Beta" label on Arabic voice
+
+**Definition of Done**
+- [ ] A full conversation works from the laptop in both languages
+- [ ] Latency is measured and compared with the target
+- [ ] The Phase 4 grounding tests pass through the voice path
+- [ ] Interruption stops audio and generation
+- [ ] No audio is written to disk, database or logs
+
+## Phase 6: Lean admin
+- [ ] Documents, users, roles and quotas
+- [ ] One editable preset per workspace
+- [ ] Basic usage and audit log
+- [ ] Reported answers
+- [ ] Operator screen to create workspaces and set limits
+
+**Definition of Done**
+- [ ] Every admin action is tested for all three roles
+- [ ] Every change appears in the audit log without secrets
+- [ ] Every screen is checked in English and Arabic
+
+## Phase 7: Deployment
+- [ ] Choose server and bucket vendors with the user
+- [ ] Container files and `docker-compose.prod.yml`
+- [ ] Core and voice servers, domains, certificates and firewall
+- [ ] Self-hosted LiveKit with TURN
+- [ ] Off-server backups, deletion-ledger replay, monitoring and alerts
+- [ ] Load test
+- [ ] Lawyer reviews terms, privacy wording and vendor disclosures
+
+**Definition of Done**
+- [ ] Restore drill meets the recovery targets and does not bring back deleted documents
+- [ ] A real 1,000-page scan completes, with time and cost recorded
+- [ ] Voice works on self-hosted LiveKit, including from a restrictive network
+- [ ] 10 simultaneous voice sessions hold for an agreed duration
+- [ ] Data services are unreachable from the internet
+
+## Before removing the Arabic "beta" label
+- [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off
+
+## v2: do not build now
+OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector.

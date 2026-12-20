@@ -1,0 +1,66 @@
+"""API application."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.adapters.mailer import build_mailer
+from app.api.auth import router as auth_router
+from app.api.deps import Services
+from app.api.workspaces import operator_router
+from app.api.workspaces import router as workspace_router
+from app.core.config import Settings
+from app.core.crypto import SecretBox
+from app.db.session import Database
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    database = Database(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        await database.close()
+
+    docs = None if settings.hosted else "/api/docs"
+    schema = None if settings.hosted else "/api/openapi.json"
+    app = FastAPI(
+        title="VoiceRAG", lifespan=lifespan, docs_url=docs, redoc_url=None, openapi_url=schema
+    )
+    app.state.services = Services(
+        settings=settings,
+        database=database,
+        mailer=build_mailer(settings),
+        box=SecretBox(settings.master_key.get_secret_value()),
+    )
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        # Browsers send Origin with every change, so another site cannot use a visitor's cookie.
+        origin = request.headers.get("origin")
+        changing = request.method not in {"GET", "HEAD", "OPTIONS"}
+        if changing and origin is not None and origin not in settings.web_origins:
+            return JSONResponse({"detail": "wrong_origin"}, status_code=403)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+        # The default answer repeats the input, which may be a password.
+        fields = [".".join(str(part) for part in item["loc"][1:]) for item in error.errors()]
+        return JSONResponse({"detail": "invalid_input", "fields": fields}, status_code=422)
+
+    @app.get("/api/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(auth_router)
+    app.include_router(workspace_router)
+    app.include_router(operator_router)
+    return app

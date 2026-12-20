@@ -1,0 +1,191 @@
+"""Members and invitations of one workspace, and workspace creation by the operator."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter
+from pydantic import BaseModel, EmailStr, StringConstraints
+from sqlalchemy import select
+
+from app.api.deps import AdminDep, MemberDep, OperatorDep, ServicesDep, SessionDep
+from app.core.errors import fail
+from app.core.invitations import add_invitation, send_invitation
+from app.db.models import AuditLog, Invitation, Membership, Role, User, Workspace
+from app.db.session import Scope, change_scope
+
+router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["workspace"])
+operator_router = APIRouter(prefix="/api/operator", tags=["operator"])
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class WorkspaceOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class WorkspaceWithRoleOut(WorkspaceOut):
+    role: Role
+
+
+class MemberOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    role: Role
+    is_you: bool
+
+
+class InvitationOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    role: Role
+    expires_at: datetime
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    role: Role
+
+
+class RoleIn(BaseModel):
+    role: Role
+
+
+class NewWorkspaceIn(BaseModel):
+    name: Name
+    admin_email: EmailStr
+
+
+@router.get("")
+async def read_workspace(access: MemberDep) -> WorkspaceWithRoleOut:
+    name = await access.session.scalar(select(Workspace.name))
+    return WorkspaceWithRoleOut(id=access.workspace_id, name=name, role=access.role)
+
+
+@router.get("/members")
+async def list_members(access: AdminDep) -> list[MemberOut]:
+    rows = await access.session.execute(
+        select(Membership.id, Membership.role, User.id.label("user_id"), User.email)
+        .join(User, User.id == Membership.user_id)
+        .order_by(User.email)
+    )
+    return [
+        MemberOut(id=r.id, email=r.email, role=r.role, is_you=r.user_id == access.user.id)
+        for r in rows
+    ]
+
+
+async def _change_member(access, membership_id: uuid.UUID, keeps_admin: bool) -> Membership:
+    """Lock the admins first, so two requests cannot remove the last one together."""
+    admins = (
+        await access.session.scalars(
+            select(Membership)
+            .where(Membership.role == Role.ADMIN.value)
+            .order_by(Membership.id)
+            .with_for_update()
+        )
+    ).all()
+    membership = await access.session.scalar(
+        select(Membership).where(Membership.id == membership_id)
+    )
+    if membership is None:
+        raise fail(404, "not_found")
+    if not keeps_admin and [a.id for a in admins] == [membership.id]:
+        raise fail(409, "last_admin")
+    return membership
+
+
+@router.patch("/members/{membership_id}", status_code=204)
+async def change_role(membership_id: uuid.UUID, body: RoleIn, access: AdminDep) -> None:
+    membership = await _change_member(access, membership_id, body.role is Role.ADMIN)
+    membership.role = body.role.value
+    access.audit(f"member.role.{body.role.value}", membership.user_id)
+    await access.session.commit()
+
+
+@router.delete("/members/{membership_id}", status_code=204)
+async def remove_member(membership_id: uuid.UUID, access: AdminDep) -> None:
+    membership = await _change_member(access, membership_id, keeps_admin=False)
+    access.audit("member.removed", membership.user_id)
+    await access.session.delete(membership)
+    await access.session.commit()
+
+
+@router.get("/invitations")
+async def list_invitations(access: AdminDep) -> list[InvitationOut]:
+    rows = await access.session.scalars(
+        select(Invitation)
+        .where(Invitation.accepted_at.is_(None), Invitation.expires_at > datetime.now(UTC))
+        .order_by(Invitation.email)
+    )
+    return [
+        InvitationOut(id=i.id, email=i.email, role=i.role, expires_at=i.expires_at) for i in rows
+    ]
+
+
+@router.post("/invitations", status_code=201)
+async def invite(body: InviteIn, access: AdminDep, services: ServicesDep) -> InvitationOut:
+    email = body.email.lower()
+    already = await access.session.scalar(
+        select(Membership.id).join(User, User.id == Membership.user_id).where(User.email == email)
+    )
+    if already:
+        raise fail(409, "already_member")
+    invitation, token = add_invitation(
+        access.session, services.settings, access.workspace_id, email, body.role
+    )
+    access.audit("invitation.created", invitation.id)
+    await access.session.commit()
+    await send_invitation(services.mailer, services.settings, email, token)
+    return InvitationOut(
+        id=invitation.id, email=email, role=body.role, expires_at=invitation.expires_at
+    )
+
+
+@router.delete("/invitations/{invitation_id}", status_code=204)
+async def cancel_invitation(invitation_id: uuid.UUID, access: AdminDep) -> None:
+    invitation = await access.session.scalar(
+        select(Invitation).where(Invitation.id == invitation_id, Invitation.accepted_at.is_(None))
+    )
+    if invitation is None:
+        raise fail(404, "not_found")
+    access.audit("invitation.cancelled", invitation.id)
+    await access.session.delete(invitation)
+    await access.session.commit()
+
+
+@operator_router.get("/workspaces")
+async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[WorkspaceOut]:
+    rows = await session.scalars(select(Workspace).order_by(Workspace.name))
+    return [WorkspaceOut(id=w.id, name=w.name) for w in rows]
+
+
+@operator_router.post("/workspaces", status_code=201)
+async def create_workspace(
+    body: NewWorkspaceIn, current: OperatorDep, session: SessionDep, services: ServicesDep
+) -> WorkspaceOut:
+    """Create a workspace and invite its first admin. The operator does not become a member."""
+    workspace_id = uuid.uuid4()
+    await change_scope(
+        session, Scope(workspace_id=workspace_id, user_id=current.user.id, operator=True)
+    )
+    session.add(Workspace(id=workspace_id, name=body.name))
+    await session.flush()
+    email = body.admin_email.lower()
+    invitation, token = add_invitation(session, services.settings, workspace_id, email, Role.ADMIN)
+    for action, target in (
+        ("workspace.created", workspace_id),
+        ("invitation.created", invitation.id),
+    ):
+        session.add(
+            AuditLog(
+                workspace_id=workspace_id,
+                actor_id=current.user.id,
+                action=action,
+                target_id=target,
+            )
+        )
+    await session.commit()
+    await send_invitation(services.mailer, services.settings, email, token)
+    return WorkspaceOut(id=workspace_id, name=body.name)

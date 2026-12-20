@@ -1,0 +1,29 @@
+# Not a documented Claude Code feature. The documented control is
+# permissions.deny in .claude/settings.json. Keep the two in step.
+
+# Secrets
+.env
+.env.local
+.env.production
+*.pem
+*.key
+
+# Dependencies and builds
+.venv/
+node_modules/
+.next/
+__pycache__/
+
+# Local data, uploads, vectors and logs
+var/
+uploads/
+qdrant_storage/
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Large documents
+*.pdf
+*.docx

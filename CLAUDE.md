@@ -1,0 +1,93 @@
+# Universal VoiceRAG
+
+Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed on a locked-down Windows laptop, deployed to our own servers in Europe.
+
+**Status:** see `HANDOFF.md`.
+
+## Start of every session
+
+1. Read `HANDOFF.md`, then the current phase in `TASKS.md`.
+2. Read only the parts of `ARCHITECTURE.md` the task needs.
+3. Search `MEMORY.md` before revisiting a decision or debugging a familiar problem.
+
+## Hard rules
+
+### Local environment
+- The laptop has **no admin rights and no Docker**. Never require or suggest Docker, WSL, Windows services, firewall or registry changes, or any installer that needs elevation.
+- Everything local runs from the project folder: Python 3.12 in `.venv`, project-local `node_modules`, SQLite, embedded Qdrant, in-process worker.
+- `Dockerfile`s and `docker-compose.prod.yml` are for the cloud only. No local command or test may depend on them.
+- RAM is tight (16 GB, about 2 GB free when checked). One worker, small files, fake embeddings by default.
+
+### Security
+- Every tenant query is scoped by workspace. PostgreSQL row-level security is the second layer, never the only one.
+- All vector access goes through the single vector-store module. Never call the Qdrant client elsewhere.
+- Never log, return or commit API keys, tokens, passwords or document contents.
+- Outbound calls to admin-supplied URLs go through the SSRF-safe client.
+- Only fake or public data in tests, GitHub and LiveKit Cloud.
+
+### Product
+- Text and voice share one answering pipeline. No separate grounding path for voice.
+- No hardcoded industry logic, provider, model or voice names in business logic.
+- Every user-facing string exists in English and Arabic. Layout works in LTR and RTL.
+- Do not build v2 items. The list is in `TASKS.md`.
+
+### Working method
+- One phase per session. Stop at the end of a phase and wait for approval.
+- Adapters are chosen by environment variable. Business logic never checks which one is active.
+- Schema changes need an Alembic migration that runs on both SQLite and PostgreSQL. A new tenant table uses `TenantMixin` and gets grants and a forced row-level security policy in the same migration.
+- Use ORM statements for workspace data. Raw SQL skips the app's filter.
+- Never report a check as passed unless it was run. Say what was not tested.
+- Ask before adding a paid service or changing a locked decision.
+
+## Commands
+
+| Task | Command (PowerShell, project root) |
+|---|---|
+| Create environment | `py -3.12 -m venv .venv` (if not found, use the full path to Python 3.12) |
+| Install backend | `.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev]"` |
+| Update database | `.\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head` |
+| Create operator | `.\.venv\Scripts\python.exe -m app.cli create-operator you@example.com` |
+| Run API | `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --port 8000` |
+| Backend tests | `.\.venv\Scripts\python.exe -m pytest backend` |
+| Backend lint | `.\.venv\Scripts\python.exe -m ruff check backend` |
+| Install frontend | `npm.cmd --prefix frontend install` |
+| Run frontend | `npm.cmd --prefix frontend run dev`, then open http://127.0.0.1:3000 |
+| Frontend checks | `npm.cmd --prefix frontend run lint`, `typecheck` or `build` |
+
+- Office policy blocks unsigned `.ps1` files. Call the `.venv` Python and `npm.cmd` directly. Never try to bypass the policy.
+- Local emails are written to `var/outbox`. The links in them are how you set passwords and accept invitations.
+- Settings are listed in `env.example`. The laptop needs none.
+
+## Directory map
+
+Folders marked * arrive in a later phase.
+
+| Path | Contents |
+|---|---|
+| `backend/app/api/` | HTTP routes |
+| `backend/app/core/` | Settings, sign-in, encryption, SSRF-safe client |
+| `backend/app/db/` | Models, sessions, workspace scoping |
+| `backend/app/adapters/` | Email now; storage, queue, vector store and OCR later |
+| `backend/app/providers/` * | LLM, speech-to-text, text-to-speech |
+| `backend/app/ingestion/` * | Parsing, text quality, chunking, jobs |
+| `backend/app/rag/` * | Search, grounding, citations |
+| `backend/app/voice/` * | LiveKit voice worker |
+| `backend/migrations/` | Alembic |
+| `backend/tests/` | Tests and bilingual fixtures |
+| `frontend/` | Next.js app; all text is in `lib/i18n.ts` |
+| `infra/` * | Cloud-only container and server files |
+| `var/` | Local data, never committed or read |
+
+## Where things are written down
+
+- `ARCHITECTURE.md`: topology, schema, flows, locked decisions
+- `TASKS.md`: phases, Definition of Done, v2 list
+- `HANDOFF.md`: current state and next step
+- `MEMORY.md`: append-only decision and bug log
+- `.claude/rules/`: detailed rules that load for matching paths
+
+## End of every phase
+
+1. Run the phase's tests and record the results honestly.
+2. Tick `TASKS.md`, rewrite `HANDOFF.md`, append to `MEMORY.md`.
+3. Stop and wait for the user to `/clear`.

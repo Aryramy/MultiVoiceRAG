@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./**/.env)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.production)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./.venv/**)",
+      "Read(./**/node_modules/**)",
+      "Read(./**/.next/**)",
+      "Read(./**/__pycache__/**)",
+      "Read(./var/**)",
+      "Read(./**/uploads/**)",
+      "Read(./**/qdrant_storage/**)",
+      "Read(./**/logs/**)",
+      "Read(./**/*.log)",
+      "Read(./**/*.db)",
+      "Read(./**/*.sqlite)",
+      "Read(./**/*.sqlite3)",
+      "Read(./**/*.pdf)",
+      "Read(./**/*.docx)"
+    ]
+  }
+}
