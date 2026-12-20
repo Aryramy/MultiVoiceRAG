@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.api.deps import AdminDep, MemberDep, OperatorDep, ServicesDep, SessionDep
 from app.core.errors import fail
 from app.core.invitations import add_invitation, send_invitation
-from app.db.models import AuditLog, Invitation, Membership, Role, User, Workspace
+from app.db.models import AuditLog, Invitation, Membership, Provider, Role, User, Workspace
 from app.db.session import Scope, change_scope
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["workspace"])
@@ -23,6 +23,14 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class WorkspaceOut(BaseModel):
     id: uuid.UUID
     name: str
+
+
+class OperatorWorkspaceOut(WorkspaceOut):
+    allowed_providers: list[Provider] | None
+
+
+class AllowedIn(BaseModel):
+    allowed: list[Provider] | None
 
 
 class WorkspaceWithRoleOut(WorkspaceOut):
@@ -156,9 +164,37 @@ async def cancel_invitation(invitation_id: uuid.UUID, access: AdminDep) -> None:
 
 
 @operator_router.get("/workspaces")
-async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[WorkspaceOut]:
+async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[OperatorWorkspaceOut]:
     rows = await session.scalars(select(Workspace).order_by(Workspace.name))
-    return [WorkspaceOut(id=w.id, name=w.name) for w in rows]
+    return [
+        OperatorWorkspaceOut(id=w.id, name=w.name, allowed_providers=w.allowed_providers)
+        for w in rows
+    ]
+
+
+@operator_router.put("/workspaces/{workspace_id}/providers", status_code=204)
+async def set_allowed_providers(
+    workspace_id: uuid.UUID, body: AllowedIn, current: OperatorDep, session: SessionDep
+) -> None:
+    """Which providers a workspace may send its data to. Saved keys are kept but not used."""
+    await change_scope(
+        session, Scope(workspace_id=workspace_id, user_id=current.user.id, operator=True)
+    )
+    workspace = await session.scalar(select(Workspace).where(Workspace.id == workspace_id))
+    if workspace is None:
+        raise fail(404, "not_found")
+    workspace.allowed_providers = (
+        None if body.allowed is None else sorted({p.value for p in body.allowed})
+    )
+    session.add(
+        AuditLog(
+            workspace_id=workspace_id,
+            actor_id=current.user.id,
+            action="workspace.providers",
+            target_id=workspace_id,
+        )
+    )
+    await session.commit()
 
 
 @operator_router.post("/workspaces", status_code=201)

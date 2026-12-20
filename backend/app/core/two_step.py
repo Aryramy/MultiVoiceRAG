@@ -10,14 +10,11 @@ from sqlalchemy import delete, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import SecretBox
+from app.core.secrets_context import totp_context
 from app.db.models import RecoveryCode, User
 
 STEP_SECONDS = 30
 RECOVERY_CODES = 10
-
-
-def _context(user: User) -> str:
-    return f"users.totp_secret:{user.id}"
 
 
 def _hash_code(user: User, code: str) -> str:
@@ -27,7 +24,7 @@ def _hash_code(user: User, code: str) -> str:
 
 async def start_setup(session: AsyncSession, box: SecretBox, user: User) -> tuple[str, str]:
     secret = pyotp.random_base32()
-    user.totp_secret = box.encrypt(secret, _context(user))
+    user.totp_secret = box.encrypt(secret, totp_context(user.id))
     await session.commit()
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="VoiceRAG")
     return secret, uri
@@ -37,7 +34,7 @@ async def check_code(session: AsyncSession, box: SecretBox, user: User, code: st
     """Accept a code once only, allowing one step of clock difference. Caller commits."""
     if not user.totp_secret:
         return False
-    totp = pyotp.TOTP(box.decrypt(user.totp_secret, _context(user)))
+    totp = pyotp.TOTP(box.decrypt(user.totp_secret, totp_context(user.id)))
     now = int(time.time()) // STEP_SECONDS
     for step in (now - 1, now, now + 1):
         if hmac.compare_digest(totp.at(step * STEP_SECONDS).encode(), code.strip().encode()):

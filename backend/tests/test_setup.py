@@ -38,6 +38,9 @@ def test_hosted_settings_are_accepted():
         {"master_key": base64.b64encode(b"short").decode()},
         {"web_origins": ["http://app.example.com"]},
         {"email_backend": "file"},
+        {"allow_private_endpoints": True},
+        {"previous_master_keys": {1: KEY}},
+        {"previous_master_keys": {2: "c2hvcnQ="}, "master_key_version": 3},
     ],
 )
 def test_hosted_refuses_unsafe_settings(change):

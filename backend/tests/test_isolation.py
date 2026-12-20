@@ -6,7 +6,18 @@ import pytest
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
-from app.db.models import AuditLog, Base, Invitation, Membership, Role, TenantMixin, User, Workspace
+from app.db.models import (
+    AuditLog,
+    Base,
+    Invitation,
+    Membership,
+    Provider,
+    ProviderKey,
+    Role,
+    TenantMixin,
+    User,
+    Workspace,
+)
 from app.db.session import Scope, ScopeError
 
 TENANT_MODELS = TenantMixin.__subclasses__()
@@ -43,6 +54,9 @@ async def two(database):
                         expires_at=datetime.now(UTC) + timedelta(hours=1),
                     ),
                     AuditLog(action="test"),
+                    ProviderKey(
+                        provider=Provider.OPENAI.value, secret="v1:x", key_version=1, hint=""
+                    ),
                 ]
             )
             await session.commit()
@@ -149,7 +163,7 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
     a, b = two
     other = {"other": b.workspace_id}
     async with database.session(a) as session:
-        for table in ("memberships", "invitations", "audit_logs"):
+        for table in ("memberships", "invitations", "audit_logs", "provider_keys"):
             rows = await session.execute(text(f"SELECT workspace_id FROM {table}"))
             assert {r[0] for r in rows} == {a.workspace_id}, table
         assert (await session.execute(text("SELECT id FROM workspaces"))).all() == [
@@ -159,6 +173,8 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
             "UPDATE memberships SET role = 'client' WHERE workspace_id = :other",
             "DELETE FROM memberships WHERE workspace_id = :other",
             "DELETE FROM invitations WHERE workspace_id = :other",
+            "UPDATE provider_keys SET endpoint = 'x' WHERE workspace_id = :other",
+            "DELETE FROM provider_keys WHERE workspace_id = :other",
             "UPDATE workspaces SET name = 'taken' WHERE id = :other",
         ):
             assert (await session.execute(text(statement), other)).rowcount == 0, statement
@@ -190,7 +206,7 @@ async def test_postgres_refuses_forbidden_writes(database, two, statement):
 @pytest.mark.postgres
 async def test_postgres_shows_nothing_without_a_workspace(database, two):
     async with database.session() as session:
-        for table in ("memberships", "invitations", "audit_logs", "workspaces"):
+        for table in ("memberships", "invitations", "audit_logs", "provider_keys", "workspaces"):
             assert await session.scalar(text(f"SELECT count(*) FROM {table}")) == 0, table
 
 

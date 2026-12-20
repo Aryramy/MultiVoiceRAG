@@ -13,6 +13,7 @@ from app.adapters.mailer import Mailer
 from app.core.config import Settings
 from app.core.crypto import SecretBox
 from app.core.errors import fail
+from app.core.safe_http import SafeClient
 from app.core.throttle import Throttle
 from app.core.users import SessionStrategy, UserManager
 from app.db.models import AccessToken, AuditLog, Membership, Role, User
@@ -27,6 +28,7 @@ class Services:
     database: Database
     mailer: Mailer
     box: SecretBox
+    http: SafeClient
 
 
 def get_services(request: Request) -> Services:

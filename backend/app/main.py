@@ -9,10 +9,12 @@ from fastapi.responses import JSONResponse
 from app.adapters.mailer import build_mailer
 from app.api.auth import router as auth_router
 from app.api.deps import Services
+from app.api.providers import router as provider_router
 from app.api.workspaces import operator_router
 from app.api.workspaces import router as workspace_router
 from app.core.config import Settings
-from app.core.crypto import SecretBox
+from app.core.crypto import build_box
+from app.core.safe_http import SafeClient
 from app.db.session import Database
 
 
@@ -35,7 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings=settings,
         database=database,
         mailer=build_mailer(settings),
-        box=SecretBox(settings.master_key.get_secret_value()),
+        box=build_box(settings),
+        http=SafeClient(settings.allow_private_endpoints),
     )
 
     @app.middleware("http")
@@ -63,4 +66,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(workspace_router)
     app.include_router(operator_router)
+    app.include_router(provider_router)
     return app

@@ -6,6 +6,7 @@ VR_TEST_PG_APP_URL    the app's restricted role
 Tests use unique emails and workspaces, so they need no cleaning between runs.
 """
 
+import base64
 import os
 import re
 import uuid
@@ -26,6 +27,8 @@ PG_OWNER = os.environ.get("VR_TEST_PG_OWNER_URL")
 PG_APP = os.environ.get("VR_TEST_PG_APP_URL")
 PASSWORD = "correct-horse-battery"
 ORIGIN = "http://127.0.0.1:3000"
+# One for the whole run: the database is shared, and rotation reads every row in it.
+MASTER_KEY = base64.b64encode(os.urandom(32)).decode()
 
 
 def pytest_generate_tests(metafunc):
@@ -62,6 +65,8 @@ def settings(db_url, tmp_path) -> Settings:
         _env_file=None,
         data_dir=tmp_path,
         database_url=db_url,
+        master_key=MASTER_KEY,
+        secret_key="test-secret-key-for-reset-links-only",
         web_origins=[ORIGIN],
         attempts_per_address=10_000,
     )

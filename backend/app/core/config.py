@@ -6,7 +6,7 @@ import secrets
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("")
     # Base64 of 32 random bytes. Encrypts secrets at rest.
     master_key: SecretStr = SecretStr("")
+    # Raise this when the master key changes, and keep the old key below until rotation is done.
+    master_key_version: int = Field(default=1, ge=1)
+    # JSON object of version to key, for example {"1": "base64..."}.
+    previous_master_keys: dict[int, SecretStr] = {}
+
+    # Only for instances that run models on their own network. Never for the hosted service.
+    allow_private_endpoints: bool = False
 
     session_hours: int = 12
     invitation_hours: int = 72
@@ -67,12 +74,21 @@ class Settings(BaseSettings):
                 self.database_url = f"sqlite+aiosqlite:///{path}"
             if not (self.secret_key.get_secret_value() and self.master_key.get_secret_value()):
                 self._load_local_secrets()
-        if len(base64.b64decode(self.master_key.get_secret_value(), validate=True)) != 32:
-            raise ValueError("VR_MASTER_KEY must be the base64 form of 32 bytes")
+        self._check_master_keys()
         return self
+
+    def _check_master_keys(self) -> None:
+        keys = [self.master_key, *self.previous_master_keys.values()]
+        for key in keys:
+            if len(base64.b64decode(key.get_secret_value(), validate=True)) != 32:
+                raise ValueError("Master keys must be the base64 form of 32 bytes")
+        if self.master_key_version in self.previous_master_keys:
+            raise ValueError("VR_PREVIOUS_MASTER_KEYS must not include the current version")
 
     def _require_hosted_settings(self) -> None:
         problems = []
+        if self.allow_private_endpoints:
+            problems.append("VR_ALLOW_PRIVATE_ENDPOINTS is not allowed on the hosted service")
         if not self.database_url.startswith("postgresql+asyncpg://"):
             problems.append("VR_DATABASE_URL must be a postgresql+asyncpg address")
         if len(self.secret_key.get_secret_value()) < 32:

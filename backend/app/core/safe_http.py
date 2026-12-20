@@ -1,0 +1,194 @@
+"""The only way to call an address an admin supplied (server-side request forgery protection).
+
+The name is resolved once, every answer is checked, and the connection goes to a checked
+address. The certificate is still checked against the host name.
+
+Errors carry a short code only: library messages can repeat headers, which hold API keys.
+"""
+
+import asyncio
+import ipaddress
+import socket
+import ssl
+from collections.abc import Awaitable, Callable
+
+import httpx
+
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+Resolver = Callable[[str, int], Awaitable[list[str]]]
+
+# Cloud metadata services. Blocked even where private addresses are allowed; some of these
+# look like ordinary public or private addresses.
+METADATA = {
+    ipaddress.ip_address(a)
+    for a in (
+        "169.254.169.254",
+        "169.254.170.2",
+        "100.100.100.200",
+        "168.63.129.16",
+        "192.0.0.192",
+        "fd00:ec2::254",
+    )
+}
+# What "private" means when an instance is allowed to use its own network.
+PRIVATE = [
+    ipaddress.ip_network(n)
+    for n in (
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "::1/128",
+        "fc00::/7",
+    )
+]
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+class UnsafeEndpoint(Exception):
+    """The address may not be called. `code` is safe to show."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class Unreachable(Exception):
+    """The address is allowed but did not answer properly."""
+
+
+def check_address(text: str, allow_private: bool) -> None:
+    address: Address = ipaddress.ip_address(text.split("%")[0])
+    # Judge an IPv4 address wrapped in IPv6 by the IPv4 address it reaches.
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped:
+            address = address.ipv4_mapped
+        elif address.sixtofour:
+            address = address.sixtofour
+        elif address in NAT64:
+            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    if (
+        address in METADATA
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_unspecified
+    ):
+        raise UnsafeEndpoint("endpoint_blocked")
+    if any(address in network for network in PRIVATE):
+        if not allow_private:
+            raise UnsafeEndpoint("endpoint_blocked")
+        return
+    site_local = isinstance(address, ipaddress.IPv6Address) and address.is_site_local
+    if not address.is_global or address.is_reserved or site_local:
+        raise UnsafeEndpoint("endpoint_blocked")
+
+
+def check_url(url: str) -> httpx.URL:
+    """HTTPS only, with no credentials, query or fragment."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, ValueError, TypeError):
+        raise UnsafeEndpoint("endpoint_invalid") from None
+    if parsed.scheme != "https":
+        raise UnsafeEndpoint("endpoint_not_https")
+    if not parsed.host or parsed.userinfo or parsed.query or parsed.fragment:
+        raise UnsafeEndpoint("endpoint_invalid")
+    return parsed
+
+
+async def system_resolver(host: str, port: int) -> list[str]:
+    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return list(dict.fromkeys(entry[4][0] for entry in found))
+
+
+class SafeClient:
+    def __init__(
+        self,
+        allow_private: bool = False,
+        *,
+        resolver: Resolver = system_resolver,
+        transport: httpx.AsyncBaseTransport | None = None,
+        verify: ssl.SSLContext | None = None,
+        seconds: float = 15,
+        max_bytes: int = 8 * 1024 * 1024,
+    ) -> None:
+        self.allow_private = allow_private
+        self._resolver = resolver
+        self._transport = transport
+        # The system's certificate store, so a company certificate authority also works.
+        self._verify = verify or ssl.create_default_context()
+        self._seconds = seconds
+        self._max_bytes = max_bytes
+
+    async def get(
+        self, url: str, headers: dict[str, str], params: dict[str, str] | None = None
+    ) -> tuple[int, bytes]:
+        """Status and body. Redirects are refused, never followed."""
+        target = check_url(url)
+        try:
+            async with asyncio.timeout(self._seconds):
+                addresses = await self._checked_addresses(target)
+                for address in addresses[:-1]:
+                    try:
+                        return await self._send(target, address, headers, params)
+                    except httpx.ConnectError:
+                        continue
+                return await self._send(target, addresses[-1], headers, params)
+        except (UnsafeEndpoint, Unreachable):
+            raise
+        except Exception:
+            raise Unreachable from None
+
+    async def _checked_addresses(self, target: httpx.URL) -> list[str]:
+        try:
+            addresses = await self._resolver(target.raw_host.decode(), target.port or 443)
+        except OSError:
+            raise Unreachable from None
+        if not addresses:
+            raise Unreachable
+        # One bad answer condemns the name: otherwise the choice of address is left to chance.
+        for address in addresses:
+            check_address(address, self.allow_private)
+        return addresses
+
+    async def _send(
+        self,
+        target: httpx.URL,
+        address: str,
+        headers: dict[str, str],
+        params: dict[str, str] | None,
+    ) -> tuple[int, bytes]:
+        # A new client each time: a shared pool could reuse a connection made for another name.
+        # trust_env off: an environment proxy would resolve the name again, unchecked.
+        async with (
+            httpx.AsyncClient(
+                transport=self._transport,
+                verify=self._verify,
+                trust_env=False,
+                follow_redirects=False,
+                timeout=self._seconds,
+            ) as client,
+            client.stream(
+                "GET",
+                target.copy_with(host=address),
+                params=params,
+                headers={
+                    **headers,
+                    "Host": target.netloc.decode(),
+                    "Accept-Encoding": "identity",
+                },
+                extensions={"sni_hostname": target.raw_host.decode()},
+            ) as response,
+        ):
+            if 300 <= response.status_code < 400:
+                raise UnsafeEndpoint("endpoint_redirect")
+            # Compressed bodies are refused: a small one can expand without limit.
+            if response.headers.get("content-encoding", "identity") != "identity":
+                raise Unreachable
+            body = bytearray()
+            async for chunk in response.aiter_raw():
+                body += chunk
+                if len(body) > self._max_bytes:
+                    raise Unreachable
+            return response.status_code, bytes(body)

@@ -1,0 +1,343 @@
+"""Provider keys, adapters, allowed providers, rotation, and the leak scan."""
+
+import base64
+import json
+import logging
+import os
+import time
+import uuid
+
+import httpx
+import pyotp
+import pytest
+from sqlalchemy import select
+
+from app.cli import rotate_keys
+from app.core.crypto import SecretBox, UnknownKeyVersion, build_box
+from app.core.safe_http import SafeClient
+from app.core.secrets_context import provider_key_context
+from app.db.models import AuditLog, ProviderKey, User
+from app.db.session import Scope
+
+KEY = "fake-key-LEAKCANARY-7f3a9c1e5b2d8046"
+PUBLIC = "93.184.216.34"
+
+
+class FakeProviders:
+    """The four providers as far as discovery goes. `mode` makes them misbehave."""
+
+    def __init__(self) -> None:
+        self.mode = "ok"
+        self.requests: list[httpx.Request] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        sent = str(request.headers)
+        if self.mode == "echo_401":
+            return self.json(401, {"error": f"Incorrect API key provided: {sent}"})
+        if self.mode == "echo_500":
+            return self.json(500, {"error": sent})
+        if self.mode == "redirect":
+            return httpx.Response(302, headers={"Location": f"https://evil.example/{KEY}"})
+        if self.mode == "crash":
+            raise RuntimeError(f"Illegal header value {sent}")
+        if self.mode == "garbage":
+            return httpx.Response(200, stream=httpx.ByteStream(f"<html>{sent}".encode()))
+        path, host = request.url.path, request.headers["host"]
+        if self.mode == "echo_names":
+            return self.json(200, {"data": [{"id": f"gpt-{KEY}"}, {"id": "gpt-ok"}]})
+        if host == "generativelanguage.googleapis.com":
+            if "pageToken" not in request.url.params:
+                return self.json(200, {"models": [gemini("gemini-x-flash")], "nextPageToken": "2"})
+            return self.json(200, {"models": [gemini("gemini-x-flash-tts")]})
+        if host == "openrouter.ai":
+            if path.endswith("/key"):
+                return self.json(200, {"data": {"label": KEY}})
+            return self.json(
+                200,
+                {
+                    "data": [
+                        router("a/chat", ["text"], ["text"]),
+                        router("a/speak", ["text"], ["speech"], ["Nova"]),
+                        router("a/hear", ["audio"], ["transcription"]),
+                        router("a/draw", ["text"], ["image"]),
+                    ]
+                },
+            )
+        names = ["gpt-x", "gpt-x-transcribe", "gpt-x-tts", "text-embedding-x", "gpt-x-realtime"]
+        return self.json(200, {"data": [{"id": name} for name in names]})
+
+    @staticmethod
+    def json(status: int, body: dict) -> httpx.Response:
+        return httpx.Response(status, stream=httpx.ByteStream(json.dumps(body).encode()))
+
+
+def gemini(name):
+    return {"name": f"models/{name}", "supportedGenerationMethods": ["generateContent"]}
+
+
+def router(name, takes, gives, voices=None):
+    architecture = {"input_modalities": takes, "output_modalities": gives}
+    return {"id": name, "architecture": architecture, "supported_voices": voices}
+
+
+@pytest.fixture
+def providers(app):
+    fake = FakeProviders()
+
+    async def resolver(host, port):
+        return ["10.0.0.7"] if host.endswith(".internal") else [PUBLIC]
+
+    app.state.services.http = SafeClient(
+        resolver=resolver, transport=httpx.MockTransport(fake.handle)
+    )
+    return fake
+
+
+@pytest.fixture
+async def clinic(world, providers):
+    operator = await world.operator()
+    workspace_id, boss = await world.workspace(operator)
+    return operator, workspace_id, boss
+
+
+def url(workspace_id, provider="", action=""):
+    return "/".join(p for p in (f"/api/workspaces/{workspace_id}/providers", provider, action) if p)
+
+
+async def save(person, workspace_id, provider="openai", **body):
+    return await person.http.put(url(workspace_id, provider), json={"api_key": KEY, **body})
+
+
+async def stored(database, workspace_id) -> list[ProviderKey]:
+    async with database.session(Scope(uuid.UUID(workspace_id))) as session:
+        return list(await session.scalars(select(ProviderKey).order_by(ProviderKey.provider)))
+
+
+@pytest.mark.parametrize(
+    ("provider", "capabilities", "voice_count"),
+    [
+        ("openai", ["llm", "stt", "tts"], 13),
+        ("gemini", ["llm", "stt", "tts"], 30),
+        ("openrouter", ["llm", "stt", "tts"], 1),
+        ("compatible", ["llm", "stt", "tts"], 0),
+    ],
+)
+async def test_each_adapter_lists_models_and_voices(
+    clinic, providers, provider, capabilities, voice_count
+):
+    _, workspace_id, boss = clinic
+    extra = {"endpoint": "https://models.example.com/v1/"} if provider == "compatible" else {}
+    answer = await save(boss, workspace_id, provider, **extra)
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["capabilities"] == capabilities
+    assert len(body["voices"]) == voice_count
+    assert body["masked_key"] == "••••8046"
+    assert not any("realtime" in m["id"] or "embed" in m["id"] for m in body["models"])
+    # The key travels in a header, never in the address.
+    assert all(KEY not in str(request.url) for request in providers.requests)
+
+
+async def test_features_need_all_three_for_voice(clinic, providers):
+    _, workspace_id, boss = clinic
+    empty = (await boss.http.get(url(workspace_id))).json()
+    assert empty["keys"] == [] and not empty["features"]["chat"]
+    await save(boss, workspace_id, "gemini")
+    features = (await boss.http.get(url(workspace_id))).json()["features"]
+    assert features == {"llm": True, "stt": True, "tts": True, "chat": True, "voice": True}
+
+
+async def test_only_admins_reach_keys(world, clinic):
+    _, workspace_id, boss = clinic
+    await save(boss, workspace_id)
+    other_id, other_boss = await world.workspace(clinic[0], "Other")
+    for role in ("staff", "client"):
+        person = await world.join(boss, workspace_id, role)
+        assert (await person.http.get(url(workspace_id))).status_code == 403
+        assert (await save(person, workspace_id)).status_code == 403
+        assert (await person.http.delete(url(workspace_id, "openai"))).status_code == 403
+    # Another workspace's admin, and the operator, learn nothing.
+    for outsider in (other_boss, clinic[0]):
+        assert (await outsider.http.get(url(workspace_id))).status_code == 404
+        assert (await save(outsider, workspace_id)).status_code == 404
+        test = await outsider.http.post(url(workspace_id, "openai", "test"))
+        assert test.status_code == 404
+    assert (await other_boss.http.get(url(other_id))).json()["keys"] == []
+
+
+async def test_a_key_is_saved_only_if_it_works_and_replaced_in_place(clinic, providers, database):
+    _, workspace_id, boss = clinic
+    providers.mode = "echo_401"
+    answer = await save(boss, workspace_id)
+    assert answer.status_code == 422 and answer.json() == {"detail": "key_rejected"}
+    assert await stored(database, workspace_id) == []
+
+    providers.mode = "ok"
+    await save(boss, workspace_id)
+    first = (await stored(database, workspace_id))[0]
+    assert KEY not in first.secret
+    await save(boss, workspace_id)
+    second = (await stored(database, workspace_id))[0]
+    assert second.id == first.id and second.secret != first.secret
+
+    providers.mode = "echo_500"
+    test = await boss.http.post(url(workspace_id, "openai", "test"))
+    assert test.status_code == 200 and test.json()["error"] == "provider_error"
+    features = (await boss.http.get(url(workspace_id))).json()["features"]
+    assert not features["chat"]
+
+    assert (await boss.http.delete(url(workspace_id, "openai"))).status_code == 204
+    assert await stored(database, workspace_id) == []
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "code"),
+    [
+        (None, "endpoint_invalid"),
+        ("http://models.example.com/v1", "endpoint_not_https"),
+        ("https://user:pw@models.example.com/v1", "endpoint_invalid"),
+        ("https://models.internal/v1", "endpoint_blocked"),
+    ],
+)
+async def test_unsafe_endpoints_are_refused_by_the_api(clinic, providers, endpoint, code):
+    _, workspace_id, boss = clinic
+    answer = await save(boss, workspace_id, "compatible", endpoint=endpoint)
+    assert answer.status_code == 422 and answer.json() == {"detail": code}
+    assert providers.requests == []
+
+
+async def test_a_new_address_needs_the_key_again(clinic, providers, database):
+    _, workspace_id, boss = clinic
+    await save(boss, workspace_id, "compatible", endpoint="https://a.example.com/v1")
+    answer = await boss.http.put(
+        url(workspace_id, "compatible"), json={"endpoint": "https://b.example.com/v1"}
+    )
+    assert answer.status_code == 422
+    assert (await stored(database, workspace_id))[0].endpoint == "https://a.example.com/v1"
+    openai = await save(boss, workspace_id, "openai", endpoint="https://b.example.com/v1")
+    assert openai.json() == {"detail": "endpoint_invalid"}
+
+
+async def test_the_operator_limits_providers(clinic, providers):
+    operator, workspace_id, boss = clinic
+    await save(boss, workspace_id, "openai")
+    route = f"/api/operator/workspaces/{workspace_id}/providers"
+    assert (await boss.http.put(route, json={"allowed": None})).status_code == 404
+    assert (await operator.http.put(route, json={"allowed": ["gemini"]})).status_code == 204
+    listed = (await operator.http.get("/api/operator/workspaces")).json()
+    assert {"gemini"} == set(
+        next(w for w in listed if w["id"] == workspace_id)["allowed_providers"]
+    )
+
+    calls = len(providers.requests)
+    body = (await boss.http.get(url(workspace_id))).json()
+    assert body["allowed"] == ["gemini"]
+    assert body["keys"][0]["allowed"] is False and not body["features"]["chat"]
+    for answer in (
+        await save(boss, workspace_id, "openai"),
+        await boss.http.post(url(workspace_id, "openai", "test")),
+    ):
+        assert answer.json() == {"detail": "provider_not_allowed"}
+    assert len(providers.requests) == calls
+    assert (await boss.http.delete(url(workspace_id, "openai"))).status_code == 204
+
+    assert (await operator.http.put(route, json={"allowed": None})).status_code == 204
+    assert len((await boss.http.get(url(workspace_id))).json()["allowed"]) == 4
+    missing = f"/api/operator/workspaces/{uuid.uuid4()}/providers"
+    assert (await operator.http.put(missing, json={"allowed": []})).status_code == 404
+
+
+async def test_the_key_appears_nowhere(world, clinic, providers, database, caplog, capsys):
+    """Scan every log, response, error, audit entry, email and stored row."""
+    caplog.set_level(logging.DEBUG)
+    operator, workspace_id, boss = clinic
+    answers = []
+    for mode in ("ok", "echo_401", "echo_500", "redirect", "crash", "garbage", "echo_names"):
+        providers.mode = mode
+        answers.append(await save(boss, workspace_id))
+        answers.append(await boss.http.post(url(workspace_id, "openai", "test")))
+    providers.mode = "ok"
+    answers.append(await save(boss, workspace_id, "openrouter"))
+    answers.append(await boss.http.get(url(workspace_id)))
+    answers.append(await operator.http.get("/api/operator/workspaces"))
+    # Bad input that contains the key must not be repeated back.
+    for body in ({"api_key": KEY + " é"}, {"api_key": [KEY]}, {"key": KEY}, {"api_key": KEY * 40}):
+        answers.append(await boss.http.put(url(workspace_id, "openai"), json=body))
+    answers.append(await boss.http.delete(url(workspace_id, "openai")))
+    assert {a.status_code for a in answers} >= {200, 204, 422}
+
+    async with database.session(Scope(uuid.UUID(workspace_id))) as session:
+        audit = list(await session.scalars(select(AuditLog)))
+        keys = list(await session.scalars(select(ProviderKey)))
+    assert {"provider_key.saved", "provider_key.tested", "provider_key.removed"} <= {
+        row.action for row in audit
+    }
+    output = capsys.readouterr()
+    seen = [
+        caplog.text,
+        output.out,
+        output.err,
+        *(f"{a.headers} {a.text}" for a in answers),
+        *(str(vars(row)) for row in [*audit, *keys]),
+        *(f.read_text(encoding="utf-8") for f in (world.settings.data_dir / "outbox").iterdir()),
+    ]
+    assert "Provider check failed" in caplog.text
+    # The canary's middle, so a shortened or cut copy is caught too.
+    assert not [text for text in seen if "LEAKCANARY" in text]
+
+
+async def test_rotation_keeps_existing_keys_working(
+    clinic, providers, database, app, settings, world
+):
+    _, workspace_id, boss = clinic
+    await save(boss, workspace_id)
+    old_master = settings.master_key.get_secret_value()
+    new_master = base64.b64encode(os.urandom(32)).decode()
+    changed = settings.model_copy(
+        update={
+            "master_key": type(settings.master_key)(new_master),
+            "master_key_version": 2,
+            "previous_master_keys": {1: settings.master_key},
+        }
+    )
+    app.state.services.box = build_box(changed)
+    # Before rotating, old values are still readable.
+    test = await boss.http.post(url(workspace_id, "openai", "test"))
+    assert test.json()["error"] is None
+
+    result = await rotate_keys(changed)
+    # Other tests leave deliberately unreadable rows in the shared database.
+    assert result.rotated >= 2
+    assert (await rotate_keys(changed)).rotated == 0
+
+    # The old master key can now be dropped.
+    app.state.services.box = SecretBox(new_master, 2)
+    row = (await stored(database, workspace_id))[0]
+    assert row.key_version == 2 and row.secret.startswith("v2:")
+    context = provider_key_context(row.workspace_id, row.id)
+    assert app.state.services.box.decrypt(row.secret, context) == KEY
+    with pytest.raises(UnknownKeyVersion):
+        SecretBox(old_master).decrypt(row.secret, context)
+    assert (await boss.http.post(url(workspace_id, "openai", "test"))).json()["error"] is None
+
+    # Two-step sign-in moved to the new key too.
+    async with database.session() as session:
+        user = await session.scalar(select(User).where(User.email == boss.email))
+    assert user.totp_secret.startswith("v2:")
+    await boss.http.post("/api/auth/logout")
+    await boss.login()
+    code = pyotp.TOTP(boss.secret).at(time.time() + 30)
+    verified = await boss.http.post("/api/auth/two-step/verify", json={"code": code})
+    assert verified.status_code == 204, verified.text
+
+
+async def test_rotation_reports_what_it_cannot_read(clinic, settings):
+    wrong = settings.model_copy(
+        update={
+            "master_key": type(settings.master_key)(base64.b64encode(os.urandom(32)).decode()),
+            "master_key_version": 2,
+        }
+    )
+    result = await rotate_keys(wrong)
+    assert result.failed >= 1 and result.rotated == 0

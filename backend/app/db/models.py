@@ -7,7 +7,16 @@ from enum import StrEnum
 from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTableUUID
 from fastapi_users_db_sqlalchemy.generics import GUID, TIMESTAMPAware, now_utc
-from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 
@@ -18,6 +27,16 @@ class Role(StrEnum):
 
 
 ROLE_CHECK = "role IN ('admin', 'staff', 'client')"
+
+
+class Provider(StrEnum):
+    OPENAI = "openai"
+    GEMINI = "gemini"
+    OPENROUTER = "openrouter"
+    COMPATIBLE = "compatible"
+
+
+PROVIDER_CHECK = "provider IN ('openai', 'gemini', 'openrouter', 'compatible')"
 
 
 class Base(DeclarativeBase):
@@ -83,6 +102,30 @@ class Workspace(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    # Providers the operator permits. NULL permits all of them.
+    allowed_providers: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+
+
+class ProviderKey(TenantMixin, Base):
+    """A customer's key, encrypted. The plain key exists only while a provider is being called."""
+
+    __tablename__ = "provider_keys"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "provider"),
+        CheckConstraint(PROVIDER_CHECK, name="provider"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(String(20))
+    endpoint: Mapped[str | None] = mapped_column(String(500))
+    secret: Mapped[str] = mapped_column(Text)
+    key_version: Mapped[int]
+    hint: Mapped[str] = mapped_column(String(4))
+    models: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    voices: Mapped[list[str]] = mapped_column(JSON, default=list)
+    checked_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    check_error: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
 
 
