@@ -134,7 +134,7 @@ function ProviderCard({
               ))}
             </ul>
             {saved.voices.length > 0 && (
-              <p>
+              <p className="scroll">
                 {t("voices")} <bdi dir="ltr">{saved.voices.join(", ")}</bdi>
               </p>
             )}

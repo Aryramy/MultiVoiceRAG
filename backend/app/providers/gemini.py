@@ -23,9 +23,18 @@ VOICES = (
 ).split()
 
 
+# The list does not say what a model is for, and these all claim to generate content.
+# Pictures, music, video, robots and agents: nothing this product can use.
+OTHER_PURPOSES = (
+    "live image banana embed lyria omni robotics computer-use deep-research antigravity"
+).split()
+
+
 def _capabilities(name: str, methods: list[str]) -> set[Capability]:
-    if any(word in name for word in ("live", "image", "embed")) or "generateContent" not in methods:
+    if any(word in name for word in OTHER_PURPOSES) or "generateContent" not in methods:
         return set()
+    if "transcribe" in name:
+        return {Capability.STT}
     if "tts" in name:
         return {Capability.TTS}
     if name.startswith("gemini-"):

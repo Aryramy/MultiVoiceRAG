@@ -18,6 +18,7 @@ from app.core.safe_http import SafeClient
 from app.core.secrets_context import provider_key_context
 from app.db.models import AuditLog, ProviderKey, User
 from app.db.session import Scope
+from app.providers.gemini import _capabilities
 
 KEY = "fake-key-LEAKCANARY-7f3a9c1e5b2d8046"
 PUBLIC = "93.184.216.34"
@@ -137,6 +138,26 @@ async def test_each_adapter_lists_models_and_voices(
     assert not any("realtime" in m["id"] or "embed" in m["id"] for m in body["models"])
     # The key travels in a header, never in the address.
     assert all(KEY not in str(request.url) for request in providers.requests)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("gemini-x-flash", {"llm", "stt"}),
+        ("gemma-x-it", {"llm"}),
+        ("gemini-x-transcribe", {"stt"}),
+        ("gemini-x-flash-tts", {"tts"}),
+        ("gemini-nano-banana-x", set()),
+        ("lyria-x", set()),
+        ("gemini-omni-x", set()),
+        ("deep-research-x", set()),
+        ("antigravity-x", set()),
+        ("gemini-robotics-x", set()),
+        ("gemini-x-computer-use", set()),
+    ],
+)
+def test_gemini_models_are_sorted_by_purpose(name, expected):
+    assert _capabilities(name, ["generateContent"]) == expected
 
 
 async def test_features_need_all_three_for_voice(clinic, providers):
