@@ -448,3 +448,37 @@ async def test_low_confidence_pages_are_counted_for_the_admin(site):
         f"{base(ws)}/{ids['document_id']}/versions/{ids['version_id']}/ocr"
     )
     assert estimate.json()["low_confidence_pages"] == [2, 3]
+
+
+async def test_staff_and_clients_are_refused_by_every_admin_route_not_just_hidden(site):
+    """The documents screen shows admins only, but the API is what decides. Every route the
+    screen uses, and the OCR model settings, answer 403 to staff and to clients, and nothing
+    they try changes anything."""
+    ws, boss = site.workspace_id, site.boss
+    ids = await upload(boss, ws, "hours.txt", ENGLISH_PAGE.encode())
+    await process(site)
+    document, version = ids["document_id"], ids["version_id"]
+    one = f"{base(ws)}/{document}"
+    attempts = [
+        ("get", base(ws), None),
+        ("get", f"{base(ws)}/deletions", None),
+        ("post", base(ws), {"file_name": "x.txt", "visibility": "public", "no_patient_data": True}),
+        ("post", f"{one}/versions", {"file_name": "x.txt", "no_patient_data": True}),
+        ("delete", one, None),
+        ("delete", f"{one}/versions/{version}", None),
+        ("put", f"{one}/versions/{version}/file", None),
+        ("get", f"{one}/versions/{version}/ocr", None),
+        ("post", f"{one}/versions/{version}/ocr/approve", {"expected_pages": 1}),
+        ("post", f"{one}/versions/{version}/ocr/skip", None),
+        ("get", f"/api/workspaces/{ws}/ocr", None),
+        ("put", f"/api/workspaces/{ws}/ocr", {"provider": "openai", "model": "x"}),
+    ]
+    for role in ("staff", "client"):
+        person = await site.world.join(boss, ws, role)
+        for method, address, body in attempts:
+            call = getattr(person.http, method)
+            answer = await (call(address, json=body) if body is not None else call(address))
+            assert answer.status_code == 403, (role, method, address, answer.status_code)
+    after = await boss.http.get(base(ws))
+    assert [d["id"] for d in after.json()] == [document]
+    assert not (await boss.http.get(f"{base(ws)}/deletions")).json()

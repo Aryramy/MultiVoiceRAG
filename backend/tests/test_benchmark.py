@@ -104,8 +104,9 @@ async def wiring(embedder: LocalOnnxEmbedder) -> dict:
     long_arabic = "يفتح المركز أبوابه في الثامنة صباحا. " * 400
     long_english = "The clinic opens at eight in the morning. " * 400
     cut = embedder.tokens([long_arabic, long_english, "hello"], spec.passage_prefix)
-    vector = np.array((await embedder.embed(["The clinic opens at eight."]))[0])
-    return {
+    sentence = "The clinic opens at eight."
+    vector = np.array((await embedder.embed([sentence]))[0])
+    report = {
         "onnx_inputs": inputs,
         "onnx_outputs": outputs,
         "pooling": spec.pooling,
@@ -117,6 +118,22 @@ async def wiring(embedder: LocalOnnxEmbedder) -> dict:
         "token_counts_after_cut": [len(t) for t in cut],
         "vector_norm": round(float(np.linalg.norm(vector)), 6),
     }
+    if "token_embeddings" in outputs and "sentence_embedding" in outputs:
+        # BGE-M3's file pools inside the model. Check that its answer is the first token's vector
+        # (CLS), scaled to length 1, as the model's authors describe, by doing that by hand.
+        session, _, _, names = embedder._load()
+        ids = np.array(embedder.tokens([sentence]), dtype=np.int64)
+        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids)}
+        answers = dict(zip(names, session.run(names, feed), strict=True))
+        cls = answers["token_embeddings"][0, 0]
+        cls = cls / np.linalg.norm(cls)
+        built_in = answers["sentence_embedding"][0]
+        mean = answers["token_embeddings"][0].mean(axis=0)
+        mean = mean / np.linalg.norm(mean)
+        report["cosine_built_in_vs_cls_by_hand"] = round(float(cls @ built_in), 6)
+        report["cosine_built_in_vs_mean_by_hand"] = round(float(mean @ built_in), 6)
+        report["built_in_norm"] = round(float(np.linalg.norm(built_in)), 6)
+    return report
 
 
 def save(text: str) -> None:
@@ -160,6 +177,9 @@ async def test_embedding_models_on_the_cpu():
         if pooling == "mean":
             assert w["query_prefix"] == "query: "
         assert abs(w["vector_norm"] - 1) < 1e-4, entry["model"]
+        if "cosine_built_in_vs_cls_by_hand" in w:
+            assert w["cosine_built_in_vs_cls_by_hand"] > 0.9999, entry["model"]
+            assert w["cosine_built_in_vs_cls_by_hand"] > w["cosine_built_in_vs_mean_by_hand"]
         # Both models share the XLM-R tokenizer: start token 0, end token 2, kept after the cut.
         assert all(pair == [0, 2] for pair in w["first_and_last_token_ids"]), entry["model"]
         assert w["token_counts_after_cut"][:2] == [w["max_tokens"]] * 2, entry["model"]
