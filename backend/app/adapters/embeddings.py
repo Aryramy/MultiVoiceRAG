@@ -104,7 +104,6 @@ class LocalOnnxEmbedder:
                     providers=["CPUExecutionProvider"],
                 )
                 tokenizer = Tokenizer.from_file(str(self._folder / self.spec.tokenizer_file))
-                tokenizer.enable_truncation(max_length=self._max_tokens)
                 inputs = [i.name for i in session.get_inputs()]
                 outputs = [o.name for o in session.get_outputs()]
                 self._loaded = (session, tokenizer, inputs, outputs)
@@ -124,13 +123,16 @@ class LocalOnnxEmbedder:
         result: list[list[float] | None] = [None] * len(texts)
         for start in range(0, len(order), self._batch_size):
             indexes = order[start : start + self._batch_size]
-            found = tokenizer.encode_batch([prefix + texts[i] for i in indexes])
-            width = max(len(e.ids) for e in found)
+            found = [
+                self._truncate(e.ids)
+                for e in tokenizer.encode_batch([prefix + texts[i] for i in indexes])
+            ]
+            width = max(len(tokens) for tokens in found)
             ids = np.full((len(found), width), pad_id, dtype=np.int64)
             mask = np.zeros((len(found), width), dtype=np.int64)
-            for row, e in enumerate(found):
-                ids[row, : len(e.ids)] = e.ids
-                mask[row, : len(e.ids)] = 1
+            for row, tokens in enumerate(found):
+                ids[row, : len(tokens)] = tokens
+                mask[row, : len(tokens)] = 1
             feed = {"input_ids": ids, "attention_mask": mask}
             if "token_type_ids" in input_names:
                 feed["token_type_ids"] = np.zeros_like(ids)
@@ -138,6 +140,14 @@ class LocalOnnxEmbedder:
             for row, index in zip(self._pool(answers, mask), indexes, strict=True):
                 result[index] = row.tolist()
         return [row for row in result if row is not None]
+
+    def _truncate(self, tokens: list[int]) -> list[int]:
+        """Cut to the model's limit but keep the closing token, which the model expects last.
+        Done here because the tokenizer library's own truncation call has changed between
+        versions."""
+        if len(tokens) <= self._max_tokens:
+            return tokens
+        return [*tokens[: self._max_tokens - 1], tokens[-1]]
 
     def _pool(self, answers: dict[str, Any], mask: Any) -> Any:
         import numpy as np

@@ -141,6 +141,15 @@ async def test_results_come_back_in_order_whatever_the_batching():
     assert all(f["attention_mask"].dtype == np.int64 for f in session.calls)
 
 
+async def test_long_texts_are_cut_but_keep_their_closing_token():
+    embedder, session = embedder_with("cls", batch_size=8)
+    embedder._max_tokens = 4
+    assert embedder._truncate([5, 6, 7, 8, 9, 2]) == [5, 6, 7, 2]
+    assert embedder._truncate([5, 6, 2]) == [5, 6, 2]
+    await embedder.embed(["a" * 50, "b" * 2])
+    assert session.calls[0]["input_ids"].shape == (2, 4)
+
+
 async def test_mean_pooling_ignores_padding():
     embedder, _ = embedder_with("mean", batch_size=8)
     short, long = "ab", "abcdef"
