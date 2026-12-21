@@ -69,6 +69,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [x] Killing the real worker process mid-file loses and duplicates no pages or vectors
 - [x] Partly processed versions never appear in search
 - [x] Qdrant and SQLite files can be deleted after every test on Windows
+- Also checked: the worker and vector tests pass on PostgreSQL in GitHub Actions (pull request #2)
 
 ### 3C: OCR, replacement and deletion
 - [ ] `OCRProvider` interface, simulated OCR and `VisionLLMOCRAdapter`

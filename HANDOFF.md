@@ -4,8 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-21
-- **Phase:** 3B finished on branch `phase-3b-parsing-worker`, pull request open. Waiting for review and merge
-- **Git:** `main` holds 3A. 3B is not on `main` until the user merges it
+- **Phase:** 3B finished and merged (pull request #2, merge commit `fe2533a`). 3C not started
+- **Git:** 3B is on `main`
 - **New rule:** `AGENTS.md`, open source only (D036 to D040). Read it before adding anything
 
 ## Built in 3B
@@ -27,10 +27,10 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Partly processed replacement never found; old version stays searchable | Passed |
 | Qdrant and SQLite files deleted after every worker test | Passed |
 | API start-up runs the worker; an upload becomes searchable | Passed |
-| GitHub Actions with PostgreSQL 17 | See the pull request; not known when this was written |
+| GitHub Actions with PostgreSQL 17 and the frontend build | Passed: 429 passed, 2 skipped (probably the two SQLite-only tests; the log gives no reasons) |
 
 ## Not tested
-- Worker tests on PostgreSQL on the laptop. They are written to run there in GitHub Actions; the kill and API tests are SQLite only
+- The kill test and the API start-up test on PostgreSQL: they are SQLite only. The other worker tests passed on PostgreSQL in GitHub Actions
 - Frontend checks: no frontend file changed
 - A real server run of the API with the worker (covered by a start-up test only)
 - Real-world PDF and Word files, and real Arabic PDFs: every sample is generated
@@ -43,7 +43,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Still open from earlier: migration `0003` on the laptop's own database, PostgreSQL downgrade, real email, an OpenAI-compatible server
 
 ## Waiting on the user
-- Review and merge the 3B pull request, then approve 3C in a new session
+- Approval to start 3C, in a new session from the updated `main`
 
 ## Next step
 3C in `TASKS.md`: OCR interface, simulated and vision OCR, `strict_local_only`, OCR approval and cap, replacement and deletion. Show a short plan and wait for approval.
