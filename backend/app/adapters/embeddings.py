@@ -78,6 +78,9 @@ class LocalOnnxEmbedder:
         self._threads, self._batch_size, self._max_tokens = threads, batch_size, max_tokens
         self._loaded: tuple[Any, Any, list[str], list[str]] | None = None
         self._load_lock = threading.Lock()
+        # What the last call used: an output the model already pooled, or the pooling named in the
+        # spec applied to last_hidden_state. For checks and logs.
+        self.pooled_from: str | None = None
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Passages to be searched."""
@@ -103,7 +106,10 @@ class LocalOnnxEmbedder:
                     options,
                     providers=["CPUExecutionProvider"],
                 )
-                tokenizer = Tokenizer.from_file(str(self._folder / self.spec.tokenizer_file))
+                # tokenizers 1.0 encodes through a compiled copy.
+                tokenizer = Tokenizer.from_file(
+                    str(self._folder / self.spec.tokenizer_file)
+                ).compile()
                 inputs = [i.name for i in session.get_inputs()]
                 outputs = [o.name for o in session.get_outputs()]
                 self._loaded = (session, tokenizer, inputs, outputs)
@@ -123,10 +129,7 @@ class LocalOnnxEmbedder:
         result: list[list[float] | None] = [None] * len(texts)
         for start in range(0, len(order), self._batch_size):
             indexes = order[start : start + self._batch_size]
-            found = [
-                self._truncate(e.ids)
-                for e in tokenizer.encode_batch([prefix + texts[i] for i in indexes])
-            ]
+            found = self._encode(tokenizer, [prefix + texts[i] for i in indexes])
             width = max(len(tokens) for tokens in found)
             ids = np.full((len(found), width), pad_id, dtype=np.int64)
             mask = np.zeros((len(found), width), dtype=np.int64)
@@ -140,6 +143,20 @@ class LocalOnnxEmbedder:
             for row, index in zip(self._pool(answers, mask), indexes, strict=True):
                 result[index] = row.tolist()
         return [row for row in result if row is not None]
+
+    def _encode(self, tokenizer: Any, texts: list[str]) -> list[list[int]]:
+        # No padding or truncation from the tokenizer file: both are done here.
+        found = tokenizer.encode_batch(texts, padding=None, truncation=None)
+        return [self._truncate(e.ids) for e in found]
+
+    def io_names(self) -> tuple[list[str], list[str]]:
+        _, _, inputs, outputs = self._load()
+        return inputs, outputs
+
+    def tokens(self, texts: list[str], prefix: str = "") -> list[list[int]]:
+        """The token ids the model would see, for checks."""
+        tokenizer = self._load()[1]
+        return self._encode(tokenizer, [prefix + text for text in texts])
 
     def _truncate(self, tokens: list[int]) -> list[int]:
         """Cut to the model's limit but keep the closing token, which the model expects last.
@@ -155,9 +172,13 @@ class LocalOnnxEmbedder:
         for name in ("dense_vecs", "sentence_embedding"):
             if name in answers:
                 vectors = answers[name]
+                self.pooled_from = name
                 break
         else:
             hidden = answers.get("last_hidden_state", next(iter(answers.values())))
+            self.pooled_from = (
+                "last_hidden_state" if "last_hidden_state" in answers else "first output"
+            )
             if self.spec.pooling == "cls":
                 vectors = hidden[:, 0]
             else:

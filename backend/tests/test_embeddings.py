@@ -93,13 +93,22 @@ async def test_a_missing_model_is_reported_not_guessed(tmp_path):
 
 
 class FakeTokenizer:
-    """Every text becomes as many tokens as it has characters, all carrying that length."""
+    """Every text becomes as many tokens as it has characters, all carrying that length. Takes
+    the arguments the real compiled tokenizer (tokenizers 1.0) takes."""
 
-    def encode_batch(self, texts):
+    def encode_batch(self, texts, padding=None, truncation=None):
+        assert padding is None and truncation is None
         return [SimpleNamespace(ids=[len(t)] * len(t)) for t in texts]
 
     def token_to_id(self, token):
         return 1 if token == "<pad>" else None
+
+
+class SpecialTokenizer(FakeTokenizer):
+    """Like the real ones: a start token (0) first and an end token (2) last."""
+
+    def encode_batch(self, texts, padding=None, truncation=None):
+        return [SimpleNamespace(ids=[0, *[7] * len(t), 2]) for t in texts]
 
 
 class FakeSession:
@@ -261,3 +270,32 @@ def test_pinned_modules_import_without_the_optional_packages():
     """The laptop does not install onnxruntime or tokenizers; importing the adapters must work."""
     assert asyncio.iscoroutinefunction(embeddings.LocalOnnxEmbedder.embed)
     assert embedding_models.BGE_M3.dimension == 1024
+
+
+async def test_long_arabic_and_english_keep_both_special_tokens_and_a_matching_mask():
+    embedder, session = embedder_with("cls", batch_size=8)
+    embedder._max_tokens = 16
+    arabic = "يفتح المركز أبوابه في الثامنة صباحا. " * 40
+    english = "The clinic opens at eight in the morning. " * 40
+    short = "ok"
+    for text in (arabic, english, short):
+        tokens = embedder._encode(SpecialTokenizer(), [text])[0]
+        assert tokens[0] == 0 and tokens[-1] == 2, text[:10]
+        assert len(tokens) <= 16
+    embedder._loaded = (
+        session,
+        SpecialTokenizer(),
+        ["input_ids", "attention_mask"],
+        ["last_hidden_state"],
+    )
+    await embedder.embed([arabic, english, short])
+    for feed in session.calls:
+        ids, mask = feed["input_ids"], feed["attention_mask"]
+        for row in range(len(ids)):
+            real = ids[row][mask[row] == 1]
+            # Mask covers exactly the real tokens, starts at the start token, ends at the end
+            # token, and everything after it is padding.
+            assert real[0] == 0 and real[-1] == 2
+            assert mask[row].sum() == len(real) == int((ids[row] != 1).sum())
+            assert (mask[row][len(real) :] == 0).all()
+        assert ids.shape[1] <= 16

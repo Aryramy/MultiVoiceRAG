@@ -90,7 +90,33 @@ async def speed(embedder) -> dict[str, float]:
 async def measure(name: str, embedder, queries) -> dict:
     results = {"model": name, "retrieval": await retrieval(embedder.embed, queries)}
     results["speed"] = await speed(embedder)
+    if isinstance(embedder, LocalOnnxEmbedder):
+        results["wiring"] = await wiring(embedder)
     return results
+
+
+async def wiring(embedder: LocalOnnxEmbedder) -> dict:
+    """What the real model and tokenizer do, read from the real files, for the report."""
+    import numpy as np
+
+    spec = embedder.spec
+    inputs, outputs = embedder.io_names()
+    long_arabic = "يفتح المركز أبوابه في الثامنة صباحا. " * 400
+    long_english = "The clinic opens at eight in the morning. " * 400
+    cut = embedder.tokens([long_arabic, long_english, "hello"], spec.passage_prefix)
+    vector = np.array((await embedder.embed(["The clinic opens at eight."]))[0])
+    return {
+        "onnx_inputs": inputs,
+        "onnx_outputs": outputs,
+        "pooling": spec.pooling,
+        "pooled_from": embedder.pooled_from,
+        "passage_prefix": spec.passage_prefix,
+        "query_prefix": spec.query_prefix,
+        "max_tokens": embedder._max_tokens,
+        "first_and_last_token_ids": [[t[0], t[-1]] for t in cut],
+        "token_counts_after_cut": [len(t) for t in cut],
+        "vector_norm": round(float(np.linalg.norm(vector)), 6),
+    }
 
 
 def save(text: str) -> None:
@@ -122,6 +148,21 @@ async def test_embedding_models_on_the_cpu():
     text = json.dumps(report, indent=2, ensure_ascii=False)
     print("\n" + text)
     save(text)
+
+    expected = {
+        BGE_M3.name: ("cls", ""),
+        MULTILINGUAL_E5_BASE.name: ("mean", "passage: "),
+    }
+    for entry in report["models"][1:]:
+        pooling, prefix = expected[entry["model"]]
+        w = entry["wiring"]
+        assert (w["pooling"], w["passage_prefix"]) == (pooling, prefix), entry["model"]
+        if pooling == "mean":
+            assert w["query_prefix"] == "query: "
+        assert abs(w["vector_norm"] - 1) < 1e-4, entry["model"]
+        # Both models share the XLM-R tokenizer: start token 0, end token 2, kept after the cut.
+        assert all(pair == [0, 2] for pair in w["first_and_last_token_ids"]), entry["model"]
+        assert w["token_counts_after_cut"][:2] == [w["max_tokens"]] * 2, entry["model"]
 
     scores = report["models"][-1]["retrieval"]
     for pair, numbers in scores.items():
