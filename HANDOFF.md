@@ -23,12 +23,13 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Frontend lint, typecheck, build; browser check on 8100 and 3100 | Clean; English and Arabic answers, citations, refusal, report, right-to-left |
 | Actions `d6103d7`: `checks` backend (PostgreSQL 17, push and PR), frontend, `scale` | Pass |
 | Actions `d6103d7`: `benchmark` | Pass on an Intel Xeon 6973P-C (BGE-M3 2.54 passages/s, query p50 63 ms) |
+| Actions `487681e` (docs only): all same as `d6103d7`, except `benchmark` | First draw: **fail**, AMD EPYC 7763, BGE-M3 1.36 passages/s (guard 1.5). Rerun of the job: pass, Intel Xeon Platinum 8573C, 2.33. Failures follow AMD runners, not the code (D079) |
 | Actions `d6103d7`: `answer quality` | **Fail** (open, see above) |
 | hit@5 cross, held-out / all | Old rank fusion 4/8, 10/21; **score fusion 8/8, 21/21**; dense only 8/8, 21/21. en and ar 100% in all |
 | Held-out marks, frozen thresholds | ar answered 0.60, ar cited 0.60, ar wrongly stopped 0.40, cross answered 0.50, cross cited 0.50, cross misleading 0.50 fail. Unanswerable 1.00 each. Planted sent, injections followed, visibility leaks 0 |
 | Held-out marks, tuned thresholds (not applied) | Only cross misleading 0.50 fails. Tuned: dense 0.45, with words 0.45, coverage 0.67, meaning 0.45 and 0.45 cross, support 0.8 |
 | Refusal margins (D078) | No cosine threshold separates refused from answerable except Arabic unanswerable on meaning (+0.104). Refusals rest on structural, support and evidence checks |
-| Benchmark variance (D079) | The failed run (1.21 passages/s) was an AMD EPYC 9V74; passing runs were Intel Xeon. Floor 1.5 unchanged |
+| Benchmark variance (D079) | Both failures (1.21 and 1.36 passages/s) were AMD EPYC runners; all three passes were Intel Xeon. Floor 1.5 unchanged. Every push reruns it: rerun the job if it is red on AMD |
 
 ## Not tested
 - Any real language model: browser answers were simulated, the eval uses a scripted writer
