@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ProviderSettings } from "@/components/providers";
@@ -17,7 +18,7 @@ export default function WorkspacePage() {
 }
 
 function WorkspaceView({ id }: { id: string }) {
-  const { t } = useText();
+  const { locale, t } = useText();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -37,6 +38,11 @@ function WorkspaceView({ id }: { id: string }) {
       </section>
       {workspace.role === "admin" && (
         <>
+          <section>
+            <Link href={`/${locale}/workspaces/${workspace.id}/documents`}>
+              {t("openDocuments")}
+            </Link>
+          </section>
           <ProviderSettings id={workspace.id} />
           <People id={workspace.id} />
         </>

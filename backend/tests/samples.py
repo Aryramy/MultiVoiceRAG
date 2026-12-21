@@ -27,15 +27,18 @@ def pdf(pages: int = 1, width: float = 595, height: float = 842) -> bytes:
     return target.getvalue()
 
 
-def scan_pdf(pages: int = 1, text_pages: dict[int, str] | None = None, seed: int = 0) -> bytes:
+def scan_pdf(
+    pages: int = 1, text_pages: dict[int, str | list[str]] | None = None, seed: int = 0
+) -> bytes:
     """Pages that hold only a picture, like a scan: no text to extract. Each page's picture is
     different, so each renders differently. `text_pages` adds good text pages at those numbers
-    instead. `seed` changes every picture, for a file with another hash."""
+    instead: one line of text, or a list of lines for a fuller page. `seed` changes every
+    picture, for a file with another hash."""
     text_pages = text_pages or {}
     if text_pages:
         # Text pages come from text_pdf, the pictures are added to its other pages.
         layout = [
-            [(72, 700, text_pages[n])] if n in text_pages else [] for n in range(1, pages + 1)
+            _text_lines(text_pages[n]) if n in text_pages else [] for n in range(1, pages + 1)
         ]
         document = pypdfium2.PdfDocument(text_pdf(layout))
     else:
@@ -59,6 +62,12 @@ def scan_pdf(pages: int = 1, text_pages: dict[int, str] | None = None, seed: int
     document.save(target)
     document.close()
     return target.getvalue()
+
+
+def _text_lines(text: str | list[str]) -> list[tuple[float, float, str]]:
+    if isinstance(text, str):
+        return [(72, 700, text)]
+    return [(72, 780 - 18 * index, line) for index, line in enumerate(text)]
 
 
 def text_pdf(pages: list[list[tuple[float, float, str]]], visual_arabic: bool = True) -> bytes:

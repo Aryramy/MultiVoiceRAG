@@ -24,3 +24,7 @@ var/
 
 # Machine-specific settings
 .claude/settings.local.json
+
+# Benchmark output and model files (fetched in CI, never committed)
+benchmark.json
+models/
