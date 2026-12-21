@@ -27,6 +27,40 @@ def pdf(pages: int = 1, width: float = 595, height: float = 842) -> bytes:
     return target.getvalue()
 
 
+def scan_pdf(pages: int = 1, text_pages: dict[int, str] | None = None, seed: int = 0) -> bytes:
+    """Pages that hold only a picture, like a scan: no text to extract. Each page's picture is
+    different, so each renders differently. `text_pages` adds good text pages at those numbers
+    instead. `seed` changes every picture, for a file with another hash."""
+    text_pages = text_pages or {}
+    if text_pages:
+        # Text pages come from text_pdf, the pictures are added to its other pages.
+        layout = [
+            [(72, 700, text_pages[n])] if n in text_pages else [] for n in range(1, pages + 1)
+        ]
+        document = pypdfium2.PdfDocument(text_pdf(layout))
+    else:
+        document = pypdfium2.PdfDocument.new()
+        for _ in range(pages):
+            document.new_page(595, 842).close()
+    for index in range(pages):
+        if index + 1 in text_pages:
+            continue
+        page = document[index]
+        bitmap = pypdfium2.PdfBitmap.new_native(300, 200, pypdfium2.raw.FPDFBitmap_BGR)
+        bitmap.fill_rect((255, 255, 255, 255), 0, 0, 300, 200)
+        bitmap.fill_rect((0, 0, 0, 255), 10 + 7 * index + seed, 20, 120, 12)
+        image = pypdfium2.PdfImage.new(document)
+        image.set_bitmap(bitmap)
+        image.set_matrix(pypdfium2.PdfMatrix().scale(450, 300).translate(72, 400))
+        page.insert_obj(image)
+        page.gen_content()
+        page.close()
+    target = io.BytesIO()
+    document.save(target)
+    document.close()
+    return target.getvalue()
+
+
 def text_pdf(pages: list[list[tuple[float, float, str]]], visual_arabic: bool = True) -> bytes:
     """Pages of (x, y, text). The font has no glyphs, only a map from codes to characters,
     which is all text extraction reads.

@@ -1,9 +1,17 @@
 """Google Gemini. The key goes in a header, never in the address, which may be logged.
 
-Its Gemini text models also accept audio, so they are marked for speech-to-text.
+Its Gemini text models also accept audio, so they are marked for speech-to-text, and images,
+so they are marked as able to read them.
+
+Google may use free-tier content to improve its products, so OCR with Gemini needs an admin to
+confirm the key is on a paid tier (see app.ingestion.ocr_plan).
 """
 
+import re
+
 from app.core.safe_http import SafeClient
+from app.db.models import Provider
+from app.providers import vision
 from app.providers.base import (
     Capability,
     Discovery,
@@ -13,6 +21,7 @@ from app.providers.base import (
     items,
     strings,
 )
+from app.providers.gate import Permit
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 MAX_PAGES = 10
@@ -21,6 +30,10 @@ VOICES = (
     "Enceladus Erinome Fenrir Gacrux Iapetus Kore Laomedeia Leda Orus Puck Pulcherrima "
     "Rasalgethi Sadachbia Sadaltager Schedar Sulafat Umbriel Vindemiatrix Zephyr Zubenelgenubi"
 ).split()
+# Low effort for models that think: a level from 3 on, a token budget before that.
+THINKING_BUDGET = 512
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
+FAMILY = re.compile(r"gemini-(\d+)(?:\.(\d+))?")
 
 
 # The list does not say what a model is for, and these all claim to generate content.
@@ -38,11 +51,11 @@ def _capabilities(name: str, methods: list[str]) -> set[Capability]:
     if "tts" in name:
         return {Capability.TTS}
     if name.startswith("gemini-"):
-        return {Capability.LLM, Capability.STT}
+        return {Capability.LLM, Capability.STT, Capability.VISION}
     return {Capability.LLM}
 
 
-async def discover(client: SafeClient, api_key: str, endpoint: str | None) -> Discovery:
+async def discover(client: SafeClient, permit: Permit) -> Discovery:
     models: list[tuple[str, set[Capability]]] = []
     params = {"pageSize": "1000"}
     for _ in range(MAX_PAGES):
@@ -50,7 +63,7 @@ async def discover(client: SafeClient, api_key: str, endpoint: str | None) -> Di
         data = await get_json(
             client,
             f"{BASE}/models",
-            {"x-goog-api-key": api_key},
+            {"x-goog-api-key": permit.api_key},
             params,
             rejected=(400, 401, 403),
         )
@@ -61,6 +74,101 @@ async def discover(client: SafeClient, api_key: str, endpoint: str | None) -> Di
         token = data.get("nextPageToken")
         if not isinstance(token, str) or not token:
             speaks = any(Capability.TTS in capabilities for _, capabilities in models)
-            return discovery(models, VOICES if speaks else [], api_key)
+            return discovery(models, VOICES if speaks else [], permit.api_key)
         params = {"pageSize": "1000", "pageToken": token}
     raise ProviderError("provider_error")
+
+
+def _version(model: str) -> tuple[int, int]:
+    found = FAMILY.match(model)
+    return (int(found.group(1)), int(found.group(2) or 0)) if found else (0, 0)
+
+
+def _profile(model: str) -> vision.Profile:
+    # Google recommends the default temperature from Gemini 3 on.
+    version = _version(model)
+    if version >= (3, 0):
+        return vision.Profile(temperature_zero=False, low_effort=True)
+    return vision.Profile(temperature_zero=True, low_effort=version >= (2, 5))
+
+
+def _schema(schema: dict) -> dict:
+    """The JSON Schema subset Gemini takes, with the fields in a fixed order."""
+    fields = schema["properties"]
+    return {
+        "type": "OBJECT",
+        "properties": {
+            name: {"type": "STRING", **({"enum": rule["enum"]} if "enum" in rule else {})}
+            for name, rule in fields.items()
+        },
+        "required": list(fields),
+        "propertyOrdering": list(fields),
+    }
+
+
+def _request(permit: Permit, task: vision.ImageTask, profile: vision.Profile) -> vision.Request:
+    if not MODEL_NAME.fullmatch(task.model):
+        raise ProviderError("model_not_found")
+    config: dict = {
+        "responseMimeType": "application/json",
+        "responseSchema": _schema(task.schema),
+        "maxOutputTokens": task.max_output_tokens,
+        "candidateCount": 1,
+    }
+    if profile.temperature_zero:
+        config["temperature"] = 0
+    if profile.low_effort:
+        config["thinkingConfig"] = (
+            {"thinkingLevel": "low"}
+            if _version(task.model) >= (3, 0)
+            else {"thinkingBudget": THINKING_BUDGET}
+        )
+    payload = {
+        "systemInstruction": {"parts": [{"text": task.system}]},
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"text": task.instruction},
+                    {"inlineData": {"mimeType": "image/png", "data": task.png_base64}},
+                ],
+            }
+        ],
+        "generationConfig": config,
+    }
+    return vision.Request(
+        f"{BASE}/models/{task.model}:generateContent", {"x-goog-api-key": permit.api_key}, payload
+    )
+
+
+def _answer(data: dict) -> tuple[str, str]:
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
+        # No candidate: the request was blocked.
+        raise ProviderError("ocr_bad_output")
+    candidate = candidates[0]
+    if candidate.get("finishReason") != "STOP":
+        raise ProviderError("ocr_bad_output")
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if not isinstance(parts, list):
+        raise ProviderError("ocr_bad_output")
+    # Thought summaries are not the answer.
+    text = "".join(
+        p["text"]
+        for p in parts
+        if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")
+    )
+    version = data.get("modelVersion")
+    return text, version if isinstance(version, str) else ""
+
+
+vision.register(
+    Provider.GEMINI,
+    vision.VisionAdapter(
+        profile=_profile,
+        request=_request,
+        answer=_answer,
+        key_words=("api key not valid", "api_key_invalid"),
+    ),
+)

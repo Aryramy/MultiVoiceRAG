@@ -35,7 +35,62 @@ function Home({ me }: { me: Me }) {
   );
 }
 
-type OperatorWorkspace = { id: string; name: string; allowed_providers: Provider[] | null };
+type OperatorWorkspace = {
+  id: string;
+  name: string;
+  allowed_providers: Provider[] | null;
+  strict_local_only: boolean;
+  ocr_pages_per_month: number;
+};
+
+function Limits({
+  workspace,
+  reload,
+}: {
+  workspace: OperatorWorkspace;
+  reload: () => Promise<void>;
+}) {
+  const { t } = useText();
+  const [done, setDone] = useState(false);
+  return (
+    <details>
+      <summary>{t("workspaceLimits")}</summary>
+      <Form
+        action={t("save")}
+        onSubmit={async (values) => {
+          setDone(false);
+          await api("PATCH", `/operator/workspaces/${workspace.id}`, {
+            strict_local_only: "strict_local_only" in values,
+            ocr_pages_per_month: Number(values.ocr_pages_per_month),
+          });
+          await reload();
+          setDone(true);
+        }}
+      >
+        <label className="check">
+          <input
+            type="checkbox"
+            name="strict_local_only"
+            defaultChecked={workspace.strict_local_only}
+          />
+          {t("strictLocalOnly")}
+        </label>
+        <p className="muted">{t("strictLocalOnlyHint")}</p>
+        <Field
+          name="ocr_pages_per_month"
+          label={t("ocrPagesPerMonth")}
+          type="number"
+          min={0}
+          max={1000000}
+          step={1}
+          defaultValue={workspace.ocr_pages_per_month}
+          code
+        />
+      </Form>
+      <p role="status">{done && t("saved")}</p>
+    </details>
+  );
+}
 
 function Allowed({
   workspace,
@@ -99,6 +154,7 @@ function Operator() {
             <li key={workspace.id}>
               <bdi>{workspace.name}</bdi>
               <Allowed workspace={workspace} reload={load} />
+              <Limits workspace={workspace} reload={load} />
             </li>
           ))}
         </ul>

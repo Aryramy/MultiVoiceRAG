@@ -91,3 +91,31 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **F006 PDFium and Arabic:** PDFium returns Arabic in reading order when it was drawn right to left, as real PDFs do, and backwards when it was drawn in reading order. `samples.text_pdf` builds both, using a font with a text map and no glyphs.
 - **F007 Async fixtures:** preparing a database runs its own event loop, so it cannot happen inside an async fixture. `own_database` is a plain fixture for that reason.
 - **C003 Kill test:** on 2026-12-21, three runs each killed the worker twice mid-file (at pages 5 and 11) with `taskkill /F /T`. The process trees held 4 to 5 processes each time, so a sandbox parser was running. Pages, passages and vectors matched an uninterrupted run exactly.
+
+## 2026-12-21: Phase 3C
+
+- **D049 Provider gate:** every outside AI call needs a `Permit` that only `providers/gate.py` can make, after checking `strict_local_only` and the allowed providers. The OpenAI-compatible server counts as self-hosted, so strict mode allows it. A source-scan test keeps request sending inside `providers/`.
+- **D050 Strict mode blocks key saves and tests too** (user, 2026-12-21), because a test sends the key to the provider. Refusals by the gate are 403; other key problems stay 409 or 422. The operator switches it in `PATCH /api/operator/workspaces/{id}`, audited.
+- **D051 Gemini for OCR:** the admin must confirm the key is on a paid tier (user, 2026-12-21). Stored in `ocr_settings.paid_tier_confirmed` and audited separately.
+- **D052 Replacement keeps the title** (user, 2026-12-21). Only one replacement may be on its way per document (409 `replacement_in_progress`). The replaced version goes through the deletion ledger.
+- **D053 OCR settings per model:** OpenAI reasoning models (`gpt-5`, `o1`, `o3`, `o4`) get the default temperature and `reasoning_effort: low`; Gemini 3 gets `thinkingLevel: low`; Gemini 2.5 gets temperature 0 and a 512-token thinking budget; others get temperature 0. OpenRouter asks for `require_parameters` and `data_collection: deny`. A 400, 404 or 422 that names a setting retries with the next simpler settings, remembered per model for the process.
+- **D054 OCR billing:** the allowance is reserved at approval, moved from reserved to used page by page, and returned on pause, failure or deletion. A page counts once the provider answered, even if unreadable. Cached pages are free. The approval must name the page count shown, or it fails with `estimate_changed`.
+- **D055 OCR attempts:** claims after approval are counted from `attempts_at_approval`, so a long text pass does not use up the OCR pass. Vector attempt numbers keep rising.
+- **D056 Deletion ledger:** one entry per target. Versions first, then the document. A running job is waited for, not killed; the worker stops before its next batch or page. 8 tries with waits of 1 to 128 minutes (about 4 hours), then `stuck`. `replay-deletions` repeats every entry after a restore.
+- **D057 Vision models on synthetic Arabic scans** (2026-12-21; one paragraph page with Western and Arabic-Indic digits, one ruled 3-column table; character error rate on the paragraph):
+
+  | Provider and model | Paragraph CER | Table |
+  |---|---|---|
+  | Gemini `gemini-3.5-flash` | 0.000 | exact |
+  | Gemini `gemini-3.5-flash-lite` | 0.018 | exact |
+  | OpenAI `gpt-5.4-mini` | 0.014 (Arabic-Indic digits turned Western) | exact |
+  | OpenAI `gpt-4.1-mini` | 0.023 (same) | no Markdown table, plain lines |
+  | OpenRouter `google/gemma-3-27b-it` | 0.018 | exact |
+  | OpenRouter `meta-llama/llama-4-maverick` | 0.023 | 4 of 5 rows (كثف for كشف) |
+  | OpenRouter `mistralai/mistral-small-3.2-24b-instruct` | 0.054 (150 read as 10, words changed) | columns reversed |
+  | Gemini `gemini-2.5-flash` | not run: `model_unavailable` | |
+
+  Suggested defaults: `gemini-3.5-flash`, `gpt-5.4-mini`, and `gemma-3-27b-it` on OpenRouter (open weights, so it could be self-hosted later). Avoid `mistral-small-3.2`: it changed a price while reporting `high` confidence. Every model said `high` on every page, so confidence alone does not catch errors. Synthetic pages are clean; repeat with real public scans in Phase 7. Run with `VR_LIVE_OCR=1` and `-m live`.
+- **B005 Models listed but not served:** Google lists `gemini-2.5-flash` for the key but answers 404 "no longer available to new users". A 404 that is not about images or settings is now `model_unavailable`, which pauses at once instead of retrying.
+- **F008 Synthetic Arabic scans:** PDFium places glyphs but does not join Arabic letters. `test_live_ocr.py` shapes the text into presentation forms from `unicodedata`, lays it out right to left with Arial, draws it, and keeps only the picture. No new package.
+- **F009 Same PDF bytes:** each new PDFium document gets its own ID, so two calls to `samples.scan_pdf` never have the same hash. Tests of the OCR cache store one generated file twice.

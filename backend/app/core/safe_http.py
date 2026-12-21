@@ -122,19 +122,53 @@ class SafeClient:
         self._max_bytes = max_bytes
 
     async def get(
-        self, url: str, headers: dict[str, str], params: dict[str, str] | None = None
+        self,
+        url: str,
+        headers: dict[str, str],
+        params: dict[str, str] | None = None,
+        *,
+        seconds: float | None = None,
     ) -> tuple[int, bytes]:
         """Status and body. Redirects are refused, never followed."""
+        return await self._request("GET", url, headers, params, None, seconds)
+
+    async def post(
+        self,
+        url: str,
+        headers: dict[str, str],
+        body: bytes,
+        *,
+        seconds: float | None = None,
+    ) -> tuple[int, bytes]:
+        """Like `get`, with a body. Set its Content-Type in `headers`."""
+        return await self._request("POST", url, headers, None, body, seconds)
+
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        params: dict[str, str] | None,
+        body: bytes | None,
+        seconds: float | None,
+    ) -> tuple[int, bytes]:
         target = check_url(url)
+        seconds = seconds or self._seconds
         try:
-            async with asyncio.timeout(self._seconds):
+            async with asyncio.timeout(seconds):
                 addresses = await self._checked_addresses(target)
+                # Another address only when this one refused the connection, so nothing was
+                # sent yet: a POST is never sent twice.
                 for address in addresses[:-1]:
                     try:
-                        return await self._send(target, address, headers, params)
+                        return await self._send(
+                            method, target, address, headers, params, body, seconds
+                        )
                     except httpx.ConnectError:
                         continue
-                return await self._send(target, addresses[-1], headers, params)
+                return await self._send(
+                    method, target, addresses[-1], headers, params, body, seconds
+                )
         except (UnsafeEndpoint, Unreachable):
             raise
         except Exception:
@@ -154,10 +188,13 @@ class SafeClient:
 
     async def _send(
         self,
+        method: str,
         target: httpx.URL,
         address: str,
         headers: dict[str, str],
         params: dict[str, str] | None,
+        body: bytes | None,
+        seconds: float,
     ) -> tuple[int, bytes]:
         # A new client each time: a shared pool could reuse a connection made for another name.
         # trust_env off: an environment proxy would resolve the name again, unchecked.
@@ -167,12 +204,13 @@ class SafeClient:
                 verify=self._verify,
                 trust_env=False,
                 follow_redirects=False,
-                timeout=self._seconds,
+                timeout=seconds,
             ) as client,
             client.stream(
-                "GET",
+                method,
                 target.copy_with(host=address),
                 params=params,
+                content=body,
                 headers={
                     **headers,
                     "Host": target.netloc.decode(),

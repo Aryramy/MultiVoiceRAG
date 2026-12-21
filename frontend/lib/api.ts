@@ -11,7 +11,7 @@ export type Me = {
 
 export type Provider = "openai" | "gemini" | "openrouter" | "compatible";
 export const providers: Provider[] = ["openai", "gemini", "openrouter", "compatible"];
-export type Capability = "llm" | "stt" | "tts";
+export type Capability = "llm" | "stt" | "tts" | "vision";
 
 export type ProviderKey = {
   provider: Provider;
@@ -28,7 +28,7 @@ export type ProviderKey = {
 export type Providers = {
   allowed: Provider[];
   keys: ProviderKey[];
-  features: Record<Capability | "chat" | "voice", boolean>;
+  features: Record<"llm" | "stt" | "tts" | "chat" | "voice", boolean>;
 };
 
 /** `code` is a short error name that lib/i18n translates. */

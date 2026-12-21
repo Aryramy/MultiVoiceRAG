@@ -24,6 +24,7 @@ from app.adapters.files import build_files
 from app.adapters.vector_store import build_vector_store
 from app.cli import create_operator
 from app.core.config import Settings
+from app.core.crypto import build_box
 from app.db.session import Database
 from app.ingestion.worker import build_worker
 from app.main import create_app
@@ -102,9 +103,10 @@ async def ingestion(own_database, tmp_path):
     database = Database(url)
     files = build_files(settings)
     vectors = build_vector_store(settings)
-    worker = build_worker(settings, database, files, vectors)
+    box = build_box(settings)
+    worker = build_worker(settings, database, files, vectors, box=box)
     yield SimpleNamespace(
-        settings=settings, database=database, files=files, vectors=vectors, worker=worker
+        settings=settings, database=database, files=files, vectors=vectors, worker=worker, box=box
     )
     await vectors.close()
     await database.close()
