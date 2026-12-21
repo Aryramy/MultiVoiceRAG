@@ -32,6 +32,9 @@ class FileStore(Protocol):
     async def delete(self, key: str) -> None:
         """Safe to repeat."""
 
+    def local_path(self, key: str) -> Path:
+        """A stored file on local disk, for the parser. An S3 store will copy it here first."""
+
 
 class LocalFileStore:
     def __init__(self, folder: Path) -> None:
@@ -61,6 +64,9 @@ class LocalFileStore:
 
     async def delete(self, key: str) -> None:
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+
+    def local_path(self, key: str) -> Path:
+        return self._path(key)
 
 
 def build_files(settings: Settings) -> FileStore:

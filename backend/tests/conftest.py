@@ -9,8 +9,10 @@ Tests use unique emails and workspaces, so they need no cleaning between runs.
 import base64
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pyotp
@@ -18,9 +20,14 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from app.adapters.files import build_files
+from app.adapters.vector_store import build_vector_store
 from app.cli import create_operator
 from app.core.config import Settings
+from app.db.session import Database
+from app.ingestion.worker import build_worker
 from app.main import create_app
+from tests.ingestion_support import delete_and_confirm
 
 BACKEND = Path(__file__).resolve().parents[1]
 PG_OWNER = os.environ.get("VR_TEST_PG_OWNER_URL")
@@ -59,6 +66,54 @@ def db_url(db_kind, tmp_path_factory) -> str:
     return url
 
 
+@pytest.fixture(scope="session")
+def sqlite_template(tmp_path_factory) -> Path:
+    """Migrated once, copied for each test that needs a database of its own."""
+    path = tmp_path_factory.mktemp("template") / "template.db"
+    upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
+    return path
+
+
+@pytest.fixture
+def own_database(db_kind, request, tmp_path) -> tuple[str, Path | None]:
+    """Not async: preparing a database runs its own event loop."""
+    if db_kind == "postgres":
+        return request.getfixturevalue("db_url"), None
+    database_file = tmp_path / "own.db"
+    shutil.copyfile(request.getfixturevalue("sqlite_template"), database_file)
+    return f"sqlite+aiosqlite:///{database_file.as_posix()}", database_file
+
+
+@pytest.fixture
+async def ingestion(own_database, tmp_path):
+    """Worker, vector store and files. On SQLite the database is this test's own, so the test
+    can check that its database and Qdrant files can be deleted afterwards, as Windows locks
+    files that are still open."""
+    url, database_file = own_database
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        database_url=url,
+        master_key=MASTER_KEY,
+        secret_key="test-secret-key-for-reset-links-only",
+        run_worker=False,
+        ingestion_batch_pages=2,
+    )
+    database = Database(url)
+    files = build_files(settings)
+    vectors = build_vector_store(settings)
+    worker = build_worker(settings, database, files, vectors)
+    yield SimpleNamespace(
+        settings=settings, database=database, files=files, vectors=vectors, worker=worker
+    )
+    await vectors.close()
+    await database.close()
+    paths = [settings.data_dir / "qdrant"]
+    if database_file:
+        paths += [database_file.with_name(database_file.name + end) for end in ("", "-wal", "-shm")]
+    delete_and_confirm(*paths)
+
+
 @pytest.fixture
 def settings(db_url, tmp_path) -> Settings:
     return Settings(
@@ -76,6 +131,7 @@ def settings(db_url, tmp_path) -> Settings:
 async def app(settings):
     app = create_app(settings)
     yield app
+    await app.state.services.vectors.close()
     await app.state.services.database.close()
 
 

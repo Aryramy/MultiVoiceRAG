@@ -22,6 +22,11 @@ class EmailBackend(StrEnum):
     SMTP = "smtp"
 
 
+class EmbeddingBackend(StrEnum):
+    # Deterministic and offline; the real self-hosted model arrives in Phase 3D.
+    FAKE = "fake"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VR_", env_file=ROOT / ".env", extra="ignore")
 
@@ -56,6 +61,18 @@ class Settings(BaseSettings):
     # Limits for the separate process that opens an untrusted file.
     file_check_seconds: int = Field(default=60, gt=0)
     file_check_memory_mb: int = Field(default=512, gt=0)
+
+    # Empty: embedded Qdrant in data_dir, one process only. Otherwise a Qdrant server address.
+    vector_store_url: str = ""
+    vector_store_api_key: SecretStr = SecretStr("")
+    embedding_backend: EmbeddingBackend = EmbeddingBackend.FAKE
+    # The API process runs the ingestion worker too. Embedded Qdrant needs exactly that.
+    run_worker: bool = True
+    ingestion_batch_pages: int = Field(default=8, gt=0, le=50)
+    ingestion_lease_seconds: int = Field(default=300, ge=2)
+    # Claims of one job, crashes included, before it is marked failed.
+    ingestion_max_attempts: int = Field(default=3, gt=0)
+    ingestion_poll_seconds: float = Field(default=5, gt=0)
 
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"

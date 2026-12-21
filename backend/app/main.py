@@ -1,5 +1,7 @@
 """API application."""
 
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -8,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
+from app.adapters.vector_store import build_vector_store
 from app.api.auth import router as auth_router
 from app.api.deps import Services
 from app.api.documents import router as document_router
@@ -19,6 +22,7 @@ from app.core.crypto import build_box
 from app.core.safe_http import SafeClient
 from app.db.session import Database
 from app.ingestion.uploads import expire_all_uploads
+from app.ingestion.worker import build_worker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -26,11 +30,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_url)
     files = build_files(settings)
+    # Opened on first use. One per process: embedded Qdrant allows no second one.
+    vectors = build_vector_store(settings)
+    check_slot = asyncio.Semaphore(1)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await expire_all_uploads(database, files)
+        stop = asyncio.Event()
+        task = None
+        if settings.run_worker:
+            worker = build_worker(settings, database, files, vectors, check_slot)
+            task = asyncio.create_task(worker.run(stop))
         yield
+        stop.set()
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        await vectors.close()
         await database.close()
 
     docs = None if settings.hosted else "/api/docs"
@@ -45,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         box=build_box(settings),
         http=SafeClient(settings.allow_private_endpoints),
         files=files,
+        vectors=vectors,
+        check_slot=check_slot,
     )
 
     @app.middleware("http")
