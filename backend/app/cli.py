@@ -7,6 +7,9 @@ python -m app.cli rotate-keys
 python -m app.cli replay-deletions
     After restoring a backup, carry out every entry of the deletion ledger again, so nothing
     deleted since the backup comes back. Stop the API first: embedded Qdrant allows one process.
+python -m app.cli fetch-embedding-model
+    Downloads the embedding model's files from their pinned revision, checking each hash. Not
+    needed on the laptop, which uses fake embeddings.
 """
 
 import argparse
@@ -16,8 +19,10 @@ import secrets
 from fastapi_users.exceptions import UserAlreadyExists
 from sqlalchemy import select
 
+from app.adapters.embedding_models import MODELS
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
+from app.adapters.model_files import fetch_model
 from app.adapters.vector_store import build_vector_store
 from app.core.config import Settings
 from app.core.crypto import build_box
@@ -77,8 +82,17 @@ def main() -> None:
     commands.add_parser("create-operator").add_argument("email")
     commands.add_parser("rotate-keys", help="Re-encrypt secrets with the current master key")
     commands.add_parser("replay-deletions", help="Repeat every deletion after a restore")
+    commands.add_parser(
+        "fetch-embedding-model",
+        help="Download the embedding model's files (about 2.3 GB) into VR_EMBEDDING_MODEL_DIR",
+    )
     args = parser.parse_args()
     settings = Settings()
+    if args.command == "fetch-embedding-model":
+        directory = settings.embedding_model_dir or settings.data_dir / "models"
+        spec = MODELS[settings.embedding_model]
+        print(f"Model files are in {fetch_model(directory, spec, print)}.")
+        return
     if args.command == "replay-deletions":
         print(f"Deletions repeated: {asyncio.run(replay_deletions(settings))}.")
         return

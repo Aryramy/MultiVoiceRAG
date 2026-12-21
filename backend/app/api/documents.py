@@ -18,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from starlette.requests import ClientDisconnect
 
 from app.adapters.files import storage_key
@@ -31,7 +31,10 @@ from app.db.models import (
     DocumentVersion,
     FileKind,
     IngestionJob,
+    JobState,
     Membership,
+    OcrResult,
+    Page,
     Role,
     VersionState,
     Visibility,
@@ -136,11 +139,25 @@ class DocumentOut(BaseModel):
     state: VersionState
     size_bytes: int | None
     page_count: int | None
+    # Pages the worker has read and saved so far, pages still waiting for OCR, and pages OCR read
+    # with low confidence (the admin should check those).
+    pages_read: int
+    ocr_waiting: int
+    ocr_low: int
+    # The admin approved OCR and the worker has not finished reading the pages yet.
+    ocr_approved: bool
     error: str | None
     created_at: datetime
 
 
-def _out(document: Document, version: DocumentVersion) -> DocumentOut:
+def _out(
+    document: Document,
+    version: DocumentVersion,
+    pages_read: int = 0,
+    ocr_waiting: int = 0,
+    ocr_low: int = 0,
+    ocr_approved: int = 0,
+) -> DocumentOut:
     return DocumentOut(
         id=document.id,
         version_id=version.id,
@@ -150,14 +167,49 @@ def _out(document: Document, version: DocumentVersion) -> DocumentOut:
         state=version.state,
         size_bytes=version.size_bytes,
         page_count=version.page_count,
+        pages_read=pages_read,
+        ocr_waiting=ocr_waiting,
+        ocr_low=ocr_low,
+        ocr_approved=bool(ocr_approved),
         error=version.error_code,
         created_at=version.created_at,
     )
 
 
 def _documents():
+    pages_read = (
+        select(func.count())
+        .select_from(Page)
+        .where(Page.version_id == DocumentVersion.id)
+        .scalar_subquery()
+    )
+    # The same test the OCR estimate uses.
+    ocr_waiting = (
+        select(func.count())
+        .select_from(Page)
+        .where(Page.version_id == DocumentVersion.id, *ocr_plan.waiting())
+        .scalar_subquery()
+    )
+    ocr_low = (
+        select(func.count())
+        .select_from(Page)
+        .where(Page.version_id == DocumentVersion.id, Page.ocr_result == OcrResult.LOW.value)
+        .scalar_subquery()
+    )
+    # Approved, and the worker has not finished the OCR pass: the version still says it is
+    # waiting for OCR until the worker claims it, so the screen needs this to say "on its way".
+    ocr_approved = (
+        select(func.count())
+        .select_from(IngestionJob)
+        .where(
+            IngestionJob.version_id == DocumentVersion.id,
+            IngestionJob.ocr_approved_at.is_not(None),
+            IngestionJob.state.in_((JobState.QUEUED.value, JobState.RUNNING.value)),
+        )
+        .scalar_subquery()
+    )
     return (
-        select(Document, DocumentVersion)
+        select(Document, DocumentVersion, pages_read, ocr_waiting, ocr_low, ocr_approved)
         .join(DocumentVersion, DocumentVersion.document_id == Document.id)
         .where(Document.deleted_at.is_(None), ~ledgered(DocumentVersion.id))
         .order_by(DocumentVersion.created_at.desc(), DocumentVersion.id)

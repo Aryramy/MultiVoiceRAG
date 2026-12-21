@@ -1,0 +1,93 @@
+"""The embedding models we know, pinned to one revision with the size and hash of every file.
+
+Only `app.cli fetch-embedding-model` and the benchmark workflow download anything; the worker
+and the API never do. All files come from the model's own Hugging Face repository.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class RemoteFile:
+    path: str  # In the repository.
+    size: int
+    sha256: str | None  # Known for the large (LFS) files; the pinned revision covers the rest.
+
+    @property
+    def name(self) -> str:
+        return self.path.rsplit("/", 1)[-1]
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    name: str
+    repo: str
+    revision: str
+    license: str
+    dimension: int
+    # Which token's output stands for the whole text: the first one, or the average.
+    pooling: str
+    passage_prefix: str
+    query_prefix: str
+    files: tuple[RemoteFile, ...]
+    model_file: str = "model.onnx"
+    tokenizer_file: str = "tokenizer.json"
+
+    def url(self, file: RemoteFile) -> str:
+        return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{file.path}"
+
+
+BGE_M3 = ModelSpec(
+    name="bge-m3",
+    repo="BAAI/bge-m3",
+    revision="5617a9f61b028005a4858fdac845db406aefb181",
+    license="MIT",
+    dimension=1024,
+    pooling="cls",
+    passage_prefix="",
+    query_prefix="",
+    files=(
+        RemoteFile(
+            "onnx/model.onnx",
+            724_923,
+            "f84251230831afb359ab26d9fd37d5936d4d9bb5d1d5410e66442f630f24435b",
+        ),
+        RemoteFile(
+            "onnx/model.onnx_data",
+            2_266_820_608,
+            "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4",
+        ),
+        RemoteFile("onnx/Constant_7_attr__value", 65_552, None),
+        RemoteFile(
+            "onnx/tokenizer.json",
+            17_082_821,
+            "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790",
+        ),
+    ),
+)
+
+# A smaller model for the benchmark to compare against. Not offered as a backend.
+MULTILINGUAL_E5_BASE = ModelSpec(
+    name="multilingual-e5-base",
+    repo="intfloat/multilingual-e5-base",
+    revision="d128750597153bb5987e10b1c3493a34e5a4502a",
+    license="MIT",
+    dimension=768,
+    pooling="mean",
+    passage_prefix="passage: ",
+    query_prefix="query: ",
+    files=(
+        RemoteFile(
+            "onnx/model.onnx",
+            1_110_059_084,
+            "84a4d426f7e87a6bf5bf195f0bae2c4a7d15f675b23ca96f42fab8326d7a77aa",
+        ),
+        RemoteFile(
+            "onnx/tokenizer.json",
+            17_082_660,
+            "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+        ),
+    ),
+)
+
+MODELS = {spec.name: spec for spec in (BGE_M3, MULTILINGUAL_E5_BASE)}

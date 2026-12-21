@@ -19,6 +19,7 @@ from app.db.models import (
     Document,
     DocumentVersion,
     OcrCache,
+    OcrResult,
     Page,
     Role,
 )
@@ -384,3 +385,100 @@ async def test_strict_mode_refuses_ocr_approval(site):
     assert (await boss.http.get(address)).json()["blocked"] == "strict_local_only"
     answer = await boss.http.post(f"{address}/approve", json={"expected_pages": 1})
     assert (answer.status_code, answer.json()["detail"]) == (403, "strict_local_only")
+
+
+# What the screen shows
+
+
+async def test_the_list_reports_real_page_progress(site):
+    ws, boss = site.workspace_id, site.boss
+    await ocr_ready(site.services.database, site.services.box, uuid.UUID(ws))
+    ids = await upload(boss, ws, "scan.pdf", samples.scan_pdf(4, {1: ENGLISH_PAGE[:120]}))
+    address = f"{base(ws)}/{ids['document_id']}"
+
+    queued = (await boss.http.get(address)).json()
+    assert (queued["state"], queued["page_count"], queued["pages_read"]) == ("queued", 4, 0)
+
+    await process(site)
+    paused = (await boss.http.get(address)).json()
+    # Four pages read, three of them scans that wait for the admin's approval.
+    assert (paused["state"], paused["pages_read"], paused["ocr_waiting"], paused["ocr_low"]) == (
+        "awaiting_ocr",
+        4,
+        3,
+        0,
+    )
+    assert paused["error"] == "ocr_needed"
+
+    estimate = (await boss.http.get(f"{address}/versions/{ids['version_id']}/ocr")).json()
+    await boss.http.post(
+        f"{address}/versions/{ids['version_id']}/ocr/approve",
+        json={"expected_pages": estimate["to_bill"]},
+    )
+    # Approved but not claimed yet: the version still says it waits for OCR, and the screen has
+    # to know that the approval went through, or it would offer the approval again.
+    approved = (await boss.http.get(address)).json()
+    assert (approved["state"], approved["ocr_approved"], approved["ocr_waiting"]) == (
+        "awaiting_ocr",
+        True,
+        3,
+    )
+    assert paused["ocr_approved"] is False
+    await process(site)
+    done = (await boss.http.get(address)).json()
+    assert done["ocr_approved"] is False
+    assert (done["state"], done["pages_read"], done["ocr_waiting"], done["error"]) == (
+        "searchable",
+        4,
+        0,
+        None,
+    )
+    listed = (await boss.http.get(base(ws))).json()
+    assert [(row["pages_read"], row["ocr_waiting"]) for row in listed] == [(4, 0)]
+
+
+async def test_low_confidence_pages_are_counted_for_the_admin(site):
+    ws, boss = site.workspace_id, site.boss
+    await ocr_ready(site.services.database, site.services.box, uuid.UUID(ws))
+    site.worker.ocr.ocr.confidence = OcrResult.LOW
+    ids = await scan_with_ocr(site, ws, boss, samples.scan_pdf(3, {1: ENGLISH_PAGE[:120]}))
+    listed = (await boss.http.get(f"{base(ws)}/{ids['document_id']}")).json()
+    assert (listed["state"], listed["ocr_low"]) == ("searchable", 2)
+    estimate = await boss.http.get(
+        f"{base(ws)}/{ids['document_id']}/versions/{ids['version_id']}/ocr"
+    )
+    assert estimate.json()["low_confidence_pages"] == [2, 3]
+
+
+async def test_staff_and_clients_are_refused_by_every_admin_route_not_just_hidden(site):
+    """The documents screen shows admins only, but the API is what decides. Every route the
+    screen uses, and the OCR model settings, answer 403 to staff and to clients, and nothing
+    they try changes anything."""
+    ws, boss = site.workspace_id, site.boss
+    ids = await upload(boss, ws, "hours.txt", ENGLISH_PAGE.encode())
+    await process(site)
+    document, version = ids["document_id"], ids["version_id"]
+    one = f"{base(ws)}/{document}"
+    attempts = [
+        ("get", base(ws), None),
+        ("get", f"{base(ws)}/deletions", None),
+        ("post", base(ws), {"file_name": "x.txt", "visibility": "public", "no_patient_data": True}),
+        ("post", f"{one}/versions", {"file_name": "x.txt", "no_patient_data": True}),
+        ("delete", one, None),
+        ("delete", f"{one}/versions/{version}", None),
+        ("put", f"{one}/versions/{version}/file", None),
+        ("get", f"{one}/versions/{version}/ocr", None),
+        ("post", f"{one}/versions/{version}/ocr/approve", {"expected_pages": 1}),
+        ("post", f"{one}/versions/{version}/ocr/skip", None),
+        ("get", f"/api/workspaces/{ws}/ocr", None),
+        ("put", f"/api/workspaces/{ws}/ocr", {"provider": "openai", "model": "x"}),
+    ]
+    for role in ("staff", "client"):
+        person = await site.world.join(boss, ws, role)
+        for method, address, body in attempts:
+            call = getattr(person.http, method)
+            answer = await (call(address, json=body) if body is not None else call(address))
+            assert answer.status_code == 403, (role, method, address, answer.status_code)
+    after = await boss.http.get(base(ws))
+    assert [d["id"] for d in after.json()] == [document]
+    assert not (await boss.http.get(f"{base(ws)}/deletions")).json()

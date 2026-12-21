@@ -278,7 +278,7 @@ sequenceDiagram
 | Choice | Decide in |
 |---|---|
 | Vision models for Arabic scans: a first comparison on synthetic pages is in `MEMORY.md` (D057). Repeat it on real public scans | Phase 7 |
-| Embedding model: BGE-M3 is the first candidate; measure Arabic quality and CPU speed | Phase 3D |
+| Embedding model: BGE-M3 on ONNX Runtime is built (D060); kept after the Actions benchmark (D064); 5 passages a second is a Phase 7 target | Phase 3D, decided |
 | Server vendor, and whether storage runs SeaweedFS or RustFS | Phase 7 |
 
 v1 defines interfaces for realtime voice and sign-in providers but ships no v2 implementation.

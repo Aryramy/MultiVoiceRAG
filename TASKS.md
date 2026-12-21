@@ -85,12 +85,12 @@ One session, branch and pull request for each part. Each part needs approval to 
 - Also checked: the OCR, replacement and deletion tests pass on PostgreSQL in GitHub Actions (pull request #3); 8 vision models compared on synthetic Arabic scans (D057). The admin screens for OCR approval, replacement, download and deletion come with the documents screen in 3D
 
 ### 3D: Screen, scale and benchmark
-- [ ] Documents screen in English and Arabic
-- [ ] Benchmark the embedding model on CPU in GitHub Actions
-- [ ] Full checks and documents
+- [x] Documents screen in English and Arabic (clicked through in a browser in both languages, on a throwaway local account)
+- [x] Benchmark the embedding model on CPU in GitHub Actions: ge-m3 kept; quality and query-latency gates pass, ingestion guard 1.5 passages a second, 5 a second is the Phase 7 target (D064)
+- [x] Full checks and documents (local checks; PostgreSQL 17 in Actions: 610 passed, 7 skipped)
 
 **Definition of Done**
-- [ ] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit (proposed: 512 MB)
+- [x] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit of 512 MB (worker plus parser peak 331 and 341 MB, D064)
 
 ## Phase 4: Text RAG
 - [ ] Hybrid search, including questions in one language about documents in the other

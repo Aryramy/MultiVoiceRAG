@@ -1,0 +1,78 @@
+name: embedding benchmark
+
+# Arabic, English and cross-language retrieval quality, and CPU speed and memory, of BGE-M3 and a
+# smaller model. Downloads about 3.4 GB of model files from Hugging Face, each pinned to a
+# revision and checked by size and SHA-256, then cached. Runs by hand, and on pull requests that
+# change the embedding code or this benchmark. The laptop never runs it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/app/adapters/embedding_models.py"
+      - "backend/app/adapters/embeddings.py"
+      - "backend/app/adapters/model_files.py"
+      - "backend/tests/benchmark_data.py"
+      - "backend/tests/test_benchmark.py"
+      - ".github/workflows/benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e "./backend[dev,embed]"
+      - uses: actions/cache@v4
+        with:
+          path: models
+          # The revisions pinned in backend/app/adapters/embedding_models.py.
+          key: embedding-models-bge-m3-5617a9f-e5-d128750
+      - name: Download the pinned model files
+        run: |
+          python -m app.cli fetch-embedding-model
+          VR_EMBEDDING_MODEL=multilingual-e5-base python -m app.cli fetch-embedding-model
+      - name: Benchmark
+        env:
+          VR_BENCHMARK: "1"
+          VR_BENCHMARK_OUTPUT: ${{ github.workspace }}/benchmark.json
+        run: pytest backend/tests/test_benchmark.py -s -q
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          path = pathlib.Path("benchmark.json")
+          if not path.exists():
+              raise SystemExit
+          report = json.loads(path.read_text(encoding="utf-8"))
+          print(f"### Embedding benchmark: {report['cpu']}, {report['cpus']} CPUs, "
+                f"{report['memory_total_mb']} MB RAM, {report['facts']} facts")
+          print("| model | pair | hit@1 | hit@5 | MRR@10 |")
+          print("|---|---|---|---|---|")
+          for model in report["models"]:
+              for pair, n in model["retrieval"].items():
+                  print(f"| {model['model']} | {pair} | {n['hit@1']:.2f} | {n['hit@5']:.2f} | {n['mrr@10']:.2f} |")
+          print()
+          print("| model | passages/s | query p50 ms | query p95 ms | memory MB |")
+          print("|---|---|---|---|---|")
+          for model in report["models"]:
+              s = model["speed"]
+              print(f"| {model['model']} | {s['passages_per_second']} | {s['query_p50_ms']} | "
+                    f"{s['query_p95_ms']} | {s['memory_after_mb']} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark
+          path: benchmark.json
+          if-no-files-found: ignore

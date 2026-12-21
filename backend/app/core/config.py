@@ -23,8 +23,10 @@ class EmailBackend(StrEnum):
 
 
 class EmbeddingBackend(StrEnum):
-    # Deterministic and offline; the real self-hosted model arrives in Phase 3D.
+    # Deterministic and offline; understands nothing. For the laptop and tests.
     FAKE = "fake"
+    # A model run in this process on the CPU. Needs the `embed` extra and the model's files.
+    LOCAL = "local"
 
 
 class OcrBackend(StrEnum):
@@ -73,6 +75,11 @@ class Settings(BaseSettings):
     vector_store_url: str = ""
     vector_store_api_key: SecretStr = SecretStr("")
     embedding_backend: EmbeddingBackend = EmbeddingBackend.FAKE
+    # With the local backend: the model, the folder holding its files (default: data_dir/models)
+    # and the CPU threads to use (0 lets the runtime choose).
+    embedding_model: str = "bge-m3"
+    embedding_model_dir: Path | None = None
+    embedding_threads: int = Field(default=0, ge=0)
     # The API process runs the ingestion worker too. Embedded Qdrant needs exactly that.
     run_worker: bool = True
     ingestion_batch_pages: int = Field(default=8, gt=0, le=50)
