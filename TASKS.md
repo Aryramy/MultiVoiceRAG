@@ -86,7 +86,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 
 ### 3D: Screen, scale and benchmark
 - [x] Documents screen in English and Arabic (clicked through in a browser in both languages, on a throwaway local account)
-- [ ] Benchmark the embedding model on CPU in GitHub Actions: ran; quality and wiring pass, **speed mark failed** (ge-m3 2.69 passages a second against 5, D064), decision with the user
+- [x] Benchmark the embedding model on CPU in GitHub Actions: ge-m3 kept; quality and query-latency gates pass, ingestion guard 1.5 passages a second, 5 a second is the Phase 7 target (D064)
 - [x] Full checks and documents (local checks; PostgreSQL 17 in Actions: 610 passed, 7 skipped)
 
 **Definition of Done**

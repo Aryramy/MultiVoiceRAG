@@ -62,6 +62,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 - Office policy blocks unsigned `.ps1` files. Call the `.venv` Python and `npm.cmd` directly. Never try to bypass the policy.
 - Local emails are written to `var/outbox`. The links in them are how you set passwords and accept invitations.
 - Settings are listed in `env.example`. The laptop needs none.
+- Ports 8000 and 3000 may belong to another project on the laptop. For checks use 8100 and 3100, building the frontend with `VR_API_URL` set (see `env.example`, `MEMORY.md` B008).
 
 ## Directory map
 

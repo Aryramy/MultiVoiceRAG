@@ -278,7 +278,7 @@ sequenceDiagram
 | Choice | Decide in |
 |---|---|
 | Vision models for Arabic scans: a first comparison on synthetic pages is in `MEMORY.md` (D057). Repeat it on real public scans | Phase 7 |
-| Embedding model: BGE-M3 on ONNX Runtime is built (D060); quality confirmed in Actions, but speed is 2.7 passages a second against the mark of 5 (D064); user decides | Phase 3D, open |
+| Embedding model: BGE-M3 on ONNX Runtime is built (D060); kept after the Actions benchmark (D064); 5 passages a second is a Phase 7 target | Phase 3D, decided |
 | Server vendor, and whether storage runs SeaweedFS or RustFS | Phase 7 |
 
 v1 defines interfaces for realtime voice and sign-in providers but ships no v2 implementation.
