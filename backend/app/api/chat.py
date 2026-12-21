@@ -1,0 +1,649 @@
+"""Chat: questions and streamed answers, history, citations, answer reports, and the admin's
+answer model, retention and quotas.
+
+Members see only their own conversations. Admins see others' answers only when reported. Every
+citation is checked against the member's current role and the document's current state when it
+is opened, so an old answer never opens a document the member can no longer see.
+
+Answers stream as server-sent events: `conversation`, `started`, then `sentence` for each
+checked sentence, then `refusal` or `stopped` when it applies, and `done` with the saved
+message. What was sent is saved, also when the browser goes away halfway.
+"""
+
+import json
+import logging
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+import anyio
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import delete, func, select
+
+from app.adapters.vector_store import VISIBLE_TO
+from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
+from app.core.errors import fail
+from app.db.models import (
+    AnswerReport,
+    ChatSettings,
+    Chunk,
+    Citation,
+    Conversation,
+    Document,
+    DocumentVersion,
+    Membership,
+    Message,
+    MessageRole,
+    Page,
+    Provider,
+    ProviderKey,
+    ReportReason,
+    Role,
+    VersionState,
+)
+from app.db.session import Scope
+from app.ingestion.deletion import ledgered
+from app.providers import Capability, ProviderError
+from app.providers.gate import check_outside, current_workspace
+from app.rag.language import detect
+from app.rag.pipeline import Asker, CitedPassage, Fixed, Refused, SentenceOut, Started, Stopped
+
+router = APIRouter(prefix="/api/workspaces/{workspace_id}/chat", tags=["chat"])
+log = logging.getLogger(__name__)
+
+TITLE_CHARS = 80
+MAX_CONVERSATIONS = 100
+
+
+# Settings
+
+
+class ChatSettingsIn(BaseModel):
+    provider: Provider | None = None
+    model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    paid_tier_confirmed: bool = False
+    retention_days: int = Field(default=90, ge=1, le=3650)
+    daily_question_quota: int = Field(default=200, ge=0, le=100_000)
+
+
+class Choice(BaseModel):
+    provider: Provider
+    models: list[str]
+
+
+class ChatSettingsOut(BaseModel):
+    provider: Provider | None
+    model: str | None
+    paid_tier_confirmed: bool
+    retention_days: int
+    daily_question_quota: int
+    choices: list[Choice]
+
+
+class QuotaIn(BaseModel):
+    # Empty: the workspace's default.
+    daily_question_quota: int | None = Field(default=None, ge=0, le=100_000)
+
+
+def _language_models(key: ProviderKey) -> list[str]:
+    return [m["id"] for m in key.models if Capability.LLM.value in m.get("capabilities", [])]
+
+
+@router.get("/settings")
+async def read_settings(access: AdminDep) -> ChatSettingsOut:
+    chosen = await access.session.scalar(select(ChatSettings))
+    workspace = await current_workspace(access.session)
+    choices = []
+    for key in await access.session.scalars(select(ProviderKey).order_by(ProviderKey.provider)):
+        provider = Provider(key.provider)
+        try:
+            check_outside(workspace, provider)
+        except ProviderError:
+            continue
+        models = _language_models(key)
+        if models:
+            choices.append(Choice(provider=provider, models=models))
+    return ChatSettingsOut(
+        provider=chosen.provider if chosen else None,
+        model=chosen.model if chosen else None,
+        paid_tier_confirmed=bool(chosen and chosen.paid_tier_confirmed),
+        retention_days=chosen.retention_days if chosen else 90,
+        daily_question_quota=chosen.daily_question_quota if chosen else 200,
+        choices=choices,
+    )
+
+
+@router.put("/settings")
+async def save_settings(body: ChatSettingsIn, access: AdminDep) -> ChatSettingsOut:
+    if (body.provider is None) != (body.model is None):
+        raise fail(422, "invalid_input")
+    if body.provider is not None:
+        try:
+            check_outside(await current_workspace(access.session), body.provider)
+        except ProviderError as error:
+            raise fail(403, error.code) from None
+        key = await access.session.scalar(
+            select(ProviderKey).where(ProviderKey.provider == body.provider.value)
+        )
+        if key is None:
+            raise fail(409, "no_key")
+        if body.model not in _language_models(key):
+            raise fail(422, "model_not_a_language_model")
+        if body.provider is Provider.GEMINI and not body.paid_tier_confirmed:
+            raise fail(422, "gemini_paid_tier_required")
+    chosen = await access.session.scalar(select(ChatSettings))
+    if chosen is None:
+        chosen = ChatSettings(workspace_id=access.workspace_id)
+        access.session.add(chosen)
+    chosen.provider = body.provider.value if body.provider else None
+    chosen.model = body.model
+    chosen.paid_tier_confirmed = body.provider is Provider.GEMINI and body.paid_tier_confirmed
+    chosen.retention_days = body.retention_days
+    chosen.daily_question_quota = body.daily_question_quota
+    await access.session.flush()
+    access.audit("chat_settings.saved", chosen.id)
+    if chosen.paid_tier_confirmed:
+        access.audit("chat_settings.gemini_paid_tier_confirmed", chosen.id)
+    await access.session.commit()
+    return await read_settings(access)
+
+
+@router.put("/quotas/{membership_id}", status_code=204)
+async def set_quota(membership_id: uuid.UUID, body: QuotaIn, access: AdminDep) -> None:
+    membership = await access.session.scalar(
+        select(Membership).where(Membership.id == membership_id)
+    )
+    if membership is None:
+        raise fail(404, "not_found")
+    membership.daily_question_quota = body.daily_question_quota
+    access.audit("membership.quota_changed", membership.id)
+    await access.session.commit()
+
+
+# Conversations
+
+
+class CitationOut(BaseModel):
+    id: uuid.UUID | None
+    marker: int
+    document_id: uuid.UUID | None
+    # Empty when the member can no longer open the source.
+    title: str | None
+    page_start: int
+    page_end: int
+    available: bool
+
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    role: MessageRole
+    text: str
+    language: str
+    refusal: str | None
+    stopped: bool
+    reported: bool
+    created_at: datetime
+    citations: list[CitationOut]
+
+
+class ConversationOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    updated_at: datetime
+
+
+class ConversationWithMessages(ConversationOut):
+    messages: list[MessageOut]
+
+
+async def _own_conversation(access: Access, conversation_id: uuid.UUID) -> Conversation:
+    conversation = await access.session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == access.user_id
+        )
+    )
+    if conversation is None:
+        raise fail(404, "not_found")
+    return conversation
+
+
+async def _open_documents(access: Access, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The documents among these that this member may open now, with their titles."""
+    if not document_ids:
+        return {}
+    visible = [v.value for v in VISIBLE_TO[access.role]]
+    rows = await access.session.execute(
+        select(Document.id, Document.title).where(
+            Document.id.in_(document_ids),
+            Document.deleted_at.is_(None),
+            Document.visibility.in_(visible),
+        )
+    )
+    return dict(rows.all())
+
+
+async def _messages(access: Access, conversation_id: uuid.UUID) -> list[MessageOut]:
+    messages = (
+        await access.session.scalars(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at, Message.role.desc())
+        )
+    ).all()
+    ids = [m.id for m in messages]
+    citations = (
+        (
+            await access.session.scalars(
+                select(Citation).where(Citation.message_id.in_(ids)).order_by(Citation.marker)
+            )
+        ).all()
+        if ids
+        else []
+    )
+    reported = set(
+        (
+            await access.session.scalars(
+                select(AnswerReport.message_id).where(
+                    AnswerReport.message_id.in_(ids), AnswerReport.reporter_id == access.user_id
+                )
+            )
+        ).all()
+        if ids
+        else []
+    )
+    titles = await _open_documents(access, {c.document_id for c in citations})
+    by_message: dict[uuid.UUID, list[CitationOut]] = {}
+    for c in citations:
+        title = titles.get(c.document_id)
+        by_message.setdefault(c.message_id, []).append(
+            CitationOut(
+                id=c.id if title is not None else None,
+                marker=c.marker,
+                document_id=c.document_id if title is not None else None,
+                title=title,
+                page_start=c.page_start,
+                page_end=c.page_end,
+                available=title is not None,
+            )
+        )
+    return [
+        MessageOut(
+            id=m.id,
+            role=m.role,
+            text=m.text,
+            language=m.language,
+            refusal=m.refusal,
+            stopped=m.stopped,
+            reported=m.id in reported,
+            created_at=m.created_at,
+            citations=by_message.get(m.id, []),
+        )
+        for m in messages
+    ]
+
+
+@router.get("/conversations")
+async def list_conversations(access: MemberDep) -> list[ConversationOut]:
+    rows = await access.session.scalars(
+        select(Conversation)
+        .where(Conversation.user_id == access.user_id)
+        .order_by(Conversation.updated_at.desc(), Conversation.id)
+        .limit(MAX_CONVERSATIONS)
+    )
+    return [ConversationOut(id=c.id, title=c.title, updated_at=c.updated_at) for c in rows]
+
+
+@router.get("/conversations/{conversation_id}")
+async def read_conversation(
+    conversation_id: uuid.UUID, access: MemberDep
+) -> ConversationWithMessages:
+    conversation = await _own_conversation(access, conversation_id)
+    return ConversationWithMessages(
+        id=conversation.id,
+        title=conversation.title,
+        updated_at=conversation.updated_at,
+        messages=await _messages(access, conversation.id),
+    )
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: uuid.UUID, access: MemberDep) -> None:
+    conversation = await _own_conversation(access, conversation_id)
+    await access.session.execute(
+        delete(Conversation)
+        .where(Conversation.id == conversation.id)
+        .execution_options(synchronize_session=False)
+    )
+    await access.session.commit()
+
+
+# Asking
+
+
+class AskIn(BaseModel):
+    question: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+    conversation_id: uuid.UUID | None = None
+    # The screen's language, for a reply to a question with no letters in it.
+    language: Literal["en", "ar"] = "en"
+
+
+def _title(question: str) -> str:
+    line = " ".join(question.split())
+    return line if len(line) <= TITLE_CHARS else line[: TITLE_CHARS - 1] + "…"
+
+
+def _sse(kind: str, data: dict) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _cited(passage: CitedPassage) -> dict:
+    return {
+        "marker": passage.number,
+        "document_id": str(passage.document_id),
+        "title": passage.title,
+        "page_start": passage.page_start,
+        "page_end": passage.page_end,
+    }
+
+
+@router.post("/messages")
+async def ask(body: AskIn, access: MemberDep, services: ServicesDep) -> StreamingResponse:
+    session = access.session
+    question = body.question.strip()
+    if not question:
+        raise fail(422, "invalid_input")
+    now = datetime.now(UTC)
+    if body.conversation_id is not None:
+        conversation = await _own_conversation(access, body.conversation_id)
+        conversation.updated_at = now
+    else:
+        conversation = Conversation(id=uuid.uuid4(), user_id=access.user_id, title=_title(question))
+        session.add(conversation)
+    session.add(
+        Message(
+            conversation_id=conversation.id,
+            role=MessageRole.USER.value,
+            text=question,
+            language=detect(question, body.language),
+            source="text",
+        )
+    )
+    conversation_id = conversation.id
+    # Committed before streaming: no transaction stays open while the answer is written.
+    await session.commit()
+    asker = Asker(access.workspace_id, access.user_id, access.role, body.language)
+    return StreamingResponse(
+        _answer_stream(services, asker, conversation_id, question),
+        media_type="text/event-stream",
+        headers={"X-Accel-Buffering": "no"},
+    )
+
+
+async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, question: str):
+    sent: list[str] = []
+    cited: dict[int, CitedPassage] = {}
+    refusal: str | None = None
+    stopped = False
+    language = asker.screen_language
+    saved = False
+    events = services.pipeline.answer(asker, question)
+    try:
+        yield _sse("conversation", {"id": str(conversation_id)})
+        async for event in events:
+            if isinstance(event, Started):
+                language = event.language
+                yield _sse("started", {"language": language})
+            elif isinstance(event, Fixed):
+                sent.append(event.text)
+                yield _sse("sentence", {"text": event.text, "citations": []})
+            elif isinstance(event, SentenceOut):
+                sent.append(event.text)
+                for passage in event.citations:
+                    cited[passage.number] = passage
+                citations = [_cited(p) for p in event.citations]
+                yield _sse("sentence", {"text": event.text, "citations": citations})
+            elif isinstance(event, Refused):
+                refusal = event.code
+                sent.append(event.text)
+                yield _sse("refusal", {"code": event.code, "text": event.text})
+            elif isinstance(event, Stopped):
+                stopped = True
+                sent.append(event.text)
+                yield _sse("stopped", {"text": event.text})
+        message_id = await _save(services, asker, conversation_id, sent, cited, refusal, stopped)
+        saved = True
+        yield _sse("done", {"message_id": str(message_id)})
+    finally:
+        # Shielded: when the browser goes away the stream is cancelled, and what was already
+        # sent must still be saved.
+        with anyio.CancelScope(shield=True):
+            await events.aclose()
+            if not saved and sent:
+                await _save(services, asker, conversation_id, sent, cited, refusal, stopped)
+
+
+async def _save(
+    services,
+    asker: Asker,
+    conversation_id: uuid.UUID,
+    sent: list[str],
+    cited: dict[int, CitedPassage],
+    refusal: str | None,
+    stopped: bool,
+) -> uuid.UUID:
+    # What the member saw: the sentences, then the refusal or the stop notice on its own line.
+    if refusal or stopped:
+        text = "\n\n".join(part for part in (" ".join(sent[:-1]), sent[-1]) if part)
+    else:
+        text = " ".join(sent)
+    async with services.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
+        message = Message(
+            id=uuid.uuid4(),
+            conversation_id=conversation_id,
+            role=MessageRole.ASSISTANT.value,
+            text=text,
+            language=detect(text, asker.screen_language),
+            source=asker.source,
+            refusal=refusal,
+            stopped=stopped,
+        )
+        session.add(message)
+        await session.flush()
+        session.add_all(
+            Citation(
+                message_id=message.id,
+                marker=p.number,
+                chunk_id=p.chunk_id,
+                document_id=p.document_id,
+                version_id=p.version_id,
+                page_start=p.page_start,
+                page_end=p.page_end,
+            )
+            for p in cited.values()
+        )
+        await session.commit()
+        return message.id
+
+
+# Citations
+
+
+class CitationView(BaseModel):
+    id: uuid.UUID
+    marker: int
+    document_id: uuid.UUID
+    title: str
+    page_start: int
+    page_end: int
+    passage: str
+    page_text: str
+    # False when the document has been replaced since: the download gives the newer file.
+    current: bool
+
+
+async def _reported(access: Access, message_id: uuid.UUID) -> bool:
+    count = await access.session.scalar(
+        select(func.count()).select_from(AnswerReport).where(AnswerReport.message_id == message_id)
+    )
+    return bool(count)
+
+
+@router.get("/citations/{citation_id}")
+async def open_citation(citation_id: uuid.UUID, access: MemberDep) -> CitationView:
+    """The cited page, if the member may still open it. Anything else is not found, so whether
+    a document still exists is never revealed."""
+    row = (
+        await access.session.execute(
+            select(Citation, Conversation.user_id)
+            .join(Message, Message.id == Citation.message_id)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .where(Citation.id == citation_id)
+        )
+    ).first()
+    if row is None:
+        raise fail(404, "not_found")
+    citation, owner = row
+    if owner != access.user_id and not (
+        access.role is Role.ADMIN and await _reported(access, citation.message_id)
+    ):
+        raise fail(404, "not_found")
+    titles = await _open_documents(access, {citation.document_id})
+    version = await access.session.scalar(
+        select(DocumentVersion).where(
+            DocumentVersion.id == citation.version_id,
+            DocumentVersion.document_id == citation.document_id,
+            ~ledgered(DocumentVersion.id),
+        )
+    )
+    chunk = await access.session.scalar(
+        select(Chunk).where(Chunk.id == citation.chunk_id, Chunk.version_id == citation.version_id)
+    )
+    if citation.document_id not in titles or version is None or chunk is None:
+        raise fail(404, "source_unavailable")
+    page = await access.session.scalar(
+        select(Page.text).where(
+            Page.version_id == version.id, Page.page_number == citation.page_start
+        )
+    )
+    return CitationView(
+        id=citation.id,
+        marker=citation.marker,
+        document_id=citation.document_id,
+        title=titles[citation.document_id],
+        page_start=citation.page_start,
+        page_end=citation.page_end,
+        passage=chunk.text,
+        page_text=page or chunk.text,
+        current=version.state == VersionState.SEARCHABLE.value,
+    )
+
+
+# Reports
+
+
+class ReportIn(BaseModel):
+    reason: ReportReason
+    note: Annotated[str, StringConstraints(max_length=500)] | None = None
+
+
+class ReportOut(BaseModel):
+    id: uuid.UUID
+    message_id: uuid.UUID
+    reason: ReportReason
+    note: str | None
+    created_at: datetime
+    question: str | None
+    answer: str
+    citations: list[CitationOut]
+
+
+@router.post("/messages/{message_id}/report", status_code=201)
+async def report_answer(message_id: uuid.UUID, body: ReportIn, access: MemberDep) -> None:
+    message = await access.session.scalar(
+        select(Message)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(
+            Message.id == message_id,
+            Message.role == MessageRole.ASSISTANT.value,
+            Conversation.user_id == access.user_id,
+        )
+    )
+    if message is None:
+        raise fail(404, "not_found")
+    known = await access.session.scalar(
+        select(AnswerReport.id).where(
+            AnswerReport.message_id == message.id, AnswerReport.reporter_id == access.user_id
+        )
+    )
+    if known is not None:
+        raise fail(409, "already_reported")
+    note = body.note.strip() if body.note else None
+    report = AnswerReport(
+        message_id=message.id, reporter_id=access.user_id, reason=body.reason.value, note=note
+    )
+    access.session.add(report)
+    await access.session.flush()
+    access.audit("answer.reported", report.id)
+    await access.session.commit()
+
+
+@router.get("/reports")
+async def list_reports(access: AdminDep) -> list[ReportOut]:
+    """Reported answers, newest first, with the question that came before each."""
+    reports = (
+        await access.session.execute(
+            select(AnswerReport, Message)
+            .join(Message, Message.id == AnswerReport.message_id)
+            .order_by(AnswerReport.created_at.desc(), AnswerReport.id)
+            .limit(200)
+        )
+    ).all()
+    result = []
+    for report, message in reports:
+        question = await access.session.scalar(
+            select(Message.text)
+            .where(
+                Message.conversation_id == message.conversation_id,
+                Message.role == MessageRole.USER.value,
+                Message.created_at <= message.created_at,
+            )
+            .order_by(Message.created_at.desc())
+            .limit(1)
+        )
+        shown = await _messages_for_report(access, message)
+        result.append(
+            ReportOut(
+                id=report.id,
+                message_id=message.id,
+                reason=report.reason,
+                note=report.note,
+                created_at=report.created_at,
+                question=question,
+                answer=message.text,
+                citations=shown,
+            )
+        )
+    return result
+
+
+async def _messages_for_report(access: Access, message: Message) -> list[CitationOut]:
+    citations = (
+        await access.session.scalars(
+            select(Citation).where(Citation.message_id == message.id).order_by(Citation.marker)
+        )
+    ).all()
+    titles = await _open_documents(access, {c.document_id for c in citations})
+    return [
+        CitationOut(
+            id=c.id if c.document_id in titles else None,
+            marker=c.marker,
+            document_id=c.document_id if c.document_id in titles else None,
+            title=titles.get(c.document_id),
+            page_start=c.page_start,
+            page_end=c.page_end,
+            available=c.document_id in titles,
+        )
+        for c in citations
+    ]

@@ -104,6 +104,109 @@ export type OcrSettings = {
   month_used: number;
 };
 
+export type ChatSettings = {
+  provider: Provider | null;
+  model: string | null;
+  paid_tier_confirmed: boolean;
+  retention_days: number;
+  daily_question_quota: number;
+  choices: { provider: Provider; models: string[] }[];
+};
+
+export type Citation = {
+  /** Empty when the member can no longer open the source. */
+  id: string | null;
+  marker: number;
+  document_id: string | null;
+  title: string | null;
+  page_start: number;
+  page_end: number;
+  available: boolean;
+};
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  language: string;
+  refusal: string | null;
+  stopped: boolean;
+  reported: boolean;
+  created_at: string;
+  citations: Citation[];
+};
+
+export type Conversation = { id: string; title: string; updated_at: string };
+export type ConversationWithMessages = Conversation & { messages: ChatMessage[] };
+
+export type CitationView = {
+  id: string;
+  marker: number;
+  document_id: string;
+  title: string;
+  page_start: number;
+  page_end: number;
+  passage: string;
+  page_text: string;
+  current: boolean;
+};
+
+export type ReportReason = "wrong" | "not_supported" | "harmful" | "other";
+export const reportReasons: ReportReason[] = ["wrong", "not_supported", "harmful", "other"];
+
+/** One event of a streamed answer (backend app/api/chat.py). */
+export type AnswerEvent =
+  | { kind: "conversation"; id: string }
+  | { kind: "started"; language: string }
+  | { kind: "sentence"; text: string }
+  | { kind: "refusal"; code: string; text: string }
+  | { kind: "stopped"; text: string }
+  | { kind: "done"; message_id: string };
+
+/** Sends a question and calls `onEvent` for each part of the answer as it arrives. */
+export async function streamAnswer(
+  path: string,
+  body: unknown,
+  onEvent: (event: AnswerEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    let detail: unknown = null;
+    try {
+      detail = ((await response.json()) as { detail?: unknown }).detail;
+    } catch {
+      // Not from our API.
+    }
+    throw new ApiError(response.status, typeof detail === "string" ? detail : "unknown");
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    pending += value;
+    let end = pending.indexOf("\n\n");
+    while (end >= 0) {
+      const block = pending.slice(0, end);
+      pending = pending.slice(end + 2);
+      let kind = "";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) kind = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (kind && data) onEvent({ kind, ...JSON.parse(data) } as AnswerEvent);
+      end = pending.indexOf("\n\n");
+    }
+  }
+}
+
 /** `code` is a short error name that lib/i18n translates. */
 export class ApiError extends Error {
   constructor(

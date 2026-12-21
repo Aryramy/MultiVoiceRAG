@@ -5,14 +5,17 @@ containing the key is dropped.
 """
 
 import json
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.core.safe_http import SafeClient, Unreachable, UnsafeEndpoint
+from app.core.safe_http import SafeClient, StreamReply, Unreachable, UnsafeEndpoint
 
 MAX_NAMES = 2000
 MAX_NAME_LENGTH = 200
+# One server-sent event line, at most.
+MAX_EVENT_BYTES = 1024 * 1024
 
 
 class Capability(StrEnum):
@@ -81,6 +84,58 @@ async def post(
         raise ProviderError(error.code) from None
     except Unreachable:
         raise ProviderError("provider_unreachable") from None
+
+
+@asynccontextmanager
+async def open_stream(
+    client: SafeClient,
+    url: str,
+    headers: dict[str, str],
+    payload: dict,
+    *,
+    seconds: float,
+    idle_seconds: float,
+    params: dict[str, str] | None = None,
+) -> AsyncIterator[StreamReply]:
+    """A streamed POST. Transport failures become our own codes; the body is never shown."""
+    try:
+        async with client.stream_post(
+            url,
+            {**headers, "Content-Type": "application/json", "Accept": "text/event-stream"},
+            json.dumps(payload).encode(),
+            params=params,
+            seconds=seconds,
+            idle_seconds=idle_seconds,
+        ) as reply:
+            yield reply
+    except UnsafeEndpoint as error:
+        raise ProviderError(error.code) from None
+    except Unreachable:
+        raise ProviderError("provider_unreachable") from None
+
+
+async def sse_events(reply: StreamReply) -> AsyncIterator[dict]:
+    """The JSON objects of a server-sent event stream, one per `data:` line. Comments and other
+    fields are skipped; `[DONE]` ends the stream."""
+    pending = b""
+    async for chunk in reply.chunks():
+        pending += chunk
+        while b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            line = line.rstrip(b"\r")
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                return
+            try:
+                event = json.loads(data)
+            except (ValueError, RecursionError):
+                raise ProviderError("provider_error") from None
+            if isinstance(event, dict):
+                yield event
+        if len(pending) > MAX_EVENT_BYTES:
+            raise ProviderError("provider_error")
 
 
 def items(data: dict, field: str) -> list[dict]:

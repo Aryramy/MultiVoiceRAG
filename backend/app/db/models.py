@@ -199,6 +199,8 @@ class Membership(TenantMixin, Base):
     )
     role: Mapped[str] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    # Questions a day for this member. Empty: the workspace's default in `chat_settings`.
+    daily_question_quota: Mapped[int | None]
 
 
 class Invitation(TenantMixin, Base):
@@ -437,6 +439,132 @@ class OcrSettings(TenantMixin, Base):
     model: Mapped[str] = mapped_column(String(200))
     # Gemini only: Google may use free-tier content, so an admin must confirm a paid tier.
     paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class ChatSettings(TenantMixin, Base):
+    """The model that writes answers, how long conversations are kept and the default quota.
+    No model is chosen by default: questions are refused until an admin picks one."""
+
+    __tablename__ = "chat_settings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id"),
+        CheckConstraint(PROVIDER_CHECK, name="provider"),
+        CheckConstraint("retention_days BETWEEN 1 AND 3650", name="retention_days"),
+        CheckConstraint("daily_question_quota >= 0", name="daily_question_quota"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str | None] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(200))
+    # Gemini only, as for OCR: Google may use free-tier content to improve its products.
+    paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
+    retention_days: Mapped[int] = mapped_column(default=90, server_default=text("90"))
+    daily_question_quota: Mapped[int] = mapped_column(default=200, server_default=text("200"))
+
+
+class MessageRole(StrEnum):
+    USER = "user"
+    ASSISTANT = "assistant"
+
+
+class ReportReason(StrEnum):
+    WRONG = "wrong"
+    NOT_SUPPORTED = "not_supported"
+    HARMFUL = "harmful"
+    OTHER = "other"
+
+
+class Conversation(TenantMixin, Base):
+    """One member's conversation. Only its owner sees it; admins see reported answers only."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        Index(None, "user_id", "updated_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID, ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class Message(TenantMixin, Base):
+    """A question, or the part of an answer that was sent. Never changed afterwards."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        _child_of("conversations", "conversation_id"),
+        UniqueConstraint("id", "workspace_id"),
+        CheckConstraint(_one_of("role", MessageRole), name="role"),
+        CheckConstraint("source IN ('text', 'voice')", name="source"),
+        Index(None, "conversation_id", "created_at"),
+        Index(None, "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    role: Mapped[str] = mapped_column(String(10))
+    text: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(10))
+    source: Mapped[str] = mapped_column(String(10), default="text")
+    # Why the question was not answered, as one of our codes.
+    refusal: Mapped[str | None] = mapped_column(String(40))
+    # A sentence failed its check, so the answer stops after the sentences that passed.
+    stopped: Mapped[bool] = mapped_column(default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class Citation(TenantMixin, Base):
+    """Where a sent answer's `[n]` points. No foreign key to the passage: a deleted document
+    takes its passages away, and the citation then says the source was removed."""
+
+    __tablename__ = "citations"
+    __table_args__ = (
+        _child_of("messages", "message_id"),
+        UniqueConstraint("message_id", "marker"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    message_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    marker: Mapped[int]
+    chunk_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    document_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    version_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    page_start: Mapped[int]
+    page_end: Mapped[int]
+
+
+class AnswerReport(TenantMixin, Base):
+    __tablename__ = "answer_reports"
+    __table_args__ = (
+        _child_of("messages", "message_id"),
+        UniqueConstraint("message_id", "reporter_id"),
+        CheckConstraint(_one_of("reason", ReportReason), name="reason"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    message_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    reporter_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    reason: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+
+
+class UsageEvent(TenantMixin, Base):
+    """Counts and timings only, never text. Append-only for the PostgreSQL app role."""
+
+    __tablename__ = "usage_events"
+    __table_args__ = (Index(None, "user_id", "kind", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID)
+    kind: Mapped[str] = mapped_column(String(20))
+    quantity: Mapped[int] = mapped_column(default=1)
+    latency_ms: Mapped[int | None]
+    provider: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
 
 
 class DeletionLedger(TenantMixin, Base):

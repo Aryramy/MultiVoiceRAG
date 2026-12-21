@@ -36,6 +36,13 @@ class OcrBackend(StrEnum):
     VISION = "vision"
 
 
+class AnswerBackend(StrEnum):
+    # Offline and free: answers copied from the passages found. For the laptop and tests.
+    SIMULATED = "simulated"
+    # The workspace's own language model, through its saved key.
+    PROVIDER = "provider"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VR_", env_file=ROOT / ".env", extra="ignore")
 
@@ -95,6 +102,11 @@ class Settings(BaseSettings):
     ocr_retries: int = Field(default=2, ge=0, le=5)
     ocr_retry_seconds: float = Field(default=5, ge=0)
 
+    answer_backend: AnswerBackend = AnswerBackend.SIMULATED
+    # One answer: the whole stream, and the longest wait for its next part.
+    answer_seconds: float = Field(default=90, gt=0)
+    answer_idle_seconds: float = Field(default=30, gt=0)
+
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"
     smtp_host: str = ""
@@ -147,6 +159,8 @@ class Settings(BaseSettings):
             problems.append("VR_WEB_ORIGINS must list only https addresses")
         if self.ocr_backend is not OcrBackend.VISION:
             problems.append("VR_OCR_BACKEND=vision is required: simulated OCR invents text")
+        if self.answer_backend is not AnswerBackend.PROVIDER:
+            problems.append("VR_ANSWER_BACKEND=provider is required: simulated answers only copy")
         if problems:
             raise ValueError("; ".join(problems))
 

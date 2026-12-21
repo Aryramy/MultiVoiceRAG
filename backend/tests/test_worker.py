@@ -382,12 +382,12 @@ async def test_a_collection_with_another_dimension_is_refused(ingestion, tmp_pat
         embedding_provider="fake",
         embedding_model="x",
         embedding_dim=4,
-        collection_version=1,
+        collection_version=2,
     )
     workspace_id = uuid.uuid4()
     store = VectorStore(path=tmp_path / "own-qdrant")
     try:
-        await store.prepare(space)
+        await store.prepare(space, workspace_id)
         point = Point(uuid.uuid4(), [1.0, 0.0], uuid.uuid4(), uuid.uuid4(), "public", 1, 1, 1)
         with pytest.raises(DimensionMismatch):
             await store.write(workspace_id, space, [point])
@@ -397,10 +397,20 @@ async def test_a_collection_with_another_dimension_is_refused(ingestion, tmp_pat
             embedding_provider="fake",
             embedding_model="x",
             embedding_dim=8,
-            collection_version=1,
+            collection_version=2,
         )
         with pytest.raises(DimensionMismatch):
-            await store.prepare(changed)
+            await store.prepare(changed, workspace_id)
+        old = EmbeddingSpace(
+            id=uuid.uuid4(),
+            embedding_provider="fake",
+            embedding_model="x",
+            embedding_dim=4,
+            collection_version=1,
+        )
+        fits = Point(uuid.uuid4(), [1.0, 0, 0, 0], uuid.uuid4(), uuid.uuid4(), "public", 1, 1, 1)
+        with pytest.raises(VectorAccessError):
+            await store.write(workspace_id, old, [fits])
     finally:
         await store.close()
     delete_and_confirm(tmp_path / "own-qdrant")

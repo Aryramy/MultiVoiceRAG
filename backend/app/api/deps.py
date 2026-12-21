@@ -10,6 +10,7 @@ from fastapi import Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.embeddings import Embedder
 from app.adapters.files import FileStore
 from app.adapters.mailer import Mailer
 from app.adapters.vector_store import VectorStore
@@ -21,6 +22,7 @@ from app.core.throttle import Throttle
 from app.core.users import SessionStrategy, UserManager
 from app.db.models import AccessToken, AuditLog, Membership, Role, User
 from app.db.session import Database, Scope, change_scope
+from app.rag.pipeline import Pipeline
 
 COOKIE = "vr_session"
 
@@ -34,6 +36,9 @@ class Services:
     http: SafeClient
     files: FileStore
     vectors: VectorStore
+    # Shared with the worker, so a real model is in memory once.
+    embedder: Embedder
+    pipeline: Pipeline
     # One untrusted file open at a time, for uploads and the worker together, to save memory.
     check_slot: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
 

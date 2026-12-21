@@ -8,9 +8,13 @@ from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.db.models import (
+    AnswerReport,
     AuditLog,
     Base,
+    ChatSettings,
     Chunk,
+    Citation,
+    Conversation,
     DeletionLedger,
     Document,
     DocumentVersion,
@@ -18,6 +22,7 @@ from app.db.models import (
     IngestionJob,
     Invitation,
     Membership,
+    Message,
     OcrCache,
     OcrSettings,
     OcrUsage,
@@ -26,6 +31,7 @@ from app.db.models import (
     ProviderKey,
     Role,
     TenantMixin,
+    UsageEvent,
     User,
     Workspace,
 )
@@ -33,7 +39,14 @@ from app.db.session import Scope, ScopeError
 
 TENANT_MODELS = TenantMixin.__subclasses__()
 # Append-only or partly frozen: the app role has no full UPDATE or DELETE on these.
-RESTRICTED = {"audit_logs", "deletion_ledger"}
+RESTRICTED = {
+    "audit_logs",
+    "deletion_ledger",
+    "messages",
+    "citations",
+    "answer_reports",
+    "usage_events",
+}
 CHANGEABLE = sorted({m.__tablename__ for m in TENANT_MODELS} - RESTRICTED)
 
 
@@ -115,6 +128,37 @@ async def two(database):
                         vector_id=uuid.uuid4(),
                     ),
                     IngestionJob(version_id=version.id),
+                ]
+            )
+            session.add_all(
+                [
+                    ChatSettings(),
+                    UsageEvent(user_id=user_id, kind="question"),
+                    Conversation(id=(conversation := uuid.uuid4()), user_id=user_id, title="x"),
+                ]
+            )
+            await session.flush()
+            message = Message(
+                id=uuid.uuid4(),
+                conversation_id=conversation,
+                role="assistant",
+                text="x",
+                language="en",
+            )
+            session.add(message)
+            await session.flush()
+            session.add_all(
+                [
+                    Citation(
+                        message_id=message.id,
+                        marker=1,
+                        chunk_id=uuid.uuid4(),
+                        document_id=document.id,
+                        version_id=version.id,
+                        page_start=1,
+                        page_end=1,
+                    ),
+                    AnswerReport(message_id=message.id, reporter_id=user_id, reason="wrong"),
                 ]
             )
             await session.commit()
@@ -334,6 +378,14 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
         "UPDATE documents SET workspace_id = :other",
         "UPDATE embedding_spaces SET embedding_dim = 9",
         "DELETE FROM embedding_spaces",
+        "UPDATE messages SET text = 'changed'",
+        "UPDATE citations SET document_id = gen_random_uuid()",
+        "UPDATE answer_reports SET reason = 'other'",
+        "UPDATE usage_events SET quantity = 0",
+        "DELETE FROM usage_events",
+        "INSERT INTO messages (id, workspace_id, conversation_id, role, text, language, source,"
+        " stopped, created_at) SELECT gen_random_uuid(), :other, id, 'user', 'x', 'en', 'text',"
+        " false, now() FROM conversations",
         "ALTER TABLE memberships DISABLE ROW LEVEL SECURITY",
     ],
 )

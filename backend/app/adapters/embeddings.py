@@ -11,32 +11,53 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.embedding_models import BGE_M3, MODELS, ModelSpec
+from app.adapters.embedding_models import BGE_M3, MODELS, GroundingThresholds, ModelSpec
 from app.adapters.model_files import is_complete, model_folder
 from app.core.config import EmbeddingBackend, Settings
 from app.db.models import EmbeddingSpace
 from app.ingestion.normalize import normalize
 
-COLLECTION_VERSION = 1
+# 2: one collection per workspace, with keyword vectors (app.adapters.vector_store). Version 1
+# spaces are emptied by `python -m app.cli reindex`.
+COLLECTION_VERSION = 2
 
 
 class Embedder(Protocol):
     provider: str
     model: str
     dimension: int
+    # None: not tuned for answering; questions are then refused.
+    thresholds: GroundingThresholds | None
 
-    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Passages to be searched."""
+
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        """Questions, and answer sentences checked against passages."""
 
 
 class FakeEmbedder:
     """Hashes words into a small vector, so texts sharing words come out close. For tests and
-    the laptop only: it understands nothing, and it never calls anything outside."""
+    the laptop only: it understands nothing, and it never calls anything outside. It cannot
+    connect two languages, so cross-language quality is measured only with the real model."""
 
     provider = "fake"
     model = "hashed-words-1"
     dimension = 64
+    # Set by hand so tests can run the whole pipeline; they say nothing about answer quality.
+    thresholds = GroundingThresholds(
+        min_dense=0.35,
+        min_dense_with_words=0.20,
+        min_coverage=0.50,
+        min_meaning=0.45,
+        min_meaning_cross=0.45,
+        min_support=0.60,
+    )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        return [self._one(text) for text in texts]
+
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
         return [self._one(text) for text in texts]
 
     def _one(self, text: str) -> list[float]:
@@ -74,6 +95,7 @@ class LocalOnnxEmbedder:
         self.spec = spec
         self.model = spec.name
         self.dimension = spec.dimension
+        self.thresholds = spec.thresholds
         self._folder = model_folder(directory, spec)
         self._threads, self._batch_size, self._max_tokens = threads, batch_size, max_tokens
         self._loaded: tuple[Any, Any, list[str], list[str]] | None = None

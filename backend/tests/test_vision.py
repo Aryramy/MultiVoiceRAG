@@ -322,7 +322,8 @@ def test_only_provider_adapters_send_requests():
         if path in allowed:
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
-            if re.search(r"(?<!router)\.post\(", line) and not line.lstrip().startswith("@"):
+            sends = re.search(r"(?<!router)\.(?:stream_)?post\(|\.stream\(\s*\"POST", line)
+            if sends and not line.lstrip().startswith("@"):
                 raise AssertionError(f"{path.relative_to(APP)} sends a request: {line.strip()}")
 
 
