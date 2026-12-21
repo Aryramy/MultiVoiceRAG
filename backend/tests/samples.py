@@ -27,6 +27,95 @@ def pdf(pages: int = 1, width: float = 595, height: float = 842) -> bytes:
     return target.getvalue()
 
 
+def text_pdf(pages: list[list[tuple[float, float, str]]], visual_arabic: bool = True) -> bytes:
+    """Pages of (x, y, text). The font has no glyphs, only a map from codes to characters,
+    which is all text extraction reads.
+
+    Real PDFs store Arabic in visual order, right to left as drawn. `visual_arabic=False` stores
+    it in reading order instead, which is what a broken PDF looks like when extracted.
+    """
+
+    def drawn(text: str) -> str:
+        arabic = any("\u0600" <= c <= "\u06ff" or "\ufb50" <= c <= "\ufeff" for c in text)
+        return text[::-1] if arabic and visual_arabic else text
+
+    chars = sorted({c for page in pages for _, _, s in page for c in s})
+    cid = {c: i + 1 for i, c in enumerate(chars)}
+    pairs = "".join(f"<{cid[c]:04X}> <{ord(c):04X}>\n" for c in chars)
+    cmap = (
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+        "/CMapName /Adobe-Identity-UCS def /CMapType 2 def\n"
+        "1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
+        f"{len(chars)} beginbfchar\n{pairs}endbfchar\n"
+        "endcmap CMapName currentdict /CMap defineresource pop end end\n"
+    ).encode()
+    objects: list[bytes] = [b"", b""]
+
+    def add(body: bytes) -> int:
+        objects.append(body)
+        return len(objects)
+
+    def stream(data: bytes) -> bytes:
+        return b"<< /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
+
+    to_unicode = add(stream(cmap))
+    descriptor = add(
+        b"<< /Type /FontDescriptor /FontName /Plain /Flags 4 /FontBBox [0 0 1000 1000]"
+        b" /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>"
+    )
+    descendant = add(
+        b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Plain /CIDSystemInfo"
+        b" << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>"
+        b" /FontDescriptor %d 0 R /DW 500 >>" % descriptor
+    )
+    font = add(
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /Plain /Encoding /Identity-H"
+        b" /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (descendant, to_unicode)
+    )
+    kids = []
+    for page in pages:
+        operations = "\n".join(
+            f"BT /F1 12 Tf {x} {y} Td <{''.join(f'{cid[c]:04X}' for c in drawn(s))}> Tj ET"
+            for x, y, s in page
+        )
+        content = add(stream(operations.encode()))
+        kids.append(
+            add(
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]"
+                b" /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>" % (font, content)
+            )
+        )
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (
+        b" ".join(b"%d 0 R" % k for k in kids),
+        len(kids),
+    )
+    out, offsets = bytearray(b"%PDF-1.7\n"), []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        start,
+    )
+    return bytes(out)
+
+
+def word(body: str) -> bytes:
+    """A DOCX whose document body is the given WordprocessingML."""
+    document = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        ' xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        f"<w:body>{body}</w:body></w:document>"
+    )
+    return docx(document=document.encode())
+
+
 def encrypted_pdf() -> bytes:
     """Asks for a password nobody has: the stored password check is meaningless."""
     objects = [
@@ -143,6 +232,28 @@ GOOD = {
     "utf-16 with a marker": ("txt", lambda: "مرحبا hello".encode("utf-16"), None),
     "markdown": ("md", lambda: b"# Title\n\n| a | b |\n", None),
 }
+
+
+SENTENCES = [
+    "The clinic opens at 8.30 on weekdays and closes at 17.00.",
+    "تفتح العيادة أبوابها في الساعة الثامنة صباحاً من الأحد إلى الخميس.",
+    "Visitors should bring the referral letter and a valid identity card.",
+    "يجب على المراجعين إحضار خطاب الإحالة وبطاقة الهوية السارية.",
+    "Are results usually ready within three working days?",
+    "هل يمكن تغيير الموعد عبر الهاتف؟ نعم، قبل يوم واحد على الأقل.",
+]
+
+
+def long_text(characters: int) -> str:
+    """Made-up English and Arabic sentences, numbered so every passage differs."""
+    parts, size, number = [], 0, 0
+    while size < characters:
+        number += 1
+        sentence = f"{number}. {SENTENCES[number % len(SENTENCES)]}"
+        sentence += "\n\n" if number % 5 == 0 else " "
+        parts.append(sentence)
+        size += len(sentence)
+    return "".join(parts)
 
 
 def _zip(parts: dict[str, bytes]) -> bytes:

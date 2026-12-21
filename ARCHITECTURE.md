@@ -1,13 +1,14 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20. Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
 | Area | v1 decision | Accepted trade-off |
 |---|---|---|
+| Open source only | Every part of the platform is OSI-approved open source, preferring permissive licenses. The only outside APIs are OpenAI, Google Gemini and OpenRouter, behind the provider adapters. Rules in `AGENTS.md` | Some managed conveniences are not available; we run more ourselves |
 | Hosting | Own servers in Europe, Docker Compose | We own patching, monitoring and recovery |
-| Files and backups | Managed S3-compatible bucket in Europe | The one exception to own servers |
+| Files and backups | Self-hosted S3-compatible storage behind a generic S3 interface: SeaweedFS (Apache-2.0) first, RustFS (Apache-2.0) supported. Backups go to a different server from the one they protect | We run and patch the storage too |
 | Tenancy | Operator creates each workspace and invoices manually | No self-serve sign-up |
 | Keys | Workspace admin supplies LLM, speech-to-text, text-to-speech and OCR access; no platform fallback | Nothing works until a key is added; voice may need a second provider |
 | Platform-paid | Embeddings, servers, storage | Needs hard caps per workspace |
@@ -36,7 +37,7 @@ flowchart LR
     P --> A[FastAPI]
     A --> PG[(PostgreSQL)]
     A --> Q[(Qdrant)]
-    A --> R[(Redis)]
+    A --> R[(Valkey)]
     R --> IW[Ingestion worker]
     IW --> PG
     IW --> Q
@@ -47,14 +48,14 @@ flowchart LR
     LK <--> VW[Voice workers]
   end
   VW -->|Authenticated API| P
-  A --> S3[(S3-compatible bucket)]
+  A --> S3[(SeaweedFS, S3 interface)]
   IW --> S3
   IW --> OCR[Customer's vision provider for OCR]
   A --> LLM[Customer's LLM provider]
   VW --> SP[Customer's speech providers]
 ```
 
-- PostgreSQL, Qdrant and Redis are never exposed to the internet.
+- PostgreSQL, Qdrant, Valkey and SeaweedFS are never exposed to the internet.
 - Voice workers use the authenticated API and hold no database credentials.
 - If the voice server fails, text chat keeps working.
 
@@ -77,12 +78,12 @@ LiveKit and TURN each need their own domain name and a trusted certificate.
 | Runtime | Python 3.12 in `.venv`, local `node_modules` | Containers |
 | Database | SQLite file | PostgreSQL with row-level security |
 | Vectors | Embedded Qdrant, small sets only | Qdrant server |
-| Jobs | In-process worker, jobs in the database | Redis queue, same job records |
-| Files | `var/` folder | S3-compatible bucket |
+| Jobs | In-process worker, jobs in the database | Valkey queue, same job records |
+| Files | `var/` folder | SeaweedFS (or RustFS) through the S3 interface |
 | Embeddings | Fake by default, real model on request | Embedding service |
-| Voice | LiveKit Cloud test project, outbound only | Self-hosted LiveKit |
+| Voice | Local `livekit-server.exe --dev` (Apache-2.0, no Docker or admin rights), from Phase 5 | Self-hosted LiveKit |
 
-Embedded Qdrant allows one process at a time, so the local API and worker share a process. The job table is the source of truth in both environments; Redis only delivers work.
+Embedded Qdrant allows one process at a time, so the local API and worker share a process. The job table is the source of truth in both environments; Valkey only delivers work.
 
 ## 4. Multi-tenant schema
 
@@ -188,6 +189,9 @@ flowchart TD
 - **Vectors:** a lease cannot protect Qdrant. Points carry the workspace, document, version, visibility and attempt number. Retries delete by version and page range, for their own and earlier attempts only. Search accepts only points that match a committed chunk of a `searchable` version.
 - **Embedded Qdrant:** one client per process, owned by the API and shared with its worker. Kill tests start, kill and restart one process at a time.
 - Progress is saved after every batch. Writes are repeatable, so a restarted worker resumes safely.
+- **Pages:** PDF pages are real. DOCX, TXT and Markdown text is cut into pages of about 4,000 characters at line or word breaks, larger where needed to stay within 1,000. Passages stay within a page.
+- **Quality:** judged on the raw text before any normalising. Unusable pages are kept without passages; if any remain at the end, the job pauses and the version waits for OCR, unsearchable.
+- **Attempts:** each claim counts, crashes included. Past the limit the job fails with `too_many_attempts`.
 - The old version stays searchable until the replacement is complete. v1 offers no rollback.
 - **Vision OCR (3C):** one page at a time at up to 200 DPI and 2,000 pixels, no tools, fixed output schema, page images treated as untrusted. Temperature depends on the model: 0 where the provider recommends it; otherwise the default, with low thinking effort and the strict schema. No model is refused for rejecting `temperature=0`.
 - **Gemini free tier:** Google may use free-tier content to improve its products. Use it only with public or synthetic pages, never workspace data.
@@ -268,6 +272,6 @@ sequenceDiagram
 |---|---|
 | Which vision models read Arabic scans and tables well enough | Phase 3C |
 | Embedding model: BGE-M3 is the first candidate; measure Arabic quality and CPU speed | Phase 3D |
-| Server and bucket vendors | Phase 7 |
+| Server vendor, and whether storage runs SeaweedFS or RustFS | Phase 7 |
 
 v1 defines interfaces for realtime voice and sign-in providers but ships no v2 implementation.

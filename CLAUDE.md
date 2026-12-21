@@ -4,6 +4,8 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 
 **Status:** see `HANDOFF.md`.
 
+**Open source only:** `AGENTS.md` holds the open-source rule and core guardrails, and it wins over anything here.
+
 ## Start of every session
 
 1. Read `HANDOFF.md`, then the current phase in `TASKS.md`.
@@ -23,7 +25,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 - All vector access goes through the single vector-store module. Never call the Qdrant client elsewhere.
 - Never log, return or commit API keys, tokens, passwords or document contents.
 - Outbound calls to admin-supplied URLs go through the SSRF-safe client.
-- Only fake or public data in tests, GitHub and LiveKit Cloud.
+- Only fake or public data in tests, GitHub and voice test rooms.
 - The GitHub repository is public. Never commit customer names, server addresses or internal notes.
 
 ### Product

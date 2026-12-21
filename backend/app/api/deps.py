@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.files import FileStore
 from app.adapters.mailer import Mailer
+from app.adapters.vector_store import VectorStore
 from app.core.config import Settings
 from app.core.crypto import SecretBox
 from app.core.errors import fail
@@ -32,7 +33,8 @@ class Services:
     box: SecretBox
     http: SafeClient
     files: FileStore
-    # One file check at a time, so several uploads cannot use up the memory together.
+    vectors: VectorStore
+    # One untrusted file open at a time, for uploads and the worker together, to save memory.
     check_slot: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
 
 

@@ -41,5 +41,5 @@ paths:
 - Record time for each stage: end of speech, transcript, search, first sentence, first audio. Report typical and 95th percentile.
 
 ## Local testing
-- Use the LiveKit Cloud test project with outbound connections only, and only fake or public content.
+- Run a local self-hosted `livekit-server.exe --dev` from the project folder, with only fake or public content. Never use LiveKit Cloud: `AGENTS.md` forbids closed SaaS services.
 - Automated tests use fake speech and LLM providers, so they need no keys.

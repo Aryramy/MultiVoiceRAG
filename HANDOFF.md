@@ -3,52 +3,57 @@
 Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
-- **Last updated:** 2026-12-20
-- **Phase:** 3A finished and merged (pull request #1). 3B not started
-- **Git:** 3A is on `main` at github.com/Aryramy/MultiVoiceRAG, a public repository
+- **Last updated:** 2026-12-21
+- **Phase:** 3B finished on branch `phase-3b-parsing-worker`, pull request open. Waiting for review and merge
+- **Git:** `main` holds 3A. 3B is not on `main` until the user merges it
+- **New rule:** `AGENTS.md`, open source only (D036 to D040). Read it before adding anything
 
-## Built in 3A
-- Migration `0003_documents`: all document, job, OCR, embedding-space and deletion tables
-- `ingestion/leases.py`: claim, renew and `fenced` saves
-- `adapters/files.py`: quarantine, then storage under generated names
-- `ingestion/inspect_file.py`, run by `ingestion/sandbox.py` in a separate limited process
-- `api/documents.py`: reserve, upload, list and read. Admins only. No screen yet
+## Built in 3B
+- `ingestion/parse_file.py`: PDF, DOCX, TXT and Markdown text, page by page, inside the sandbox
+- `ingestion/quality.py`: unusable text is caught on the raw text: reversed Arabic, presentation forms, broken encoding, scans with little text
+- `ingestion/normalize.py`: search text for documents and, later, questions
+- `ingestion/chunking.py`: passages within a page, cut at sentences, with overlap
+- `adapters/vector_store.py`: the only Qdrant code; workspace, role, visibility, searchable-version and saved-chunk filters, attempt-safe removal and dimension checks
+- `adapters/embeddings.py`: `FakeEmbedder` and the embedding-space record
+- `ingestion/worker.py`: resumable worker with an attempt limit. The API runs it, or run `python -m app.ingestion.worker`
+- Docs: `AGENTS.md`; Valkey, SeaweedFS/RustFS and a local `livekit-server` in `ARCHITECTURE.md`, the rules and `TASKS.md`
 
 ## Test results
 | Check | Result |
 |---|---|
-| Backend tests on the laptop (SQLite) | 231 passed, 20 skipped (19 PostgreSQL, 1 Linux only) |
-| Backend lint and format, frontend lint and typecheck | Passed |
-| Real local server: 200 MB accepted, one byte more refused | Passed; API memory rose by 10 MB |
-| Dropped connection on a real server | Upload closed, nothing left on disk |
-| Migration on a database with data, down and up again (SQLite) | Passed |
-| GitHub Actions on the pull request, with PostgreSQL 17 and the frontend build | Passed |
+| Backend tests on the laptop (SQLite) | 306 passed, 20 skipped (19 PostgreSQL, 1 Linux only) |
+| Backend lint and format (ruff) | Passed |
+| Real worker process killed twice mid-file (`taskkill /F /T`), three runs | Passed each time; trees of 4 to 5 processes, nothing lost or doubled |
+| Partly processed replacement never found; old version stays searchable | Passed |
+| Qdrant and SQLite files deleted after every worker test | Passed |
+| API start-up runs the worker; an upload becomes searchable | Passed |
+| GitHub Actions with PostgreSQL 17 | See the pull request; not known when this was written |
 
 ## Not tested
-- Upload from a browser: there is no screen until 3D
-- Migration `0003` on the laptop's own database. Run the "Update database" command in `CLAUDE.md`
-- Real-world PDF and Word files: every sample is generated
-- Downgrade on PostgreSQL
-- Arabic wording of the new error messages, by a fluent speaker
-- Virus scanning does not exist. It is not in the approved design
-- From Phase 2: an OpenAI-compatible server, rotation on a real deployment, real email, LiveKit
+- Worker tests on PostgreSQL on the laptop. They are written to run there in GitHub Actions; the kill and API tests are SQLite only
+- Frontend checks: no frontend file changed
+- A real server run of the API with the worker (covered by a start-up test only)
+- Real-world PDF and Word files, and real Arabic PDFs: every sample is generated
+- Headers, footers, footnotes and comments in DOCX: only the main text is read
+- Arabic PDFs whose words are in the right order inside but the wrong order on the line
+- The quality thresholds and normalisation against a real bilingual set, or by a fluent speaker
+- A real embedding model: fake vectors only, until 3D
+- Large files: memory and time for 1,000 pages are in 3D
+- `livekit-server.exe` on the laptop (Phase 5)
+- Still open from earlier: migration `0003` on the laptop's own database, PostgreSQL downgrade, real email, an OpenAI-compatible server
 
 ## Waiting on the user
-- Approval to start 3B, in a new session from the updated `main`
+- Review and merge the 3B pull request, then approve 3C in a new session
 
 ## Next step
-3B in `TASKS.md`: parsing, Arabic quality, vector module, worker and kill tests. Show a short plan and wait for approval, then work on a branch and open a pull request.
+3C in `TASKS.md`: OCR interface, simulated and vision OCR, `strict_local_only`, OCR approval and cap, replacement and deletion. Show a short plan and wait for approval.
 
-## Know before starting 3B
-- Accepted uploads stay `queued`, with a waiting `ingestion_jobs` row. `claim` picks up jobs for one workspace at a time.
-- `fenced` needs a session without an open transaction. Pass `state=` to finish, pause or requeue a job.
-- `claim` has no limit on attempts. The worker must stop a file that keeps crashing it.
-- Put the lease's `attempt` in each vector's ID and payload. See Ingestion in `ARCHITECTURE.md`.
-- Publishing needs an `embedding_spaces` row; the database refuses a searchable version without one.
-- The sandbox gives its child almost no environment. Parse files there too.
-- DOCX: join text runs without a space, and separate tabs, breaks, paragraphs and cells.
-- `strict_local_only` is stored but not enforced until 3C.
-- `qdrant-client` is installed but unused so far.
-- GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`, signed in. A session opened before the app restarts may not find plain `gh`.
-- The laptop clock was about 5 minutes slow. Ports 3000 and 8000 belong to another project.
+## Know before starting 3C
+- Pages that need OCR are stored with `source='skipped'` and `quality` set to the reason. The job is `paused` with `ocr_needed`, and the version is `awaiting_ocr`. 3C must resume from those pages, not reparse the file.
+- `NEEDS_OCR` in `quality.py` is the list of reasons. `blank` pages need nothing.
+- `remove_version` in the vector store exists for deletion. Superseded versions keep their points until then.
+- If a document's visibility can change, update its points' payload too (D046).
+- `strict_local_only` is still not enforced. The fake embedder never calls out, but the real one in 3D may.
+- The worker shares the API's one-file-at-a-time sandbox slot with uploads.
+- GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project.
 - The local database holds an operator and a workspace with three saved keys. Do not delete `var/`.

@@ -60,15 +60,15 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [x] The same isolation and lease tests pass on PostgreSQL in GitHub Actions
 
 ### 3B: Parsing and worker
-- [ ] PDF, DOCX, TXT and Markdown parsing, without joining neighbouring words
-- [ ] Arabic text-quality check and search normalisation
-- [ ] Vector-store module with mandatory workspace, visibility and searchable-version filters, and a dimension check
-- [ ] Resumable job worker with page progress and a limit on attempts
+- [x] PDF, DOCX, TXT and Markdown parsing, without joining neighbouring words
+- [x] Arabic text-quality check and search normalisation
+- [x] Vector-store module with mandatory workspace, visibility and searchable-version filters, and a dimension check
+- [x] Resumable job worker with page progress and a limit on attempts
 
 **Definition of Done**
-- [ ] Killing the real worker process mid-file loses and duplicates no pages or vectors
-- [ ] Partly processed versions never appear in search
-- [ ] Qdrant and SQLite files can be deleted after every test on Windows
+- [x] Killing the real worker process mid-file loses and duplicates no pages or vectors
+- [x] Partly processed versions never appear in search
+- [x] Qdrant and SQLite files can be deleted after every test on Windows
 
 ### 3C: OCR, replacement and deletion
 - [ ] `OCRProvider` interface, simulated OCR and `VisionLLMOCRAdapter`
@@ -106,7 +106,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [ ] Instructions hidden in documents do not change the assistant's rules
 
 ## Phase 5: Voice
-- [ ] Check that LiveKit Cloud is reachable from the office network
+- [ ] Run a local `livekit-server.exe --dev` from the project folder (download needs approval at the time)
 - [ ] Voice worker using the same answering pipeline
 - [ ] Speech-to-text and text-to-speech adapters
 - [ ] Hands-free, push-to-talk, noise filtering and interruption
@@ -133,7 +133,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [ ] Every screen is checked in English and Arabic
 
 ## Phase 7: Deployment
-- [ ] Choose server and bucket vendors with the user
+- [ ] Choose the server vendor with the user; self-hosted SeaweedFS (or RustFS) for files and off-server backups, Valkey for the queue
 - [ ] Container files and `docker-compose.prod.yml`
 - [ ] Core and voice servers, domains, certificates and firewall
 - [ ] Self-hosted LiveKit with TURN
