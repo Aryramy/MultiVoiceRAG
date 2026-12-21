@@ -86,11 +86,11 @@ One session, branch and pull request for each part. Each part needs approval to 
 
 ### 3D: Screen, scale and benchmark
 - [x] Documents screen in English and Arabic (clicked through in a browser in both languages, on a throwaway local account)
-- [ ] Benchmark the embedding model on CPU in GitHub Actions (code and workflow written; waiting for the Actions run on pull request #4)
-- [x] Full checks and documents (local checks; Actions-only runs still pending, see below)
+- [ ] Benchmark the embedding model on CPU in GitHub Actions: ran; quality and wiring pass, **speed mark failed** (ge-m3 2.69 passages a second against 5, D064), decision with the user
+- [x] Full checks and documents (local checks; PostgreSQL 17 in Actions: 610 passed, 7 skipped)
 
 **Definition of Done**
-- [ ] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit of 512 MB (test and workflow written; waiting for the Actions run on pull request #4)
+- [x] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit of 512 MB (worker plus parser peak 331 and 341 MB, D064)
 
 ## Phase 4: Text RAG
 - [ ] Hybrid search, including questions in one language about documents in the other
