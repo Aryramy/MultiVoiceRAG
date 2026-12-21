@@ -4,8 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-21
-- **Phase:** 3C finished on branch `phase-3c-ocr-replacement-deletion`, pull request open, waiting for review. 3D not started
-- **Git:** 3B is on `main`; 3C is only on its branch until the user merges
+- **Phase:** 3C finished and merged (pull request #3, merge commit `9122115`). 3D not started
+- **Git:** 3C is on `main`
 - **Rule:** `AGENTS.md`, open source only. 3C added no package
 
 ## Built in 3C
@@ -27,10 +27,10 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Frontend lint, typecheck and build | Passed |
 | Migration 0004 up, down and up on SQLite | Passed |
 | Live OCR, synthetic Arabic scans, 8 models with saved keys | Ran; results in `MEMORY.md` D057 |
+| GitHub Actions with PostgreSQL 17 and the frontend build (pull request #3) | Passed: 568 passed, 4 skipped (probably the live OCR test on both databases and two SQLite-only tests; the log gives no reasons) |
 
 ## Not tested
-- PostgreSQL: the new tests run there only in GitHub Actions on the pull request
-- Migration 0004 on PostgreSQL, its downgrade there, and on the laptop's own database
+- Migration 0004's downgrade on PostgreSQL (Actions runs the upgrade only), and the upgrade on the laptop's own database
 - OCR approval, replacement, download and deletion in a browser: there is no documents screen until 3D (API only)
 - The operator panel changes in a browser: lint, typecheck and build only
 - Real scanned documents: the live pages are synthetic and clean
@@ -39,7 +39,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Still open from earlier: real email, an OpenAI-compatible server, a real embedding model
 
 ## Waiting on the user
-- Review and merge the 3C pull request
+- Approval to start 3D, in a new session from the updated `main`
 
 ## Next step
 3D in `TASKS.md`: documents screen in English and Arabic (upload, progress, OCR estimate and approval, replacement, download, deletion), embedding benchmark, the 1,000-page run. Show a short plan and wait for approval.

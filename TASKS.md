@@ -82,7 +82,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 **Definition of Done**
 - [x] A small Arabic scan is processed on the laptop. Needs a live test with an existing key; on Gemini's free tier, public or synthetic pages only, because Google may use that content
 - [x] Deletion removes file, text, vectors and OCR cache
-- Also checked: 8 vision models compared on synthetic Arabic scans (D057). The admin screens for OCR approval, replacement, download and deletion come with the documents screen in 3D
+- Also checked: the OCR, replacement and deletion tests pass on PostgreSQL in GitHub Actions (pull request #3); 8 vision models compared on synthetic Arabic scans (D057). The admin screens for OCR approval, replacement, download and deletion come with the documents screen in 3D
 
 ### 3D: Screen, scale and benchmark
 - [ ] Documents screen in English and Arabic
