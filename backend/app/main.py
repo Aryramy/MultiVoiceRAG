@@ -8,10 +8,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.vector_store import build_vector_store
 from app.api.auth import router as auth_router
+from app.api.chat import router as chat_router
 from app.api.deps import Services
 from app.api.documents import router as document_router
 from app.api.ocr import router as ocr_router
@@ -24,6 +26,8 @@ from app.core.safe_http import SafeClient
 from app.db.session import Database
 from app.ingestion.uploads import expire_all_uploads
 from app.ingestion.worker import build_worker
+from app.rag.models import build_answer_models
+from app.rag.pipeline import Pipeline
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,6 +40,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     check_slot = asyncio.Semaphore(1)
     box = build_box(settings)
     http = SafeClient(settings.allow_private_endpoints)
+    # One embedder for the API and its worker: a real model takes about 2 GB.
+    embedder = build_embedder(settings)
+    pipeline = Pipeline(database, vectors, embedder, build_answer_models(settings, box, http))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -43,7 +50,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stop = asyncio.Event()
         task = None
         if settings.run_worker:
-            worker = build_worker(settings, database, files, vectors, check_slot, box, http)
+            worker = build_worker(
+                settings, database, files, vectors, check_slot, box, http, embedder=embedder
+            )
             task = asyncio.create_task(worker.run(stop))
         yield
         stop.set()
@@ -67,6 +76,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         http=http,
         files=files,
         vectors=vectors,
+        embedder=embedder,
+        pipeline=pipeline,
         check_slot=check_slot,
     )
 
@@ -98,4 +109,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(provider_router)
     app.include_router(document_router)
     app.include_router(ocr_router)
+    app.include_router(chat_router)
     return app

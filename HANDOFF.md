@@ -4,43 +4,43 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-21
-- **Phase:** 3D finished on branch `phase-3d-screen-scale-benchmark`, pull request #4 open, not merged. Waiting for the user's decision and merge
-- **Embedding model decided (user):** keep `bge-m3`. Benchmark gates split (D064): quality and query latency strict, ingestion only a guard of 1.5 passages a second; 5 a second is the Phase 7 production target (quantised model or GPU runtime)
-- **Rule:** `AGENTS.md`, open source only. Approved 2026-12-21: `huggingface-hub` (Apache-2.0) and `numpy` with bundled CC0-1.0 parts, in `AGENTS.md` and D060
+- **Phase:** 4 (text RAG) built on branch `phase-4-text-rag`, pull request open, not merged. The user merges. Phase 3D (pull request #4) is merged
+- **Rule:** `AGENTS.md`, open source only. No new packages in Phase 4
 
-## Built in 3D
-- Documents screen `/{locale}/workspaces/{id}/documents`, admins only (D058): upload with patient-data confirmation, page progress, paused and failed reasons, OCR estimate, approval and skip, low-confidence pages, replacement, download, deletion, stuck deletions, OCR model settings with the Gemini paid-plan confirmation. All error codes in English and Arabic, checked by `test_screen_texts.py`
-- `GET .../documents` also returns `pages_read`, `ocr_waiting`, `ocr_low`, `ocr_approved` (D059). No schema change
-- `LocalOnnxEmbedder` (`VR_EMBEDDING_BACKEND=local`), pinned files in `embedding_models.py`, `python -m app.cli fetch-embedding-model`. Optional extra `embed`
-- `test_scale.py` + `scale.yml`; `test_benchmark.py` + `benchmark.yml`; both skipped locally unless `VR_SCALE=1` or `VR_BENCHMARK=1`
+## Built in 4
+- Search: per-workspace collections with dense and sparse IDF vectors and RRF (D066); `python -m app.cli reindex` for version-1 collections
+- Pipeline `rag/pipeline.py`, shared by text now and voice in Phase 5: length, language, greeting, quota, settings, strict-local and Gemini paid-plan gate, search, evidence check, injection filter (D070), streamed generation, sentence check per sentence (D068), stop on the first failure
+- Answer models: OpenAI, OpenRouter, OpenAI-compatible and Gemini streaming through the SSRF-safe client (`SafeClient.stream_post`), simpler-settings retry, cleaned error codes. `VR_ANSWER_BACKEND=simulated` locally
+- Tables `chat_settings`, `conversations`, `messages`, `citations`, `answer_reports`, `usage_events` (migration 0005) with grants and forced RLS
+- API `/api/workspaces/{id}/chat/...`: settings, quotas, conversations, streamed messages (SSE), citations, reports
+- Screens: `/{locale}/workspaces/{id}/chat` for every role (direction per message, `<bdi>` titles, citation markers, passage view, download, report); answer-model settings on the workspace page for admins. All strings in English and Arabic
+- Retention sweep in the worker; deleted sources show "source removed" (D073)
+- Bilingual test set `tests/rag_set.py` (90 invented items) and `test_rag_eval.py` + `rag-eval.yml` (grid search on 60%, pass marks on 40%, D071)
 
 ## Test results (all seen, not assumed)
 | Check | Result |
 |---|---|
-| `checks` in Actions, PostgreSQL 17, commit `067409f` | 610 passed, 7 skipped; ruff, frontend lint, typecheck, build green |
-| 1,000 pages, simulated OCR, 512 MB, Actions | **Passed.** Worker + parser peak 331 MB and 341 MB; `RLIMIT_DATA` 512 MB held (D064) |
-| BGE-M3 quality, 40 facts | hit@5 1.0 in all four directions; en to ar hit@1 0.775 |
-| BGE-M3 wiring on the real file | Outputs `token_embeddings`, `sentence_embedding`. Own output = CLS + L2 (cosine 1.0 with hand-made CLS). No prefixes |
-| e5-base wiring | Output `last_hidden_state`; mean pooling, L2, `passage: ` and `query: ` |
-| Truncation | Real tokenizer: 512 tokens, start 0 and end 2 kept; stand-in unit test checks mask length |
-| BGE-M3 speed | 1.81 and 2.69 passages a second (guard 1.5, target 5 in Phase 7); query p50 62 to 76 ms (gate 150). e5-base 6.3 and 9.4. BGE-M3 memory 2.1 GB |
-| Roles | `test_staff_and_clients_are_refused_by_every_admin_route_not_just_hidden`: 12 routes x staff and client, all 403 (SQLite, laptop; Actions ran it on PostgreSQL) |
-| Clean `next build` + fresh load, English and Arabic | No new console errors (two old 403s came from a mistaken build address, B008) |
-| Laptop (Windows, SQLite), final code | ruff clean; 443 passed, 23 skipped |
+| Laptop (Windows, SQLite), before the pull request | 567 passed, 30 skipped (PostgreSQL-only, scale, benchmark and BGE-M3 eval tests) |
+| ruff check, ruff format | Clean |
+| Frontend lint, typecheck, build (`VR_API_URL` = 8100) | Clean |
+| Browser, ports 8100 and 3100, throwaway data | English and Arabic questions answered with citations, passage opens, refusal for an unanswerable question, Arabic screen right to left with each message in its own direction, report sent; no console errors; API log has no question or answer text |
+| `checks` in Actions, PostgreSQL 17 | ACTIONS_CHECKS |
+| `answer quality` in Actions, BGE-M3 | ACTIONS_EVAL |
 
 ## Not tested
-- Phone-sized window, a very long document list, a real provider through the screen, real scanned documents, real email
-- Screen with PostgreSQL behind it (only the API tests ran there)
-- BGE-M3 on a different CPU: the speed figure is one shared runner type
-- A worker with the local backend and no model files: `ModelNotInstalled` makes the job fail after its tries
+- Any real language model: answers came from the simulated model (browser) or a scripted writer (eval). A live run needs the user's key and approval at the time
+- The sentence check's limits (D069): no entailment; across languages only meaning is checked; names are not compared across scripts
+- Phone-sized window, a long conversation list, voice path (Phase 5), the chat screen with PostgreSQL behind it
+- The reindex command on a real version-1 collection with BGE-M3 (tested with fake embedders)
 
 ## Waiting on the user
-- Final Actions results are in the pull request; the user merges
+- Review and merge the pull request
 
 ## Next step
-Phase 4 in `TASKS.md` once 3D is merged and the embedding model is settled
+Phase 5 (voice) in `TASKS.md`, after the merge
 
 ## Know before starting
-- GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100, and build the frontend with `VR_API_URL` set (B008, `env.example`, `CLAUDE.md`)
-- `var/` holds an operator, a workspace and three saved keys. Do not delete it
-- Never run the benchmark on the laptop (about 3 GB)
+- GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100, and build the frontend with `VR_API_URL` set (B008, F010, F011)
+- `var/` holds an operator, a workspace and three saved keys. Do not delete it. Any search data in it predates version 2: run `python -m app.cli reindex` before asking questions there
+- Never run the benchmark or `rag-eval` on the laptop (about 3 GB)
+- `test_an_authenticator_code_works_once` can fail on a code-window turn (B010)

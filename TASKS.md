@@ -93,16 +93,16 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [x] A 1,000-page file with simulated OCR completes in GitHub Actions within a fixed, recorded memory limit of 512 MB (worker plus parser peak 331 and 341 MB, D064)
 
 ## Phase 4: Text RAG
-- [ ] Hybrid search, including questions in one language about documents in the other
-- [ ] Bilingual test set with answerable, unanswerable and misleading questions
-- [ ] Evidence thresholds tuned on that set
-- [ ] Sentence checks and streamed output
-- [ ] Citations that open the page and download the original
-- [ ] Greeting path that cannot make factual claims
-- [ ] Chat interface, quotas, history, retention and answer reports
+- [x] Hybrid search, including questions in one language about documents in the other (D066)
+- [x] Bilingual test set with answerable, unanswerable and misleading questions (`tests/rag_set.py`, 90 invented items)
+- [ ] Evidence thresholds tuned on that set (grid search in `rag-eval.yml`, results in Actions)
+- [x] Sentence checks and streamed output
+- [x] Citations that open the page and download the original
+- [x] Greeting path that cannot make factual claims
+- [x] Chat interface, quotas, history, retention and answer reports (quota and report screens in Phase 6, D073)
 
 **Definition of Done**
-- [ ] Pass marks are agreed before tuning, and results are recorded separately for each language
+- [x] Pass marks are agreed before tuning (D071); results are recorded separately for each language once Actions has run
 - [ ] Unanswerable questions are refused at the agreed rate
 - [ ] No answer or citation exposes a document the user cannot open
 - [ ] Instructions hidden in documents do not change the assistant's rules

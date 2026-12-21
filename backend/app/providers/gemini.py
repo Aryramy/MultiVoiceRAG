@@ -3,15 +3,15 @@
 Its Gemini text models also accept audio, so they are marked for speech-to-text, and images,
 so they are marked as able to read them.
 
-Google may use free-tier content to improve its products, so OCR with Gemini needs an admin to
-confirm the key is on a paid tier (see app.ingestion.ocr_plan).
+Google may use free-tier content to improve its products, so OCR and answers with Gemini need an
+admin to confirm the key is on a paid tier (see app.ingestion.ocr_plan and app.api.chat).
 """
 
 import re
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import vision
+from app.providers import chat, vision
 from app.providers.base import (
     Capability,
     Discovery,
@@ -34,6 +34,7 @@ VOICES = (
 THINKING_BUDGET = 512
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 FAMILY = re.compile(r"gemini-(\d+)(?:\.(\d+))?")
+KEY_WORDS = ("api key not valid", "api_key_invalid")
 
 
 # The list does not say what a model is for, and these all claim to generate content.
@@ -169,6 +170,65 @@ vision.register(
         profile=_profile,
         request=_request,
         answer=_answer,
-        key_words=("api key not valid", "api_key_invalid"),
+        key_words=KEY_WORDS,
+    ),
+)
+
+
+def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) -> vision.Request:
+    if not MODEL_NAME.fullmatch(task.model):
+        raise ProviderError("model_not_found")
+    config: dict = {"maxOutputTokens": chat.output_tokens(task, profile), "candidateCount": 1}
+    if profile.temperature_zero:
+        config["temperature"] = 0
+    if profile.low_effort:
+        config["thinkingConfig"] = (
+            {"thinkingLevel": "low"}
+            if _version(task.model) >= (3, 0)
+            else {"thinkingBudget": THINKING_BUDGET}
+        )
+    payload = {
+        "systemInstruction": {"parts": [{"text": task.system}]},
+        "contents": [{"role": "user", "parts": [{"text": task.user}]}],
+        "generationConfig": config,
+    }
+    return vision.Request(
+        f"{BASE}/models/{task.model}:streamGenerateContent",
+        {"x-goog-api-key": permit.api_key},
+        payload,
+    )
+
+
+def _chat_delta(event: dict) -> tuple[str, bool]:
+    if "error" in event:
+        raise ProviderError("provider_error")
+    feedback = event.get("promptFeedback")
+    if isinstance(feedback, dict) and feedback.get("blockReason"):
+        raise ProviderError("provider_refused")
+    candidates = event.get("candidates")
+    if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
+        return "", False
+    candidate = candidates[0]
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    text = "".join(
+        p["text"]
+        for p in parts or []
+        if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")
+    )
+    reason = candidate.get("finishReason")
+    if reason not in (None, "STOP", "MAX_TOKENS"):
+        raise ProviderError("provider_refused")
+    return text, reason is not None
+
+
+chat.register(
+    Provider.GEMINI,
+    chat.ChatAdapter(
+        profile=_profile,
+        request=_chat_request,
+        delta=_chat_delta,
+        params={"alt": "sse"},
+        key_words=KEY_WORDS,
     ),
 )

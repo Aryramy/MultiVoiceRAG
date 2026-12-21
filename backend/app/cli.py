@@ -10,6 +10,9 @@ python -m app.cli replay-deletions
 python -m app.cli fetch-embedding-model
     Downloads the embedding model's files from their pinned revision, checking each hash. Not
     needed on the laptop, which uses fake embeddings.
+python -m app.cli reindex
+    Moves saved passages into the current embedding space and collection layout, with no
+    parsing or OCR. Needed once after upgrading to Phase 4. Stop the API first.
 """
 
 import argparse
@@ -20,6 +23,7 @@ from fastapi_users.exceptions import UserAlreadyExists
 from sqlalchemy import select
 
 from app.adapters.embedding_models import MODELS
+from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.model_files import fetch_model
@@ -31,6 +35,7 @@ from app.core.users import NewUser, UserManager
 from app.db.models import Workspace
 from app.db.session import Database, Scope
 from app.ingestion.deletion import Deleter
+from app.ingestion.reindex import Moved, reindex
 
 
 async def create_operator(settings: Settings, email: str) -> bool:
@@ -76,10 +81,21 @@ async def replay_deletions(settings: Settings) -> int:
         await database.close()
 
 
+async def reindex_passages(settings: Settings) -> Moved:
+    database = Database(settings.database_url)
+    vectors = build_vector_store(settings)
+    try:
+        return await reindex(database, vectors, build_embedder(settings))
+    finally:
+        await vectors.close()
+        await database.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-operator").add_argument("email")
+    commands.add_parser("reindex", help="Move saved passages into the current search layout")
     commands.add_parser("rotate-keys", help="Re-encrypt secrets with the current master key")
     commands.add_parser("replay-deletions", help="Repeat every deletion after a restore")
     commands.add_parser(
@@ -92,6 +108,10 @@ def main() -> None:
         directory = settings.embedding_model_dir or settings.data_dir / "models"
         spec = MODELS[settings.embedding_model]
         print(f"Model files are in {fetch_model(directory, spec, print)}.")
+        return
+    if args.command == "reindex":
+        moved = asyncio.run(reindex_passages(settings))
+        print(f"Versions moved: {moved.versions}. Passages: {moved.passages}.")
         return
     if args.command == "replay-deletions":
         print(f"Deletions repeated: {asyncio.run(replay_deletions(settings))}.")

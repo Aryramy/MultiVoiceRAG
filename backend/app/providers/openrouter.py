@@ -6,7 +6,7 @@ setting sent and that do not keep the data.
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import vision
+from app.providers import chat, vision
 from app.providers.base import Capability, Discovery, discovery, get_json, items, strings
 from app.providers.gate import Permit
 
@@ -65,4 +65,20 @@ def _request(permit: Permit, task: vision.ImageTask, profile: vision.Profile) ->
 vision.register(
     Provider.OPENROUTER,
     vision.VisionAdapter(profile=_profile, request=_request, answer=vision.chat_answer),
+)
+
+
+def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) -> vision.Request:
+    extra: dict = {
+        "max_tokens": chat.output_tokens(task, profile),
+        "provider": {"require_parameters": True, "data_collection": "deny"},
+    }
+    if profile.low_effort:
+        extra["reasoning"] = {"effort": "low", "exclude": True}
+    return chat.chat_request(f"{BASE}/chat/completions", permit, task, profile, extra)
+
+
+chat.register(
+    Provider.OPENROUTER,
+    chat.ChatAdapter(profile=_profile, request=_chat_request, delta=chat.chat_delta),
 )

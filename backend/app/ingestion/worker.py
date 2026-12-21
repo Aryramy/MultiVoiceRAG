@@ -15,7 +15,8 @@ sandbox and read by the OCR adapter, through the provider gate on every page. Ea
 saved with its passages, vectors and use of the allowance in one `fenced` save, so a crash
 repeats only that page. Whatever is left of the allowance goes back when the job ends.
 
-Each round also carries out due deletions (app.ingestion.deletion).
+Each round also carries out due deletions (app.ingestion.deletion) and removes conversations
+past their retention period (app.rag.retention).
 
 Run alone with `python -m app.ingestion.worker`. Locally the API runs it in its own process
 instead, because embedded Qdrant allows one process.
@@ -60,11 +61,13 @@ from app.db.session import Database, Scope
 from app.ingestion import sandbox
 from app.ingestion.chunking import passages
 from app.ingestion.deletion import Deleter
+from app.ingestion.keywords import passage_terms
 from app.ingestion.leases import Lease, LeaseLost, claim, fenced, renew
 from app.ingestion.normalize import normalize
 from app.ingestion.ocr_plan import OcrBlocked, check_ocr_allowed, release, use_page, waiting
 from app.ingestion.quality import ARABIC, Quality, assess
 from app.providers import ProviderError
+from app.rag import retention
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +135,7 @@ class Worker:
         for workspace_id in workspaces:
             busy = await self.run_workspace(workspace_id) or busy
             busy = bool(await self.deleter.run_workspace(workspace_id)) or busy
+            await retention.sweep(self.database, workspace_id)
         return busy
 
     async def run_workspace(self, workspace_id: uuid.UUID, max_batches: int | None = None) -> bool:
@@ -186,7 +190,7 @@ class Worker:
             return
 
         space = await current_space(session, self.embedder)
-        await self.vectors.prepare(space)
+        await self.vectors.prepare(space, workspace_id)
         if ocr_pass:
             await self._ocr_pass(session, workspace_id, lease, space, version, document, path)
             return
@@ -610,6 +614,7 @@ class Worker:
                 page_start=c.page_start,
                 page_end=c.page_end,
                 attempt=attempt,
+                words=passage_terms(c.text),
             )
             for c, v in zip(chunks, vectors, strict=True)
         ]
@@ -707,11 +712,14 @@ def build_worker(
     check_slot: asyncio.Semaphore | None = None,
     box: SecretBox | None = None,
     http: SafeClient | None = None,
+    embedder: Embedder | None = None,
 ) -> Worker:
+    """`embedder`: the API's own, so a real model is loaded into memory only once."""
     ocr = build_ocr(
         settings, box or build_box(settings), http or SafeClient(settings.allow_private_endpoints)
     )
-    return Worker(settings, database, files, vectors, build_embedder(settings), ocr, check_slot)
+    embedder = embedder or build_embedder(settings)
+    return Worker(settings, database, files, vectors, embedder, ocr, check_slot)
 
 
 async def _main() -> None:

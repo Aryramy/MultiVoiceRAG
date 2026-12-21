@@ -50,6 +50,8 @@ class MemberOut(BaseModel):
     email: str
     role: Role
     is_you: bool
+    # Questions a day. Empty: the workspace's default.
+    daily_question_quota: int | None = None
 
 
 class InvitationOut(BaseModel):
@@ -82,12 +84,24 @@ async def read_workspace(access: MemberDep) -> WorkspaceWithRoleOut:
 @router.get("/members")
 async def list_members(access: AdminDep) -> list[MemberOut]:
     rows = await access.session.execute(
-        select(Membership.id, Membership.role, User.id.label("user_id"), User.email)
+        select(
+            Membership.id,
+            Membership.role,
+            Membership.daily_question_quota,
+            User.id.label("user_id"),
+            User.email,
+        )
         .join(User, User.id == Membership.user_id)
         .order_by(User.email)
     )
     return [
-        MemberOut(id=r.id, email=r.email, role=r.role, is_you=r.user_id == access.user.id)
+        MemberOut(
+            id=r.id,
+            email=r.email,
+            role=r.role,
+            is_you=r.user_id == access.user.id,
+            daily_question_quota=r.daily_question_quota,
+        )
         for r in rows
     ]
 

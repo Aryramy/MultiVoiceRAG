@@ -278,3 +278,113 @@ progress {
   max-inline-size: 100%;
   vertical-align: middle;
 }
+
+/* Chat: conversations beside the thread on wide screens, above it on narrow ones. */
+.chat {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 48rem) {
+  .chat {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chat > section {
+  margin-block-end: 0;
+}
+
+.conversations li {
+  justify-content: flex-start;
+}
+
+.conversations button {
+  text-align: start;
+}
+
+.conversations button.active {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.message {
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.message.user {
+  background: var(--page);
+}
+
+.message .who {
+  margin-block: 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.message .text {
+  margin-block: 0 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message.refused .text {
+  color: var(--muted);
+}
+
+.marker {
+  padding: 0 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.8em;
+  vertical-align: super;
+}
+
+.sources {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.925rem;
+}
+
+.sources li {
+  margin-block: 0.25rem;
+}
+
+.sources .actions {
+  display: inline-flex;
+  margin-inline-start: 0.75rem;
+}
+
+.passage {
+  margin-block: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--page);
+  white-space: pre-wrap;
+}
+
+textarea {
+  inline-size: 100%;
+  min-block-size: 4.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #7d8c93;
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+
+.ask {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.ask .field {
+  flex: 1;
+  margin-block-end: 0;
+}

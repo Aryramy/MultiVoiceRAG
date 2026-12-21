@@ -5,6 +5,8 @@ allows, and it is not offered for OCR.
 """
 
 from app.core.safe_http import SafeClient
+from app.db.models import Provider
+from app.providers import chat, vision
 from app.providers.base import (
     Discovery,
     ProviderError,
@@ -29,3 +31,26 @@ async def discover(client: SafeClient, permit: Permit) -> Discovery:
         [],
         permit.api_key,
     )
+
+
+def _profile(model: str) -> vision.Profile:
+    # Self-hosted servers take temperature 0; one that does not is retried without it.
+    return vision.Profile(temperature_zero=True, low_effort=False)
+
+
+def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) -> vision.Request:
+    if not permit.endpoint:
+        raise ProviderError("endpoint_invalid")
+    return chat.chat_request(
+        f"{permit.endpoint.rstrip('/')}/chat/completions",
+        permit,
+        task,
+        profile,
+        {"max_tokens": chat.output_tokens(task, profile)},
+    )
+
+
+chat.register(
+    Provider.COMPATIBLE,
+    chat.ChatAdapter(profile=_profile, request=_chat_request, delta=chat.chat_delta),
+)

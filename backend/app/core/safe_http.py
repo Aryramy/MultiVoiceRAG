@@ -10,7 +10,8 @@ import asyncio
 import ipaddress
 import socket
 import ssl
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
 
@@ -56,6 +57,32 @@ class UnsafeEndpoint(Exception):
 
 class Unreachable(Exception):
     """The address is allowed but did not answer properly."""
+
+
+class StreamReply:
+    """An answer that is read while it arrives. The body counts toward the size limit."""
+
+    def __init__(self, response: httpx.Response, max_bytes: int) -> None:
+        self.status = response.status_code
+        self._response = response
+        self._max_bytes = max_bytes
+        self._read = 0
+
+    async def chunks(self) -> AsyncIterator[bytes]:
+        async for chunk in self._response.aiter_raw():
+            self._read += len(chunk)
+            if self._read > self._max_bytes:
+                raise Unreachable
+            yield chunk
+
+    async def read(self, limit: int) -> bytes:
+        """At most `limit` bytes, for an error answer."""
+        body = bytearray()
+        async for chunk in self.chunks():
+            body += chunk
+            if len(body) >= limit:
+                break
+        return bytes(body[:limit])
 
 
 def check_address(text: str, allow_private: bool) -> None:
@@ -142,6 +169,67 @@ class SafeClient:
     ) -> tuple[int, bytes]:
         """Like `get`, with a body. Set its Content-Type in `headers`."""
         return await self._request("POST", url, headers, None, body, seconds)
+
+    @asynccontextmanager
+    async def stream_post(
+        self,
+        url: str,
+        headers: dict[str, str],
+        body: bytes,
+        *,
+        params: dict[str, str] | None = None,
+        seconds: float,
+        idle_seconds: float,
+    ) -> AsyncIterator[StreamReply]:
+        """A POST whose answer is read as it arrives, with the same checks as `post`.
+        `seconds` limits the whole exchange, reading included; `idle_seconds` limits each wait
+        for more data. The answer is closed when the block ends, also when it ends early."""
+        target = check_url(url)
+        yielded = False
+        try:
+            async with asyncio.timeout(seconds):
+                addresses = await self._checked_addresses(target)
+                for index, address in enumerate(addresses):
+                    try:
+                        async with AsyncExitStack() as stack:
+                            client = await stack.enter_async_context(
+                                httpx.AsyncClient(
+                                    transport=self._transport,
+                                    verify=self._verify,
+                                    trust_env=False,
+                                    follow_redirects=False,
+                                    timeout=idle_seconds,
+                                )
+                            )
+                            response = await stack.enter_async_context(
+                                client.stream(
+                                    "POST",
+                                    target.copy_with(host=address),
+                                    params=params,
+                                    content=body,
+                                    headers={
+                                        **headers,
+                                        "Host": target.netloc.decode(),
+                                        "Accept-Encoding": "identity",
+                                    },
+                                    extensions={"sni_hostname": target.raw_host.decode()},
+                                )
+                            )
+                            if 300 <= response.status_code < 400:
+                                raise UnsafeEndpoint("endpoint_redirect")
+                            if response.headers.get("content-encoding", "identity") != "identity":
+                                raise Unreachable
+                            yielded = True
+                            yield StreamReply(response, self._max_bytes)
+                            return
+                    except httpx.ConnectError:
+                        # Only a refused connection, before anything was sent, tries the next.
+                        if yielded or index == len(addresses) - 1:
+                            raise
+        except (UnsafeEndpoint, Unreachable):
+            raise
+        except (httpx.HTTPError, TimeoutError, OSError):
+            raise Unreachable from None
 
     async def _request(
         self,

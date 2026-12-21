@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ChatSettings } from "@/components/chat-settings";
 import { ProviderSettings } from "@/components/providers";
 import { SignedInPage } from "@/components/session";
 import { ErrorText, Field, Form, useAction, useText } from "@/components/ui";
@@ -34,7 +35,9 @@ function WorkspaceView({ id }: { id: string }) {
           <bdi>{workspace.name}</bdi>
         </h1>
         <p className="muted">{t("yourRole", { role: t(`role_${workspace.role}`) })}</p>
-        <p>{t("nothingYet")}</p>
+        <p>
+          <Link href={`/${locale}/workspaces/${workspace.id}/chat`}>{t("openChat")}</Link>
+        </p>
       </section>
       {workspace.role === "admin" && (
         <>
@@ -44,6 +47,7 @@ function WorkspaceView({ id }: { id: string }) {
             </Link>
           </section>
           <ProviderSettings id={workspace.id} />
+          <ChatSettings id={workspace.id} />
           <People id={workspace.id} />
         </>
       )}

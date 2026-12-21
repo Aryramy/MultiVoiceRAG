@@ -1,0 +1,296 @@
+"""The sentence check, made before a sentence is sent. No language model is asked.
+
+A sentence passes only if:
+1. it cites at least one passage, as [n], and every n is a passage given in this request (all
+   of them already filtered to what this user may open);
+2. every number in it appears in a cited passage. Arabic-Indic and Western digits are the same,
+   and small number words count as their digits ("three", "ثلاثة", 3);
+3. every month and weekday it names appears in a cited passage, in either language;
+4. every name written in Latin letters appears in a cited passage, when that passage itself is
+   written mostly in Latin letters (a name cannot be compared across scripts, so for an Arabic
+   passage only the meaning check covers it);
+5. when a cited passage is in the sentence's language, enough of the sentence's content words
+   appear in it (`min_support`), so a sentence cannot slip in a claim such as "free" that its
+   passage never makes;
+6. its meaning is close enough to a cited passage: the cosine of the sentence's and the
+   passage's vectors reaches the threshold for the same language or for two languages.
+
+This is not proof that the passage entails the sentence. Across languages only the meaning
+check applies. The prompt, and the model's following of it, remain the first defence.
+
+A failure stops the answer. The failed sentence is never sent.
+"""
+
+import math
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+
+from app.adapters.embedding_models import GroundingThresholds
+from app.adapters.embeddings import Embedder
+from app.ingestion.normalize import normalize
+from app.rag.evidence import content_words, coverage
+from app.rag.language import ARABIC, LATIN, detect
+
+MARK = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
+THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
+WORD = re.compile(r"\w+")
+NAME = re.compile(r"\b(?:[A-Z][\w’'-]*|[A-Z]{2,})\b")
+LEADING = re.compile(r"^[\s\-*•·\d.)(\"'“‘«]+")
+# A name check needs a passage in Latin letters; below this share it is in another script.
+LATIN_SHARE = 0.2
+
+NUMBER_WORDS = {
+    **{
+        w: n
+        for n, w in enumerate(
+            "zero one two three four five six seven eight nine ten eleven twelve".split()
+        )
+    },
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "hundred": 100,
+    "thousand": 1000,
+    # Arabic, as `normalize` leaves them. Words with other common meanings are left out.
+    "واحد": 1,
+    "واحدة": 1,
+    "اثنان": 2,
+    "اثنين": 2,
+    "اثنتان": 2,
+    "اثنتين": 2,
+    "ثلاث": 3,
+    "ثلاثة": 3,
+    "اربع": 4,
+    "اربعة": 4,
+    "خمس": 5,
+    "خمسة": 5,
+    "ستة": 6,
+    "سبع": 7,
+    "سبعة": 7,
+    "ثماني": 8,
+    "ثمانية": 8,
+    "تسع": 9,
+    "تسعة": 9,
+    "عشرة": 10,
+    "عشرون": 20,
+    "عشرين": 20,
+    "ثلاثون": 30,
+    "ثلاثين": 30,
+    "مائة": 100,
+    "مئة": 100,
+    "الف": 1000,
+}
+
+# Words an answer adds around its facts, as `normalize` leaves them. Not counted as support.
+ANSWER_WORDS = set(
+    (
+        "yes only each every per within up after before between until over under more less "
+        "than both either neither one costs cost open opens closed close takes take need needs "
+        "required must allowed available"
+    ).split()
+    + "نعم لا فقط كل بعد قبل بين خلال اكثر اقل يجب يمكن متاح مطلوب".split()
+)
+
+ENGLISH_MONTHS = (
+    "january february march april may june july august september october november december"
+).split()
+ARABIC_MONTHS = {
+    **{
+        w: n
+        for n, w in enumerate(
+            "يناير فبراير مارس ابريل مايو يونيو يوليو اغسطس سبتمبر اكتوبر نوفمبر ديسمبر".split(),
+            start=1,
+        )
+    },
+    "شباط": 2,
+    "اذار": 3,
+    "نيسان": 4,
+    "ايار": 5,
+    "حزيران": 6,
+    "تموز": 7,
+    "ايلول": 9,
+}
+ENGLISH_DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+ARABIC_DAYS = {
+    w: n for n, w in enumerate("الاثنين الثلاثاء الاربعاء الخميس الجمعة السبت الاحد".split())
+}
+
+
+@dataclass(frozen=True)
+class Passage:
+    """A passage given to the model, as [number]."""
+
+    number: int
+    text: str
+    vector: Sequence[float]
+
+
+@dataclass(frozen=True)
+class Verdict:
+    passed: bool
+    code: str | None
+    cited: tuple[int, ...] = ()
+
+
+def citations(sentence: str) -> list[int]:
+    found = []
+    for group in MARK.findall(sentence):
+        found += [int(n) for n in re.split(r"\s*,\s*", group)]
+    return list(dict.fromkeys(found))
+
+
+def without_marks(sentence: str) -> str:
+    return re.sub(r"\s+([.!?؟۔…,،])", r"\1", MARK.sub("", sentence)).strip()
+
+
+def _canonical(token: str) -> str:
+    if THOUSANDS.fullmatch(token):
+        token = token.replace(",", "")
+    if ":" in token:
+        return ":".join(str(int(part)) for part in token.split(":") if part)
+    try:
+        return format(Decimal(token.replace(",", ".")).normalize(), "f")
+    except InvalidOperation:
+        return token
+
+
+def numbers(text: str) -> set[str]:
+    normalised = normalize(text)
+    found = {_canonical(t) for t in NUMBER.findall(normalised)}
+    for word in WORD.findall(normalised):
+        if word in NUMBER_WORDS:
+            found.add(str(NUMBER_WORDS[word]))
+    return found
+
+
+def passage_numbers(text: str) -> set[str]:
+    found = numbers(text)
+    # "8:00" also stands for "8".
+    found |= {n.split(":")[0] for n in found if ":" in n}
+    return found
+
+
+def _calendar(text: str) -> tuple[set[int], set[int]]:
+    """Months and weekdays named in the text. English names count only when capitalised, so
+    "you may book" names no month."""
+    months, days = set(), set()
+    for word in WORD.findall(text):
+        if word[:1].isupper():
+            lowered = word.lower()
+            if lowered in ENGLISH_MONTHS:
+                months.add(ENGLISH_MONTHS.index(lowered) + 1)
+            if lowered in ENGLISH_DAYS:
+                days.add(ENGLISH_DAYS.index(lowered))
+    for word in WORD.findall(normalize(text)):
+        bare = word[2:] if word.startswith("ال") and word[2:] in ARABIC_MONTHS else word
+        bare = word[1:] if word[:1] in "وبف" and word[1:] in ARABIC_DAYS else bare
+        if bare in ARABIC_MONTHS:
+            months.add(ARABIC_MONTHS[bare])
+        if bare in ARABIC_DAYS:
+            days.add(ARABIC_DAYS[bare])
+    return months, days
+
+
+def names(sentence: str) -> set[str]:
+    """Words that look like names: capitalised words after the first, and all-caps words."""
+    text = LEADING.sub("", sentence)
+    found = set()
+    for match in NAME.finditer(text):
+        word = match.group(0).removesuffix("'s").removesuffix("’s")
+        start = match.start()
+        before = text[:start].rstrip()
+        first = not before or before[-1] in '.!?:;\n"“('
+        if word in ("I",) or (first and not word.isupper()):
+            continue
+        lowered = word.lower()
+        if lowered in ENGLISH_MONTHS or lowered in ENGLISH_DAYS:
+            continue
+        found.add(normalize(word))
+    if ARABIC.search(sentence):
+        # In an Arabic sentence every word in Latin letters is a name or a term.
+        found |= {normalize(w) for w in re.findall(r"[A-Za-z][\w’'-]*", sentence)}
+    return found
+
+
+def latin_share(text: str) -> float:
+    latin, arabic = len(LATIN.findall(text)), len(ARABIC.findall(text))
+    return latin / (latin + arabic) if latin + arabic else 0.0
+
+
+def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    size = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return dot / size if size else 0.0
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """What the check measured, before any threshold is applied."""
+
+    cited: tuple[int, ...]
+    # A failure that no threshold can change, or None.
+    code: str | None
+    # (cosine, same language) for each cited passage.
+    meaning: tuple[tuple[float, bool], ...] = ()
+    # The share of the sentence's content words found in the cited passages of its own
+    # language. None when no cited passage is in its language: words cannot be compared then.
+    support: float | None = None
+
+
+async def assess(sentence: str, passages: dict[int, Passage], embedder: Embedder) -> Assessment:
+    cited = tuple(citations(sentence))
+    if not cited:
+        return Assessment(cited, "no_citation")
+    if any(n not in passages for n in cited):
+        return Assessment(cited, "unknown_citation")
+    claim = without_marks(sentence)
+    if not WORD.search(claim):
+        return Assessment(cited, "empty_sentence")
+    sources = [passages[n] for n in cited]
+    joined = "\n".join(p.text for p in sources)
+
+    if not numbers(claim) <= passage_numbers(joined):
+        return Assessment(cited, "number_mismatch")
+    claim_months, claim_days = _calendar(claim)
+    source_months, source_days = _calendar(joined)
+    if not (claim_months <= source_months and claim_days <= source_days):
+        return Assessment(cited, "date_mismatch")
+    latin_sources = [p for p in sources if latin_share(p.text) >= LATIN_SHARE]
+    if latin_sources:
+        known = set(WORD.findall(normalize("\n".join(p.text for p in latin_sources))))
+        if any(not set(WORD.findall(name)) <= known for name in names(claim)):
+            return Assessment(cited, "name_mismatch")
+
+    vector = (await embedder.embed_queries([claim]))[0]
+    language = detect(claim)
+    meaning = tuple((_cosine(vector, s.vector), detect(s.text) == language) for s in sources)
+    own = [s.text for s in sources if detect(s.text) == language]
+    support = None
+    if own:
+        asked = [w for w in content_words(claim) if w not in ANSWER_WORDS]
+        support = coverage(asked, "\n".join(own)) if asked else 1.0
+    return Assessment(cited, None, meaning, support)
+
+
+def decide(assessment: Assessment, limits: GroundingThresholds) -> Verdict:
+    if assessment.code is not None:
+        return Verdict(False, assessment.code)
+    if assessment.support is not None and assessment.support < limits.min_support:
+        return Verdict(False, "words_unsupported")
+    for cosine, same in assessment.meaning:
+        if cosine >= (limits.min_meaning if same else limits.min_meaning_cross):
+            return Verdict(True, None, assessment.cited)
+    return Verdict(False, "meaning_too_far")
+
+
+async def check_sentence(
+    sentence: str,
+    passages: dict[int, Passage],
+    embedder: Embedder,
+    limits: GroundingThresholds,
+) -> Verdict:
+    return decide(await assess(sentence, passages, embedder), limits)
