@@ -68,3 +68,26 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **F004 Python in `.venv` on Windows:** it starts the real Python as a child process. Measure and stop the whole process tree, or the wrong process is watched.
 - **C002 Upload memory:** a 200 MB upload to a real local server raised API memory from 94 to 104 MB; the check process peaked at 42 MB.
 - **F005 GitHub CLI:** a portable copy of `gh` sits in `%USERPROFILE%\tools\gh`, added to the user `PATH`, because the laptop allows no installers. The user approved this on 2026-12-20 and signed in with a device code. It lets the app track pull requests.
+
+## 2026-12-21: Open-source rule
+
+- **D036 Open source only:** everything the platform is built from is OSI-approved open source, preferring permissive licenses. The only outside APIs are OpenAI, Google Gemini and OpenRouter, behind the provider adapters. Proprietary SDKs, closed SaaS, source-available and GPL/AGPL code need the user's written approval. `AGENTS.md` holds the rule. Development tools that do not ship with the platform (Windows, GitHub and its Actions, Claude Code) are outside it.
+- **D037 Files and backups:** self-hosted S3-compatible storage behind a generic S3 interface: SeaweedFS (Apache-2.0) first, RustFS (Apache-2.0) supported. Replaces D010's managed bucket. D010's reason still holds, so backups go to a different server from the one they protect.
+- **D038 Queue:** Valkey (BSD-3-Clause) instead of Redis.
+- **D039 Voice development:** a local self-hosted `livekit-server.exe --dev` (Apache-2.0), with no LiveKit Cloud exception. Replaces D016. The user says it runs without Docker or admin rights; that has not been tried on the laptop yet. Downloading it needs approval in Phase 5.
+- **D040 License exceptions:** `sharp`/libvips (LGPL-3.0-or-later; optional to Next.js, unmodified; Phase 7 may drop it by turning image optimisation off) and `caniuse-lite` (CC-BY-4.0 data). On 2026-12-21 every other Python and npm package was permissive: MIT, BSD, Apache-2.0, ISC, PSF, MPL-2.0 or Unlicense.
+
+## 2026-12-21: Phase 3B
+
+- **D041 Text pages:** DOCX, TXT and Markdown are cut into pages of about 4,000 characters at line or word breaks. The page size grows for long texts so the count stays within 1,000. The cut depends only on the text, so every parser call agrees.
+- **D042 TXT encodings:** UTF-8, with or without a marker, and UTF-16 with a marker. Anything else is refused as `text_encoding`, never guessed as Windows-1256.
+- **D043 Quality before normalising:** quality is judged on raw text, because NFKC hides presentation forms. Unusable pages are kept as `skipped` without passages. The whole file is processed first, so 3C can estimate every OCR page at once. Then the job pauses with `ocr_needed` and the version waits in `awaiting_ocr`.
+- **D044 Normalisation:** NFKC, diacritics, tatweel, alef forms, Arabic-Indic and Persian digits, case and invisible marks. ة/ه, ى/ي, ؤ/و and ئ/ي stay apart, because merging them changes meaning.
+- **D045 Passages:** at most 700 characters with 120 of overlap, cut at sentences (Arabic punctuation included; decimals are not cut). They are kept small because Arabic needs two to three times more tokens.
+- **D046 Search filters:** the vector module takes searchable versions in the embedding space, with allowed visibility, from the database, filters Qdrant on workspace, version and visibility, and then keeps only points that match a saved chunk. So points left by crashed attempts are never returned. Visibility is in the point payload as well, so any later visibility change must update the points too.
+- **D047 Attempts:** at most 3 claims per job, crashes included, then `too_many_attempts`. A parser timeout, memory overrun or crash fails the job at once with `file_too_complex`.
+- **D048 Embeddings:** `FakeEmbedder` (64 dimensions, hashed words) is the only backend until 3D. Embedding spaces are recorded on first use.
+- **B004 Reversed-Arabic check:** the first version took ordinary words ending in لا (أولا, مثلا) for the reversed article and flagged correct text. It now trusts ة/ى at the start of a word first, and uses the article only as a clear tie-breaker. `test_ordinary_words_ending_in_la_are_not_taken_for_reversed_text` covers it. A text with no ة, ى or article can still pass unnoticed.
+- **F006 PDFium and Arabic:** PDFium returns Arabic in reading order when it was drawn right to left, as real PDFs do, and backwards when it was drawn in reading order. `samples.text_pdf` builds both, using a font with a text map and no glyphs.
+- **F007 Async fixtures:** preparing a database runs its own event loop, so it cannot happen inside an async fixture. `own_database` is a plain fixture for that reason.
+- **C003 Kill test:** on 2026-12-21, three runs each killed the worker twice mid-file (at pages 5 and 11) with `taskkill /F /T`. The process trees held 4 to 5 processes each time, so a sandbox parser was running. Pages, passages and vectors matched an uninterrupted run exactly.

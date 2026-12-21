@@ -25,7 +25,7 @@ paths:
 ## Customer keys
 - Encrypt with AES-256-GCM, a fresh random nonce each time, and the workspace and key record IDs as associated data.
 - Store the key version. Keep the master key out of the database, repository and backups.
-- Decrypt only when calling the provider. Never cache plaintext keys in Redis or on disk.
+- Decrypt only when calling the provider. Never cache plaintext keys in Valkey or on disk.
 - Responses show a masked key only. There is no endpoint to reveal a saved key.
 - Provider errors are cleaned before logging or display, because they can echo keys.
 - Changing a custom endpoint requires entering the key again, so a saved key cannot be sent to a new address.
