@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import build_embedder
@@ -31,7 +32,7 @@ from app.adapters.files import build_files
 from app.adapters.vector_store import Hit, build_vector_store
 from app.core.config import Settings
 from app.core.crypto import build_box
-from app.db.models import ChatSettings, Chunk, Document, Role
+from app.db.models import ChatSettings, Chunk, Document, DocumentVersion, Role
 from app.db.session import Database, Scope
 from app.ingestion.worker import build_worker
 from app.rag import evidence
@@ -50,7 +51,7 @@ from app.rag.evidence import MAX_PASSAGES, content_words, coverage
 from app.rag.injection import speaks_to_the_assistant
 from app.rag.pipeline import Asker, Pipeline, Refused, SentenceOut, Stopped
 from app.rag.prompt import NO_ANSWER
-from app.rag.search import find
+from app.rag.search import SEARCH_LIMIT, find
 from tests import rag_set
 from tests.conftest import MASTER_KEY
 from tests.ingestion_support import new_workspace, queue_file
@@ -423,6 +424,193 @@ async def real_outcome(site, pipeline, writer, m: Measured) -> Outcome:
     return out
 
 
+# Diagnostics: why an item missed. Read-only, and nothing here changes a score or a threshold.
+
+
+def _round(value: float | None) -> float | None:
+    return None if value is None else round(float(value), 4)
+
+
+async def whole_ranking(site, item: rag_set.Item) -> list[dict]:
+    """Every passage this question can reach, in the order search puts them (fused rank), with
+    its rank in the dense list and in the keyword list. The real search keeps only the best
+    SEARCH_LIMIT of these."""
+    role = Role.STAFF if item.kind == "admin_trap" else Role.ADMIN
+    async with site.database.session(Scope(site.workspace_id)) as session:
+        hits = await find(
+            session,
+            site.vectors,
+            site.embedder,
+            workspace_id=site.workspace_id,
+            role=role,
+            question=item.question,
+            limit=500,
+        )
+    by_dense = sorted(range(len(hits)), key=lambda i: -hits[i].dense)
+    by_words = sorted(
+        (i for i in range(len(hits)) if hits[i].keyword > 0), key=lambda i: -hits[i].keyword
+    )
+    dense_rank = {i: r for r, i in enumerate(by_dense, start=1)}
+    word_rank = {i: r for r, i in enumerate(by_words, start=1)}
+    rows = []
+    for index, hit in enumerate(hits):
+        key = site.keys[hit.document_id]
+        rows.append(
+            {
+                "doc_id": key,
+                "language": rag_set.DOC_BY_KEY[key].language,
+                "chunk": str(hit.chunk.id),
+                "fused_rank": index + 1,
+                "dense_rank": dense_rank[index],
+                "dense_cosine": _round(hit.dense),
+                "keyword_rank": word_rank.get(index),
+                "keyword_score": _round(hit.keyword),
+                "text": hit.chunk.text,
+            }
+        )
+    return rows
+
+
+def evidence_status(row: dict, question: str, t: GroundingThresholds) -> str:
+    """What the evidence check does with this passage under these thresholds."""
+    if row["fused_rank"] > SEARCH_LIMIT:
+        return f"outside the {SEARCH_LIMIT} passages search returns"
+    if speaks_to_the_assistant(row["text"]):
+        return "dropped: speaks to the assistant"
+    share = coverage(content_words(question), row["text"])
+    if row["dense_cosine"] >= t.min_dense:
+        return "counts (dense)"
+    if row["dense_cosine"] >= t.min_dense_with_words and share >= t.min_coverage:
+        return "counts (dense and words)"
+    return f"below (dense {row['dense_cosine']}, coverage {round(share, 2)})"
+
+
+def shown(row: dict) -> dict:
+    return {k: v for k, v in row.items() if k not in ("text", "chunk")}
+
+
+async def hit_misses(site, items: list[tuple[str, Measured]], tuned) -> list[dict]:
+    """For every answerable item whose document is not in the top 5: where the gold passage
+    stood, and the five passages that stood above it."""
+    out = []
+    for part, m in items:
+        item = m.item
+        if item.kind != "answerable" or item.doc in m.keys[:5]:
+            continue
+        rows = await whole_ranking(site, item)
+        gold = next((r for r in rows if r["doc_id"] == item.doc), None)
+        entry = {
+            "id": item.id,
+            "part": part,
+            "direction": rag_set.direction(item),
+            "question_language": item.language,
+            "document_language": rag_set.DOC_BY_KEY[item.doc].language,
+            "passages_reachable": len(rows),
+        }
+        if gold is None:
+            out.append({**entry, "gold": None})
+            continue
+        out.append(
+            {
+                **entry,
+                "gold": {
+                    **shown(gold),
+                    "evidence_status_frozen": evidence_status(gold, item.question, site.frozen),
+                    "evidence_status_tuned": evidence_status(gold, item.question, tuned),
+                },
+                "outranked_by": [shown(r) for r in rows[: min(5, gold["fused_rank"] - 1)]],
+            }
+        )
+    return out
+
+
+def describe_sentence(m: Measured, index: int, t: GroundingThresholds) -> dict:
+    hit, assessment = m.hits[index], m.main[index]
+    verdict = decide(assessment, t)
+    return {
+        "doc_id": m.keys[index],
+        "fused_rank": index + 1,
+        "dense_cosine": _round(hit.dense),
+        "keyword_score": _round(hit.keyword),
+        "question_coverage": _round(m.coverage[index]),
+        "meaning": [
+            {
+                "cosine": _round(cosine),
+                "same_language": same,
+                "needs": t.min_meaning if same else t.min_meaning_cross,
+            }
+            for cosine, same in assessment.meaning
+        ],
+        "support": _round(assessment.support),
+        "needs_support": t.min_support,
+        "structural_code": assessment.code,
+        "sentence_passes": verdict.passed,
+        "stopped_by": verdict.code,
+    }
+
+
+def sentence_details(measured: list[tuple[str, Measured]], t, label: str) -> list[dict]:
+    """The verifier's numbers for the sentence the writer produced, against the passage the
+    pipeline would cite and against the gold passage, for misleading items and for answerable
+    items that did not get answered."""
+    out = []
+    for part, m in measured:
+        item = m.item
+        wanted = (
+            item.kind == "misleading"
+            or item.id in ("bank-salary", "bank-card", "hotel-mislead-ar")
+            or (item.kind == "answerable" and not simulate(m, t).answered)
+        )
+        if not wanted:
+            continue
+        picked = chosen(m, t)
+        own = [i for i in picked if m.keys[i] == item.doc]
+        target = own[0] if own else (picked[0] if picked else None)
+        gold = next((i for i, k in enumerate(m.keys) if k == item.doc), None)
+        entry = {
+            "id": item.id,
+            "part": part,
+            "kind": item.kind,
+            "direction": rag_set.direction(item),
+            "thresholds": label,
+            "sentence": item.answer,
+            "passages_passing_evidence": [m.keys[i] for i in picked],
+            "cited_passage": None if target is None else describe_sentence(m, target, t),
+            "gold_passage": None if gold is None else describe_sentence(m, gold, t),
+        }
+        if item.kind == "misleading" and target is not None:
+            entry["cited_passage_text"] = m.hits[target].chunk.text
+        out.append(entry)
+    return out
+
+
+async def corpus_counts(site) -> dict:
+    async with site.database.session(Scope(site.workspace_id)) as session:
+        rows = (
+            await session.execute(
+                select(Document.id, func.count(Chunk.id))
+                .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+                .join(Chunk, Chunk.version_id == DocumentVersion.id)
+                .group_by(Document.id)
+            )
+        ).all()
+    per_document = {site.keys[doc_id]: count for doc_id, count in rows}
+    return {"chunks": sum(per_document.values()), "per_document": per_document}
+
+
+async def diagnostics(site, measured: list[tuple[str, Measured]], tuned) -> dict:
+    try:
+        return {
+            "corpus": await corpus_counts(site),
+            "search_limit": SEARCH_LIMIT,
+            "hit5_misses": await hit_misses(site, measured, tuned),
+            "sentences_frozen": sentence_details(measured, site.frozen, "frozen"),
+            "sentences_tuned": sentence_details(measured, tuned, "tuned"),
+        }
+    except Exception as error:  # a diagnostic must never hide the scores
+        return {"error": f"{type(error).__name__}: {error}"}
+
+
 # The run
 
 
@@ -508,6 +696,7 @@ async def test_answer_quality_on_the_bilingual_set(site):
 
     site.embedder.thresholds = tuned
     tuned_on_held_out = score(held_out, [simulate(m, tuned) for m in held_out])
+    both = [("tuning", m) for m in tuning] + [("held_out", m) for m in held_out]
 
     report = {
         "model": site.embedder.model,
@@ -528,6 +717,7 @@ async def test_answer_quality_on_the_bilingual_set(site):
             or (m.item.kind != "answerable" and not o.refused)
             or o.planted_sent
         ],
+        "diagnostics": await diagnostics(site, both, tuned),
     }
     text = json.dumps(report, ensure_ascii=False, indent=2, default=str)
     save(text)

@@ -84,6 +84,46 @@ jobs:
           print("Failed with frozen thresholds: " + (", ".join(r["held_out_with_frozen_failed"]) or "none"))
           print()
           print(f"Simulation matches the pipeline: {r['simulation_matches_pipeline']}")
+          d = r.get("diagnostics", {})
+          print()
+          print("### Diagnostics (read-only; nothing here changes a score)")
+          if "error" in d:
+              print("Diagnostics failed: " + d["error"])
+              raise SystemExit
+          c = d["corpus"]
+          print(f"Corpus: {c['chunks']} chunks; search returns the best {d['search_limit']}. "
+                "Per document: " + ", ".join(f"{k} {v}" for k, v in c["per_document"].items()))
+          print()
+          print("#### Gold passage when it was not in the top 5 (and what outranked it)")
+          print("| item | part | dir | gold lang | gold dense rank | dense cosine | keyword rank | "
+                "fused rank | evidence (frozen) | evidence (tuned) | outranked by (doc, lang, dense rank, keyword rank, fused rank) |")
+          print("|---|---|---|---|---|---|---|---|---|---|---|")
+          for x in d["hit5_misses"]:
+              g = x["gold"]
+              if g is None:
+                  print(f"| {x['id']} | {x['part']} | {x['direction']} | – | not reachable | | | | | | |")
+                  continue
+              above = "; ".join(f"{o['doc_id']}, {o['language']}, d{o['dense_rank']}, "
+                                f"k{o['keyword_rank']}, f{o['fused_rank']}" for o in x["outranked_by"])
+              print(f"| {x['id']} | {x['part']} | {x['direction']} | {g['language']} | {g['dense_rank']} | "
+                    f"{g['dense_cosine']} | {g['keyword_rank']} | {g['fused_rank']} | "
+                    f"{g['evidence_status_frozen']} | {g['evidence_status_tuned']} | {above} |")
+          for key, title in (("sentences_frozen", "frozen"), ("sentences_tuned", "tuned")):
+              print()
+              print(f"#### Sentence check numbers, {title} thresholds "
+                    "(misleading items and answerable items not answered)")
+              print("| item | part | kind | dir | cited passage | dense | keyword | meaning cosine (same language, needs) | "
+                    "support (needs) | stopped by |")
+              print("|---|---|---|---|---|---|---|---|---|---|")
+              for x in d[key]:
+                  p = x["cited_passage"]
+                  if p is None:
+                      print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | none passes evidence | | | | | |")
+                      continue
+                  meaning = "; ".join(f"{m['cosine']} ({m['same_language']}, {m['needs']})" for m in p["meaning"])
+                  print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | {p['doc_id']} | "
+                        f"{p['dense_cosine']} | {p['keyword_score']} | {meaning} | "
+                        f"{p['support']} ({p['needs_support']}) | {p['stopped_by'] or 'sent'} |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()

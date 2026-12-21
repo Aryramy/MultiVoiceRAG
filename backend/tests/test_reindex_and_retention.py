@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.adapters.embeddings import FakeEmbedder, current_space
@@ -28,13 +29,27 @@ async def test_reindex_moves_passages_to_the_new_space_once(ingestion):
         database, ingestion.files, workspace_id, ENGLISH_PAGE.encode(), "txt"
     )
     await run_all(ingestion, workspace_id)
+    # A second workspace that must stay where it is. The database may hold many others, as
+    # the PostgreSQL one is shared by the whole test session, so only this one is asked for.
+    other_id = await new_workspace(database)
+    _, other_version = await queue_file(
+        database, ingestion.files, other_id, ENGLISH_PAGE.encode(), "txt"
+    )
+    await run_all(ingestion, other_id)
     async with database.session(Scope(workspace_id)) as session:
         old = await current_space(session, ingestion.worker.embedder)
     assert await vectors.point_ids(workspace_id, old, version_id)
+    assert await vectors.point_ids(other_id, old, other_version)
 
     embedder = NewModel()
-    moved = await reindex(database, vectors, embedder)
+    moved = await reindex(database, vectors, embedder, workspace_id=workspace_id)
     assert moved.versions == 1 and moved.passages >= 1
+    async with database.session(Scope(other_id)) as session:
+        untouched = await session.scalar(
+            select(DocumentVersion).where(DocumentVersion.id == other_version)
+        )
+        assert untouched.embedding_space_id == old.id
+    assert await vectors.point_ids(other_id, old, other_version)
     async with database.session(Scope(workspace_id)) as session:
         new = await current_space(session, embedder)
         version = await session.scalar(
@@ -51,6 +66,45 @@ async def test_reindex_moves_passages_to_the_new_space_once(ingestion):
         )
     assert hits and "clinic opens" in hits[0].chunk.text
     assert await vectors.point_ids(workspace_id, old, version_id) == []
+
+    again = await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    assert (again.versions, again.passages) == (0, 0)
+
+    # The other workspace is moved only when asked for, and then exactly once.
+    other = await reindex(database, vectors, embedder, workspace_id=other_id)
+    assert other.versions == 1
+    assert await vectors.point_ids(other_id, old, other_version) == []
+
+
+async def test_global_reindex_moves_every_workspace_once(db_kind, ingestion):
+    """The operator's command (no workspace given). Only on SQLite: each test has a database
+    of its own there, while the PostgreSQL one is shared and holds other tests' workspaces."""
+    if db_kind != "sqlite":
+        pytest.skip("global mode would move other tests' workspaces in the shared database")
+    database, vectors = ingestion.database, ingestion.vectors
+    found = []
+    for _ in range(3):
+        workspace_id = await new_workspace(database)
+        _, version_id = await queue_file(
+            database, ingestion.files, workspace_id, ENGLISH_PAGE.encode(), "txt"
+        )
+        await run_all(ingestion, workspace_id)
+        found.append((workspace_id, version_id))
+    async with database.session(Scope(found[0][0])) as session:
+        old = await current_space(session, ingestion.worker.embedder)
+
+    embedder = NewModel()
+    moved = await reindex(database, vectors, embedder)
+    assert moved.versions == 3 and moved.passages >= 3
+    for workspace_id, version_id in found:
+        async with database.session(Scope(workspace_id)) as session:
+            new = await current_space(session, embedder)
+            version = await session.scalar(
+                select(DocumentVersion).where(DocumentVersion.id == version_id)
+            )
+            assert version.embedding_space_id == new.id
+        assert await vectors.point_ids(workspace_id, old, version_id) == []
+        assert await vectors.point_ids(workspace_id, new, version_id)
 
     again = await reindex(database, vectors, embedder)
     assert (again.versions, again.passages) == (0, 0)

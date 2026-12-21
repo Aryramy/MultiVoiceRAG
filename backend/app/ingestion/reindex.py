@@ -49,8 +49,17 @@ class Moved:
     passages: int = 0
 
 
-async def reindex(database: Database, vectors: VectorStore, embedder: Embedder) -> Moved:
+async def reindex(
+    database: Database,
+    vectors: VectorStore,
+    embedder: Embedder,
+    workspace_id: uuid.UUID | None = None,
+) -> Moved:
+    """Every workspace by default (the operator's command), or only the one given."""
     moved = Moved()
+    if workspace_id is not None:
+        await _workspace(database, vectors, embedder, workspace_id, moved)
+        return moved
     async with database.session(Scope(operator=True)) as session:
         workspaces = (await session.scalars(select(Workspace.id))).all()
     for workspace_id in workspaces:
