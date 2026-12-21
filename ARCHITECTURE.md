@@ -118,17 +118,17 @@ erDiagram
 | `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
 | `documents` | T | title, visibility, deleted time |
 | `document_versions` | T | upload reservation and expiry, file hash, storage key, state, pages, language, embedding space; at most one `searchable` per document |
-| `pages` | T | original text, source (`text`, `ocr` or `skipped`), quality, content hash |
+| `pages` | T | original text, source (`text`, `ocr` or `skipped`), quality, content hash, OCR result (`high`, `medium`, `low`, `unreadable` or `declined`) |
 | `chunks` | T | original text, normalised text, page range, vector ID |
-| `ingestion_jobs` | T | state, next page, attempts, lease token and expiry, OCR pages reserved, error code |
+| `ingestion_jobs` | T | state, next page, attempts, lease token and expiry, OCR pages reserved, OCR month and approval time, attempts at approval, error code |
 | `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
 | `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
-| `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider and model |
+| `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source |
 | `answer_reports` | T | message, reporter, reason |
 | `usage_events` | T | user, kind, quantity, latency, provider |
 | `audit_logs` | T | actor, action, target, time; never secrets |
-| `deletion_ledger` | T | target, requested, attempts, last error, next retry, completed; no delete right and the target cannot be changed; copied outside backups |
+| `deletion_ledger` | T | target (one entry each), requested, attempts, last error, next retry, completed; no delete right and the target cannot be changed; copied outside backups |
 
 ### Isolation
 
@@ -193,9 +193,14 @@ flowchart TD
 - **Quality:** judged on the raw text before any normalising. Unusable pages are kept without passages; if any remain at the end, the job pauses and the version waits for OCR, unsearchable.
 - **Attempts:** each claim counts, crashes included. Past the limit the job fails with `too_many_attempts`.
 - The old version stays searchable until the replacement is complete. v1 offers no rollback.
-- **Vision OCR (3C):** one page at a time at up to 200 DPI and 2,000 pixels, no tools, fixed output schema, page images treated as untrusted. Temperature depends on the model: 0 where the provider recommends it; otherwise the default, with low thinking effort and the strict schema. No model is refused for rejecting `temperature=0`.
-- **Gemini free tier:** Google may use free-tier content to improve its products. Use it only with public or synthetic pages, never workspace data.
-- **Deletion:** search access ends at once. Files, text, vectors and OCR cache go within 24 hours, backups within 30 days. The deletion ledger is replayed after every restore.
+- **Vision OCR:** one page at a time, drawn in the sandbox as a greyscale PNG at up to 200 DPI and 2,000 pixels. No tools, fixed output schema (`text`, `confidence`), page images treated as untrusted. Temperature depends on the model: 0 where the provider recommends it; otherwise the default, with low thinking effort and the strict schema. A model that refuses a setting is retried with the next simpler one, which is then remembered. No model is refused for rejecting `temperature=0`.
+- **OCR approval:** the admin sees the pages waiting, how many are cached and this month's allowance, and approves that exact count. Approval reserves the pages in one conditional update, so two approvals cannot both fit. Each page read moves one page from reserved to used; a pause, failure or deletion returns the rest. Resuming reads only the waiting `skipped` pages and never parses the file again. Files that are not PDFs cannot be drawn: the admin publishes them without those pages.
+- **OCR cache:** by workspace, file hash, page, provider, model and prompt version. A cached page costs nothing. It is never shared between workspaces.
+- **OCR results:** `low` pages are indexed and listed for the admin. `unreadable` pages, and text that fails the quality check, stay unindexed. A schema failure after the retries is kept as `unreadable`.
+- **Gemini free tier:** Google may use free-tier content to improve its products. Use it only with public or synthetic pages, never workspace data. Choosing Gemini for OCR needs the admin to confirm a paid tier, and that is audited.
+- **Replacement:** one replacement at a time per document; the title stays. When it becomes searchable, the old version goes to the deletion ledger.
+- **Downloads:** by role and visibility, as search. Only admins may name an older version. Sent as an attachment, with `nosniff`, a sandbox policy and no caching.
+- **Deletion:** search access and downloads end at once. The deletion ledger then removes vectors, passages, pages, the OCR cache (unless another version of the workspace has the same file), the file and the rows. It waits while the job holds a live lease, and the worker checks for deletion before each batch or page. Failures retry 8 times over about 4 hours, then show as stuck to the admin. Backups go within 30 days. `python -m app.cli replay-deletions` repeats every entry after a restore.
 
 ## 6. Answering (text and voice)
 
@@ -257,6 +262,8 @@ sequenceDiagram
 - A key is saved only if its connection test passes. The test lists models and never generates.
 - Master-key rotation: new key and version in the settings, old key kept, then `rotate-keys`. Backups made before it still need the old key.
 - Private endpoints are allowed only when the deployment flag marks the instance local or self-hosted.
+- **Provider gate:** every outside call, key tests included, needs a permit that only `providers/gate.py` can make. It checks `strict_local_only` and the allowed providers each time, so switching strict mode on stops the next page. Only the provider adapters send requests, through the SSRF-safe client; a POST is tried on another address only if the connection was refused.
+- **Images:** a model is marked as reading images from the provider's list (OpenRouter, Gemini) or from its name (OpenAI, which lists none).
 
 ## 8. Targets
 
@@ -270,7 +277,7 @@ sequenceDiagram
 
 | Choice | Decide in |
 |---|---|
-| Which vision models read Arabic scans and tables well enough | Phase 3C |
+| Vision models for Arabic scans: a first comparison on synthetic pages is in `MEMORY.md` (D057). Repeat it on real public scans | Phase 7 |
 | Embedding model: BGE-M3 is the first candidate; measure Arabic quality and CPU speed | Phase 3D |
 | Server vendor, and whether storage runs SeaweedFS or RustFS | Phase 7 |
 

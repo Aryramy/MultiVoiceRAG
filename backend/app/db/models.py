@@ -76,6 +76,19 @@ class JobState(StrEnum):
     FAILED = "failed"
 
 
+class OcrResult(StrEnum):
+    """What OCR made of a page that needed it. Empty until OCR has looked at the page."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    # Searchable, but shown to the admin to check.
+    LOW = "low"
+    # Nothing usable came back. The page stays without passages.
+    UNREADABLE = "unreadable"
+    # The admin chose to publish without reading it.
+    DECLINED = "declined"
+
+
 def _one_of(column: str, values: type[StrEnum]) -> str:
     return f"{column} IN ({', '.join(repr(v.value) for v in values)})"
 
@@ -306,6 +319,9 @@ class Page(TenantMixin, Base):
         _child_of("document_versions", "version_id"),
         UniqueConstraint("version_id", "page_number"),
         CheckConstraint("source IN ('text', 'ocr', 'skipped')", name="source"),
+        CheckConstraint(
+            f"ocr_result IS NULL OR {_one_of('ocr_result', OcrResult)}", name="ocr_result"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
@@ -313,8 +329,10 @@ class Page(TenantMixin, Base):
     page_number: Mapped[int]
     source: Mapped[str] = mapped_column(String(10))
     text: Mapped[str] = mapped_column(Text)
+    # Why the extracted text was unusable, or "good". Kept after OCR.
     quality: Mapped[str | None] = mapped_column(String(20))
     content_hash: Mapped[str] = mapped_column(String(64))
+    ocr_result: Mapped[str | None] = mapped_column(String(10))
 
 
 class Chunk(TenantMixin, Base):
@@ -357,7 +375,13 @@ class IngestionJob(TenantMixin, Base):
     attempts: Mapped[int] = mapped_column(default=0)
     lease_token: Mapped[uuid.UUID | None] = mapped_column(GUID)
     lease_expires_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+    # Pages of this job's approval not used yet, counted in `ocr_usage` for `ocr_month`.
     ocr_pages_reserved: Mapped[int] = mapped_column(default=0)
+    ocr_month: Mapped[date | None]
+    # Set when an admin approves OCR; the next claim reads the waiting pages, not the file.
+    ocr_approved_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+    # Claims before the approval, so the attempt limit counts the OCR pass on its own.
+    attempts_at_approval: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     error_code: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
 
@@ -411,6 +435,8 @@ class OcrSettings(TenantMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
     provider: Mapped[str] = mapped_column(String(20))
     model: Mapped[str] = mapped_column(String(200))
+    # Gemini only: Google may use free-tier content, so an admin must confirm a paid tier.
+    paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class DeletionLedger(TenantMixin, Base):
@@ -420,6 +446,7 @@ class DeletionLedger(TenantMixin, Base):
     __table_args__ = (
         CheckConstraint("target_type IN ('document', 'version')", name="target_type"),
         CheckConstraint("attempts >= 0", name="attempts"),
+        Index("uq_deletion_ledger_target", "target_type", "target_id", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)

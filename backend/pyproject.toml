@@ -34,7 +34,10 @@ include = ["app*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-markers = ["postgres: needs VR_TEST_PG_OWNER_URL and VR_TEST_PG_APP_URL"]
+markers = [
+    "postgres: needs VR_TEST_PG_OWNER_URL and VR_TEST_PG_APP_URL",
+    "live: calls real providers with saved keys; needs VR_LIVE_OCR=1",
+]
 
 [tool.ruff]
 line-length = 100

@@ -14,6 +14,7 @@ from app.adapters.vector_store import build_vector_store
 from app.api.auth import router as auth_router
 from app.api.deps import Services
 from app.api.documents import router as document_router
+from app.api.ocr import router as ocr_router
 from app.api.providers import router as provider_router
 from app.api.workspaces import operator_router
 from app.api.workspaces import router as workspace_router
@@ -33,6 +34,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Opened on first use. One per process: embedded Qdrant allows no second one.
     vectors = build_vector_store(settings)
     check_slot = asyncio.Semaphore(1)
+    box = build_box(settings)
+    http = SafeClient(settings.allow_private_endpoints)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -40,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stop = asyncio.Event()
         task = None
         if settings.run_worker:
-            worker = build_worker(settings, database, files, vectors, check_slot)
+            worker = build_worker(settings, database, files, vectors, check_slot, box, http)
             task = asyncio.create_task(worker.run(stop))
         yield
         stop.set()
@@ -60,8 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings=settings,
         database=database,
         mailer=build_mailer(settings),
-        box=build_box(settings),
-        http=SafeClient(settings.allow_private_endpoints),
+        box=box,
+        http=http,
         files=files,
         vectors=vectors,
         check_slot=check_slot,
@@ -94,4 +97,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(operator_router)
     app.include_router(provider_router)
     app.include_router(document_router)
+    app.include_router(ocr_router)
     return app

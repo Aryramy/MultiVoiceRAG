@@ -15,10 +15,14 @@ from app.core.errors import fail
 from app.core.safe_http import UnsafeEndpoint, check_url
 from app.core.secrets_context import provider_key_context
 from app.db.models import Provider, ProviderKey, Workspace, now_utc
-from app.providers import ADAPTERS, Capability, Discovery, ProviderError
+from app.providers import ADAPTERS, Capability, Discovery, Permit, ProviderError
+from app.providers.gate import current_workspace, new_key_permit, stored_key_permit
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/providers", tags=["providers"])
 log = logging.getLogger(__name__)
+GATE_CODES = {"strict_local_only", "provider_not_allowed"}
+# Everything voice needs. Reading images is extra.
+VOICE = {Capability.LLM, Capability.STT, Capability.TTS}
 
 
 class KeyIn(BaseModel):
@@ -89,14 +93,17 @@ async def _require_allowed(access: Access, provider: Provider) -> list[Provider]
     return allowed
 
 
-async def _discover(
-    services: Services, provider: Provider, api_key: str, endpoint: str | None
-) -> Discovery:
+async def _discover(services: Services, permit: Permit) -> Discovery:
     try:
-        return await ADAPTERS[provider](services.http, api_key, endpoint)
+        return await ADAPTERS[permit.provider](services.http, permit)
     except ProviderError as error:
-        log.info("Provider check failed: %s %s", provider.value, error.code)
+        log.info("Provider check failed: %s %s", permit.provider.value, error.code)
         raise
+
+
+def _refused(error: ProviderError) -> Exception:
+    """The gate's answer, for a provider this workspace may not use."""
+    return fail(403 if error.code in GATE_CODES else 409, error.code)
 
 
 @router.get("")
@@ -110,7 +117,7 @@ async def list_keys(access: AdminDep) -> ProvidersOut:
         stt=Capability.STT in working,
         tts=Capability.TTS in working,
         chat=Capability.LLM in working,
-        voice=working == set(Capability),
+        voice=VOICE <= working,
     )
     return ProvidersOut(allowed=allowed, keys=keys, features=features)
 
@@ -135,10 +142,15 @@ async def save_key(
     elif body.endpoint:
         raise fail(422, "endpoint_invalid")
 
+    try:
+        workspace = await current_workspace(access.session)
+        permit = new_key_permit(workspace, provider, api_key, endpoint)
+    except ProviderError as error:
+        raise _refused(error) from None
     # Do not hold a database transaction while waiting for the provider.
     await access.session.commit()
     try:
-        found = await _discover(services, provider, api_key, endpoint)
+        found = await _discover(services, permit)
     except ProviderError as error:
         raise fail(422, error.code) from None
 
@@ -168,20 +180,16 @@ async def save_key(
 @router.post("/{provider}/test")
 async def test_key(provider: Provider, access: AdminDep, services: ServicesDep) -> KeyOut:
     allowed = await _require_allowed(access, provider)
-    key = await _find(access, provider)
-    if key is None:
+    if await _find(access, provider) is None:
         raise fail(404, "not_found")
     try:
-        api_key = services.box.decrypt(
-            key.secret, provider_key_context(access.workspace_id, key.id)
-        )
-    except Exception:
-        raise fail(409, "key_unreadable") from None
-    endpoint = key.endpoint
+        permit = await stored_key_permit(access.session, services.box, provider)
+    except ProviderError as error:
+        raise _refused(error) from None
 
     await access.session.commit()
     try:
-        found, error_code = await _discover(services, provider, api_key, endpoint), None
+        found, error_code = await _discover(services, permit), None
     except ProviderError as error:
         found, error_code = None, error.code
 

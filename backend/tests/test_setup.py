@@ -22,6 +22,7 @@ HOSTED = {
     "web_origins": ["https://app.example.com"],
     "email_backend": "smtp",
     "smtp_host": "mail.example.com",
+    "ocr_backend": "vision",
 }
 
 
@@ -39,6 +40,7 @@ def test_hosted_settings_are_accepted():
         {"web_origins": ["http://app.example.com"]},
         {"email_backend": "file"},
         {"allow_private_endpoints": True},
+        {"ocr_backend": "simulated"},
         {"previous_master_keys": {1: KEY}},
         {"previous_master_keys": {2: "c2hvcnQ="}, "master_key_version": 3},
     ],

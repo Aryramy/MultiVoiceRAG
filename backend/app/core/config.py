@@ -27,6 +27,13 @@ class EmbeddingBackend(StrEnum):
     FAKE = "fake"
 
 
+class OcrBackend(StrEnum):
+    # Offline and free: fixed text for every page. For the laptop and tests.
+    SIMULATED = "simulated"
+    # The workspace's own vision model, through its saved key.
+    VISION = "vision"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VR_", env_file=ROOT / ".env", extra="ignore")
 
@@ -73,6 +80,13 @@ class Settings(BaseSettings):
     # Claims of one job, crashes included, before it is marked failed.
     ingestion_max_attempts: int = Field(default=3, gt=0)
     ingestion_poll_seconds: float = Field(default=5, gt=0)
+
+    ocr_backend: OcrBackend = OcrBackend.SIMULATED
+    # One page, one call. Slow models can take a minute.
+    ocr_seconds: float = Field(default=120, gt=0)
+    # Further tries of a page after a busy or unreachable provider, then the job pauses.
+    ocr_retries: int = Field(default=2, ge=0, le=5)
+    ocr_retry_seconds: float = Field(default=5, ge=0)
 
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"
@@ -124,6 +138,8 @@ class Settings(BaseSettings):
             problems.append("VR_EMAIL_BACKEND=smtp and VR_SMTP_HOST are required")
         if not self.web_origins or any(not o.startswith("https://") for o in self.web_origins):
             problems.append("VR_WEB_ORIGINS must list only https addresses")
+        if self.ocr_backend is not OcrBackend.VISION:
+            problems.append("VR_OCR_BACKEND=vision is required: simulated OCR invents text")
         if problems:
             raise ValueError("; ".join(problems))
 

@@ -1,24 +1,32 @@
-"""Document uploads. Admins only.
+"""Documents. Admins upload, replace, delete and approve OCR; members download what they may see.
 
-Two steps. The first records the name, who may see the file and the patient-data confirmation,
-and returns a reservation. The second streams the file into it, once, by the same admin.
+Uploads take two steps. The first records the name, who may see the file and the patient-data
+confirmation, and returns a reservation. The second streams the file into it, once, by the
+same admin. A replacement is a new version of an existing document, uploaded the same way; the
+old version stays searchable until the new one is complete.
+
+Deleting ends search access at once. The deletion ledger removes the rest.
 """
 
 import asyncio
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, StringConstraints
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select, update
 from starlette.requests import ClientDisconnect
 
 from app.adapters.files import storage_key
-from app.api.deps import Access, AdminDep, ServicesDep
+from app.adapters.vector_store import VISIBLE_TO
+from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
 from app.core.errors import fail
 from app.db.models import (
+    DeletionLedger,
     Document,
     DocumentVersion,
     FileKind,
@@ -27,6 +35,13 @@ from app.db.models import (
     Role,
     VersionState,
     Visibility,
+)
+from app.ingestion import ocr_plan
+from app.ingestion.deletion import (
+    MAX_ATTEMPTS,
+    ledgered,
+    request_document_deletion,
+    request_version_deletion,
 )
 from app.ingestion.uploads import (
     UploadRejected,
@@ -40,11 +55,69 @@ from app.ingestion.uploads import (
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/documents", tags=["documents"])
 log = logging.getLogger(__name__)
 
+# A version in one of these is still on its way, so a second replacement must wait.
+IN_PROGRESS = (
+    VersionState.AWAITING_UPLOAD.value,
+    VersionState.RECEIVING.value,
+    VersionState.QUEUED.value,
+    VersionState.PROCESSING.value,
+    VersionState.AWAITING_OCR.value,
+)
+# Versions with a stored, checked file.
+STORED = (
+    VersionState.QUEUED.value,
+    VersionState.PROCESSING.value,
+    VersionState.AWAITING_OCR.value,
+    VersionState.FAILED.value,
+    VersionState.SEARCHABLE.value,
+    VersionState.SUPERSEDED.value,
+)
+MEDIA_TYPES = {
+    FileKind.PDF.value: "application/pdf",
+    FileKind.DOCX.value: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    FileKind.TXT.value: "text/plain",
+    FileKind.MD.value: "text/markdown",
+}
+# The gate's refusals are about permission; the rest are about the document's state.
+FORBIDDEN = {"strict_local_only", "provider_not_allowed"}
+
 
 class UploadIn(BaseModel):
     file_name: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
     visibility: Visibility
     no_patient_data: bool
+
+
+class ReplacementIn(BaseModel):
+    file_name: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+    no_patient_data: bool
+
+
+class ApproveIn(BaseModel):
+    # The pages to bill that the admin was shown. Another number means the estimate changed.
+    expected_pages: int = Field(ge=0, le=100_000)
+
+
+class EstimateOut(BaseModel):
+    pages: int
+    cached: int
+    to_bill: int
+    provider: str | None
+    model: str | None
+    month: date
+    month_cap: int
+    month_left: int
+    blocked: str | None
+    low_confidence_pages: list[int]
+
+
+class DeletionOut(BaseModel):
+    target_type: str
+    target_id: uuid.UUID
+    requested_at: datetime
+    attempts: int
+    error: str | None
+    stuck: bool
 
 
 class UploadOut(BaseModel):
@@ -86,7 +159,7 @@ def _documents():
     return (
         select(Document, DocumentVersion)
         .join(DocumentVersion, DocumentVersion.document_id == Document.id)
-        .where(Document.deleted_at.is_(None))
+        .where(Document.deleted_at.is_(None), ~ledgered(DocumentVersion.id))
         .order_by(DocumentVersion.created_at.desc(), DocumentVersion.id)
     )
 
@@ -96,12 +169,263 @@ async def list_documents(access: AdminDep) -> list[DocumentOut]:
     return [_out(*row) for row in await access.session.execute(_documents())]
 
 
+@router.get("/deletions")
+async def list_deletions(access: AdminDep) -> list[DeletionOut]:
+    """Deletions not finished yet. `stuck` ones are retried no more by themselves."""
+    rows = await access.session.scalars(
+        select(DeletionLedger)
+        .where(DeletionLedger.completed_at.is_(None))
+        .order_by(DeletionLedger.requested_at, DeletionLedger.id)
+    )
+    return [
+        DeletionOut(
+            target_type=entry.target_type,
+            target_id=entry.target_id,
+            requested_at=entry.requested_at,
+            attempts=entry.attempts,
+            error=entry.last_error,
+            stuck=entry.attempts >= MAX_ATTEMPTS,
+        )
+        for entry in rows
+    ]
+
+
 @router.get("/{document_id}")
 async def read_document(document_id: uuid.UUID, access: AdminDep) -> DocumentOut:
+    """The newest version, which may still be on its way."""
     row = (await access.session.execute(_documents().where(Document.id == document_id))).first()
     if row is None:
         raise fail(404, "not_found")
     return _out(*row)
+
+
+async def _version_out(
+    access: Access, document_id: uuid.UUID, version_id: uuid.UUID
+) -> DocumentOut:
+    row = (
+        await access.session.execute(
+            _documents().where(Document.id == document_id, DocumentVersion.id == version_id)
+        )
+    ).first()
+    if row is None:
+        raise fail(404, "not_found")
+    return _out(*row)
+
+
+async def _live_document(access: Access, document_id: uuid.UUID) -> Document:
+    document = await access.session.scalar(
+        select(Document).where(Document.id == document_id, Document.deleted_at.is_(None))
+    )
+    if document is None:
+        raise fail(404, "not_found")
+    return document
+
+
+async def _live_version(
+    access: Access, document_id: uuid.UUID, version_id: uuid.UUID
+) -> DocumentVersion:
+    version = await access.session.scalar(
+        select(DocumentVersion)
+        .join(Document, Document.id == DocumentVersion.document_id)
+        .where(
+            DocumentVersion.id == version_id,
+            DocumentVersion.document_id == document_id,
+            Document.deleted_at.is_(None),
+            ~ledgered(DocumentVersion.id),
+        )
+    )
+    if version is None:
+        raise fail(404, "not_found")
+    return version
+
+
+# Download
+
+
+@router.get("/{document_id}/file")
+async def download(
+    document_id: uuid.UUID,
+    access: MemberDep,
+    services: ServicesDep,
+    version_id: uuid.UUID | None = None,
+) -> FileResponse:
+    """The searchable version's original file, for anyone whose role may see the document.
+    Admins may also name another version. Anything else is "not found", so a document's
+    existence is never revealed."""
+    visible = [v.value for v in VISIBLE_TO[access.role]]
+    query = (
+        select(Document, DocumentVersion)
+        .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+        .where(
+            Document.id == document_id,
+            Document.deleted_at.is_(None),
+            Document.visibility.in_(visible),
+            DocumentVersion.storage_key.is_not(None),
+            ~ledgered(DocumentVersion.id),
+        )
+    )
+    if version_id is None:
+        query = query.where(DocumentVersion.state == VersionState.SEARCHABLE.value)
+    elif access.role is Role.ADMIN:
+        query = query.where(DocumentVersion.id == version_id, DocumentVersion.state.in_(STORED))
+    else:
+        raise fail(404, "not_found")
+    row = (await access.session.execute(query)).first()
+    await access.session.commit()
+    if row is None:
+        raise fail(404, "not_found")
+    document, version = row
+    path = services.files.local_path(version.storage_key)
+    if not path.is_file():
+        raise fail(404, "not_found")
+    log.info("Download: %s by %s", version.id, access.user_id)
+    return FileResponse(
+        path,
+        media_type=MEDIA_TYPES[version.kind],
+        headers={
+            "Content-Disposition": _attachment(document.title),
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
+def _attachment(title: str) -> str:
+    """Always a download, never shown in the page. The name is given twice: plain ASCII for
+    old browsers and percent-encoded UTF-8 for the rest (RFC 6266)."""
+    plain = "".join(
+        c if c.isascii() and c.isprintable() and c not in '"\\;' else "_" for c in title
+    )
+    return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(title, safe='')}"
+
+
+# Replacement and deletion
+
+
+@router.post("/{document_id}/versions", status_code=201)
+async def reserve_replacement(
+    document_id: uuid.UUID, body: ReplacementIn, access: AdminDep, services: ServicesDep
+) -> UploadOut:
+    """A new version of the document. Its title and visibility stay as they are."""
+    if not body.no_patient_data:
+        raise fail(422, "patient_data_not_confirmed")
+    name = clean_name(body.file_name)
+    if not name or len(name) > 255:
+        raise fail(422, "invalid_input")
+    try:
+        kind = kind_of(name)
+    except UploadRejected as error:
+        raise fail(error.status, error.code) from None
+    await expire_uploads(access.session, services.files)
+    document = await _live_document(access, document_id)
+    busy = await access.session.scalar(
+        select(DocumentVersion.id).where(
+            DocumentVersion.document_id == document.id,
+            DocumentVersion.state.in_(IN_PROGRESS),
+            ~ledgered(DocumentVersion.id),
+        )
+    )
+    if busy is not None:
+        raise fail(409, "replacement_in_progress")
+    version = DocumentVersion(
+        id=uuid.uuid4(),
+        document_id=document.id,
+        kind=kind.value,
+        state=VersionState.AWAITING_UPLOAD.value,
+        upload_expires_at=datetime.now(UTC)
+        + timedelta(minutes=services.settings.upload_reservation_minutes),
+        created_by=access.user_id,
+    )
+    access.session.add(version)
+    access.audit("document.no_patient_data_confirmed", version.id)
+    access.audit("document.replacement_reserved", version.id)
+    await access.session.commit()
+    return UploadOut(
+        document_id=document.id,
+        version_id=version.id,
+        expires_at=version.upload_expires_at,
+        max_bytes=services.settings.max_upload_bytes,
+    )
+
+
+@router.delete("/{document_id}", status_code=204)
+async def delete_document(document_id: uuid.UUID, access: AdminDep) -> None:
+    """Search access ends now. File, text, vectors and OCR cache follow from the ledger."""
+    document = await _live_document(access, document_id)
+    await request_document_deletion(access.session, document, access.user_id)
+    access.audit("document.deleted", document.id)
+    await access.session.commit()
+
+
+@router.delete("/{document_id}/versions/{version_id}", status_code=204)
+async def delete_version(document_id: uuid.UUID, version_id: uuid.UUID, access: AdminDep) -> None:
+    """For a version that is not the searchable one: a replacement to cancel, a failed upload,
+    or one waiting for OCR. The searchable version goes with its document."""
+    version = await _live_version(access, document_id, version_id)
+    if version.state == VersionState.SEARCHABLE.value:
+        raise fail(409, "version_is_searchable")
+    await request_version_deletion(access.session, version, access.user_id)
+    access.audit("document.version_deleted", version.id)
+    await access.session.commit()
+
+
+# OCR
+
+
+def _estimate_out(found: ocr_plan.Estimate) -> EstimateOut:
+    return EstimateOut(
+        pages=found.pages,
+        cached=found.cached,
+        to_bill=found.to_bill,
+        provider=found.provider,
+        model=found.model,
+        month=found.month,
+        month_cap=found.month_cap,
+        month_left=found.month_left,
+        blocked=found.blocked,
+        low_confidence_pages=found.low_confidence_pages,
+    )
+
+
+def _blocked(error: ocr_plan.OcrBlocked) -> Exception:
+    return fail(403 if error.code in FORBIDDEN else 409, error.code)
+
+
+@router.get("/{document_id}/versions/{version_id}/ocr")
+async def ocr_estimate(
+    document_id: uuid.UUID, version_id: uuid.UUID, access: AdminDep
+) -> EstimateOut:
+    """Pages waiting for OCR, how many the cache already holds, what is left this month, and
+    anything that stops OCR now."""
+    version = await _live_version(access, document_id, version_id)
+    return _estimate_out(await ocr_plan.estimate(access.session, version))
+
+
+@router.post("/{document_id}/versions/{version_id}/ocr/approve")
+async def approve_ocr(
+    document_id: uuid.UUID, version_id: uuid.UUID, body: ApproveIn, access: AdminDep
+) -> DocumentOut:
+    await _live_version(access, document_id, version_id)
+    try:
+        await ocr_plan.approve(access.session, version_id, body.expected_pages)
+    except ocr_plan.OcrBlocked as error:
+        raise _blocked(error) from None
+    access.audit("document.ocr_approved", version_id)
+    await access.session.commit()
+    log.info("OCR approved: %s, %d pages", version_id, body.expected_pages)
+    return await _version_out(access, document_id, version_id)
+
+
+@router.post("/{document_id}/versions/{version_id}/ocr/skip")
+async def skip_ocr(document_id: uuid.UUID, version_id: uuid.UUID, access: AdminDep) -> DocumentOut:
+    """Publish without the waiting pages. They stay in the file but out of search."""
+    await _live_version(access, document_id, version_id)
+    try:
+        await ocr_plan.decline(access.session, version_id)
+    except ocr_plan.OcrBlocked as error:
+        raise _blocked(error) from None
+    access.audit("document.ocr_declined", version_id)
+    await access.session.commit()
+    return await _version_out(access, document_id, version_id)
 
 
 @router.post("", status_code=201)

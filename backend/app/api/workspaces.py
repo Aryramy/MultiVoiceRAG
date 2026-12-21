@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import BaseModel, EmailStr, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 from sqlalchemy import select
 
 from app.api.deps import AdminDep, MemberDep, OperatorDep, ServicesDep, SessionDep
@@ -27,10 +27,18 @@ class WorkspaceOut(BaseModel):
 
 class OperatorWorkspaceOut(WorkspaceOut):
     allowed_providers: list[Provider] | None
+    strict_local_only: bool
+    ocr_pages_per_month: int
 
 
 class AllowedIn(BaseModel):
     allowed: list[Provider] | None
+
+
+class WorkspaceSettingsIn(BaseModel):
+    # On: no language, speech, embedding or OCR call leaves for an outside provider.
+    strict_local_only: bool | None = None
+    ocr_pages_per_month: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
 class WorkspaceWithRoleOut(WorkspaceOut):
@@ -167,9 +175,46 @@ async def cancel_invitation(invitation_id: uuid.UUID, access: AdminDep) -> None:
 async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[OperatorWorkspaceOut]:
     rows = await session.scalars(select(Workspace).order_by(Workspace.name))
     return [
-        OperatorWorkspaceOut(id=w.id, name=w.name, allowed_providers=w.allowed_providers)
+        OperatorWorkspaceOut(
+            id=w.id,
+            name=w.name,
+            allowed_providers=w.allowed_providers,
+            strict_local_only=w.strict_local_only,
+            ocr_pages_per_month=w.ocr_pages_per_month,
+        )
         for w in rows
     ]
+
+
+@operator_router.patch("/workspaces/{workspace_id}", status_code=204)
+async def change_workspace(
+    workspace_id: uuid.UUID, body: WorkspaceSettingsIn, current: OperatorDep, session: SessionDep
+) -> None:
+    """Privacy and the OCR allowance. A change applies to the next outside call, also in a job
+    already running. Lowering the allowance leaves approved pages approved."""
+    await change_scope(
+        session, Scope(workspace_id=workspace_id, user_id=current.user.id, operator=True)
+    )
+    workspace = await session.scalar(select(Workspace).where(Workspace.id == workspace_id))
+    if workspace is None:
+        raise fail(404, "not_found")
+    changes = []
+    if body.strict_local_only is not None:
+        workspace.strict_local_only = body.strict_local_only
+        changes.append("workspace.strict_local_only_" + ("on" if body.strict_local_only else "off"))
+    if body.ocr_pages_per_month is not None:
+        workspace.ocr_pages_per_month = body.ocr_pages_per_month
+        changes.append("workspace.ocr_allowance")
+    for action in changes:
+        session.add(
+            AuditLog(
+                workspace_id=workspace_id,
+                actor_id=current.user.id,
+                action=action,
+                target_id=workspace_id,
+            )
+        )
+    await session.commit()
 
 
 @operator_router.put("/workspaces/{workspace_id}/providers", status_code=204)

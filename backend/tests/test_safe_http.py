@@ -215,6 +215,43 @@ async def test_metadata_stays_blocked_when_private_addresses_are_allowed(address
     assert sent.requests == []
 
 
+async def test_a_post_gets_the_same_checks_and_is_sent_to_the_checked_address():
+    safe, sent = client(PUBLIC)
+    status, body = await safe.post("https://endpoint.example/v1/chat", HEADERS, b'{"a": 1}')
+    assert (status, body) == (200, b"{}")
+    [request] = sent.requests
+    assert request.method == "POST" and request.content == b'{"a": 1}'
+    assert request.url.host == PUBLIC and request.headers["host"] == "endpoint.example"
+
+    blocked, nothing = client("169.254.169.254")
+    with pytest.raises(UnsafeEndpoint):
+        await blocked.post("https://endpoint.example/v1/chat", HEADERS, b"{}")
+    answer = httpx.Response(307, headers={"Location": "https://169.254.169.254/"})
+    redirected, once = client(PUBLIC, answer=answer)
+    with pytest.raises(UnsafeEndpoint):
+        await redirected.post("https://endpoint.example/v1/chat", HEADERS, b"{}")
+    assert nothing.requests == [] and len(once.requests) == 1
+
+
+async def test_a_post_is_never_sent_twice():
+    """Only a refused connection moves on to the next address: the request never left."""
+    tried = []
+
+    def handle(request):
+        tried.append(request.url.host)
+        if request.url.host == "93.184.216.35":
+            raise httpx.ConnectError("refused")
+        raise httpx.ReadTimeout("no answer")
+
+    safe = SafeClient(
+        resolver=resolves_to("93.184.216.35", PUBLIC, "93.184.216.36"),
+        transport=httpx.MockTransport(handle),
+    )
+    with pytest.raises(Unreachable):
+        await safe.post("https://endpoint.example/v1/chat", HEADERS, b"{}")
+    assert tried == ["93.184.216.35", PUBLIC]
+
+
 @pytest.fixture
 async def tls_server(tmp_path):
     """A real HTTPS server on loopback whose certificate names only endpoint.test."""

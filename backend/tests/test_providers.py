@@ -119,7 +119,7 @@ async def stored(database, workspace_id) -> list[ProviderKey]:
     ("provider", "capabilities", "voice_count"),
     [
         ("openai", ["llm", "stt", "tts"], 13),
-        ("gemini", ["llm", "stt", "tts"], 30),
+        ("gemini", ["llm", "stt", "tts", "vision"], 30),
         ("openrouter", ["llm", "stt", "tts"], 1),
         ("compatible", ["llm", "stt", "tts"], 0),
     ],
@@ -143,7 +143,7 @@ async def test_each_adapter_lists_models_and_voices(
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("gemini-x-flash", {"llm", "stt"}),
+        ("gemini-x-flash", {"llm", "stt", "vision"}),
         ("gemma-x-it", {"llm"}),
         ("gemini-x-transcribe", {"stt"}),
         ("gemini-x-flash-tts", {"tts"}),
@@ -362,3 +362,110 @@ async def test_rotation_reports_what_it_cannot_read(clinic, settings):
     )
     result = await rotate_keys(wrong)
     assert result.failed >= 1 and result.rotated == 0
+
+
+# Strict local only, and the operator's other workspace settings
+
+
+async def test_strict_local_only_blocks_every_outside_key_call(clinic, providers):
+    operator, workspace_id, boss = clinic
+    await save(boss, workspace_id, "openai")
+    route = f"/api/operator/workspaces/{workspace_id}"
+    assert (await boss.http.patch(route, json={"strict_local_only": True})).status_code == 404
+    assert (await operator.http.patch(route, json={"strict_local_only": True})).status_code == 204
+    listed = (await operator.http.get("/api/operator/workspaces")).json()
+    assert next(w for w in listed if w["id"] == workspace_id)["strict_local_only"] is True
+
+    calls = len(providers.requests)
+    for answer in (
+        await save(boss, workspace_id, "openai"),
+        await save(boss, workspace_id, "gemini"),
+        await boss.http.post(url(workspace_id, "openai", "test")),
+    ):
+        assert answer.status_code == 403
+        assert answer.json() == {"detail": "strict_local_only"}
+    assert len(providers.requests) == calls
+    # A self-hosted server is still allowed.
+    local = await save(boss, workspace_id, "compatible", endpoint="https://models.example.com/v1")
+    assert local.status_code == 200, local.text
+    assert len(providers.requests) > calls
+
+    assert (await operator.http.patch(route, json={"strict_local_only": False})).status_code == 204
+    assert (await save(boss, workspace_id, "openai")).status_code == 200
+
+
+async def test_operator_changes_are_checked_and_audited(clinic, database):
+    operator, workspace_id, boss = clinic
+    route = f"/api/operator/workspaces/{workspace_id}"
+    for wrong in ({"ocr_pages_per_month": -1}, {"ocr_pages_per_month": 10_000_000}):
+        assert (await operator.http.patch(route, json=wrong)).status_code == 422
+    missing = f"/api/operator/workspaces/{uuid.uuid4()}"
+    assert (await operator.http.patch(missing, json={"strict_local_only": True})).status_code == 404
+    changed = await operator.http.patch(
+        route, json={"strict_local_only": True, "ocr_pages_per_month": 50}
+    )
+    assert changed.status_code == 204
+    listed = (await operator.http.get("/api/operator/workspaces")).json()
+    assert next(w for w in listed if w["id"] == workspace_id)["ocr_pages_per_month"] == 50
+    async with database.session(Scope(uuid.UUID(workspace_id))) as session:
+        actions = set(await session.scalars(select(AuditLog.action)))
+    assert {"workspace.strict_local_only_on", "workspace.ocr_allowance"} <= actions
+
+
+# The OCR model
+
+
+def ocr_url(workspace_id):
+    return f"/api/workspaces/{workspace_id}/ocr"
+
+
+async def test_the_ocr_model_must_read_images_and_gemini_needs_a_paid_tier(
+    world, clinic, providers, database
+):
+    operator, workspace_id, boss = clinic
+    empty = (await boss.http.get(ocr_url(workspace_id))).json()
+    assert (empty["provider"], empty["choices"], empty["month_cap"]) == (None, [], 2000)
+    choose = {"provider": "gemini", "model": "gemini-x-flash"}
+    assert (await boss.http.put(ocr_url(workspace_id), json=choose)).json() == {"detail": "no_key"}
+
+    await save(boss, workspace_id, "gemini")
+    await save(boss, workspace_id, "openai")
+    choices = (await boss.http.get(ocr_url(workspace_id))).json()["choices"]
+    # The fake OpenAI models read no images, so only Gemini is offered.
+    assert choices == [{"provider": "gemini", "models": ["gemini-x-flash"]}]
+    refused = {
+        "compatible": (422, "ocr_not_available"),
+        "openai": (422, "model_cannot_read_images"),
+    }
+    for provider, (status, code) in refused.items():
+        answer = await boss.http.put(
+            ocr_url(workspace_id), json={"provider": provider, "model": "gpt-x"}
+        )
+        assert (answer.status_code, answer.json()["detail"]) == (status, code)
+    answer = await boss.http.put(ocr_url(workspace_id), json=choose)
+    assert (answer.status_code, answer.json()["detail"]) == (422, "gemini_paid_tier_required")
+
+    saved = await boss.http.put(ocr_url(workspace_id), json={**choose, "paid_tier_confirmed": True})
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert (body["provider"], body["model"], body["paid_tier_confirmed"]) == (
+        "gemini",
+        "gemini-x-flash",
+        True,
+    )
+    async with database.session(Scope(uuid.UUID(workspace_id))) as session:
+        actions = list(await session.scalars(select(AuditLog.action)))
+    assert "ocr_settings.gemini_paid_tier_confirmed" in actions
+
+    staff = await world.join(boss, workspace_id, "staff")
+    assert (await staff.http.get(ocr_url(workspace_id))).status_code == 403
+    assert (await operator.http.get(ocr_url(workspace_id))).status_code == 404
+
+    await operator.http.patch(
+        f"/api/operator/workspaces/{workspace_id}", json={"strict_local_only": True}
+    )
+    assert (await boss.http.get(ocr_url(workspace_id))).json()["choices"] == []
+    blocked = await boss.http.put(
+        ocr_url(workspace_id), json={**choose, "paid_tier_confirmed": True}
+    )
+    assert (blocked.status_code, blocked.json()["detail"]) == (403, "strict_local_only")

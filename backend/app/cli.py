@@ -4,6 +4,9 @@ python -m app.cli create-operator you@example.com
     No password is typed or printed. The operator gets a link to choose one.
 python -m app.cli rotate-keys
     After changing the master key, re-encrypt what the old one protected.
+python -m app.cli replay-deletions
+    After restoring a backup, carry out every entry of the deletion ledger again, so nothing
+    deleted since the backup comes back. Stop the API first: embedded Qdrant allows one process.
 """
 
 import argparse
@@ -11,13 +14,18 @@ import asyncio
 import secrets
 
 from fastapi_users.exceptions import UserAlreadyExists
+from sqlalchemy import select
 
+from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
+from app.adapters.vector_store import build_vector_store
 from app.core.config import Settings
 from app.core.crypto import build_box
 from app.core.rotation import Result, rotate
 from app.core.users import NewUser, UserManager
-from app.db.session import Database
+from app.db.models import Workspace
+from app.db.session import Database, Scope
+from app.ingestion.deletion import Deleter
 
 
 async def create_operator(settings: Settings, email: str) -> bool:
@@ -49,13 +57,31 @@ async def rotate_keys(settings: Settings) -> Result:
         await database.close()
 
 
+async def replay_deletions(settings: Settings) -> int:
+    """Every ledger entry again, one workspace at a time so row-level security stays on."""
+    database = Database(settings.database_url)
+    vectors = build_vector_store(settings)
+    try:
+        async with database.session(Scope(operator=True)) as session:
+            workspaces = (await session.scalars(select(Workspace.id))).all()
+        deleter = Deleter(database, build_files(settings), vectors)
+        return sum([await deleter.run_workspace(w, replay=True) for w in workspaces])
+    finally:
+        await vectors.close()
+        await database.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-operator").add_argument("email")
     commands.add_parser("rotate-keys", help="Re-encrypt secrets with the current master key")
+    commands.add_parser("replay-deletions", help="Repeat every deletion after a restore")
     args = parser.parse_args()
     settings = Settings()
+    if args.command == "replay-deletions":
+        print(f"Deletions repeated: {asyncio.run(replay_deletions(settings))}.")
+        return
     if args.command == "rotate-keys":
         result = asyncio.run(rotate_keys(settings))
         print(f"Re-encrypted: {result.rotated}. Still on an old key: {result.failed}.")

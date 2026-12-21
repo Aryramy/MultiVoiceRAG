@@ -19,6 +19,8 @@ class Capability(StrEnum):
     LLM = "llm"
     STT = "stt"
     TTS = "tts"
+    # Reads images, so it can read scanned pages.
+    VISION = "vision"
 
 
 class ProviderError(Exception):
@@ -61,6 +63,24 @@ async def get_json(
     if not isinstance(data, dict):
         raise ProviderError("provider_error")
     return data
+
+
+async def post(
+    client: SafeClient, url: str, headers: dict[str, str], payload: dict, seconds: float
+) -> tuple[int, bytes]:
+    """Status and body as they came. The body is for our own checks only, never stored or
+    shown: it can repeat the key."""
+    try:
+        return await client.post(
+            url,
+            {**headers, "Content-Type": "application/json"},
+            json.dumps(payload).encode(),
+            seconds=seconds,
+        )
+    except UnsafeEndpoint as error:
+        raise ProviderError(error.code) from None
+    except Unreachable:
+        raise ProviderError("provider_unreachable") from None
 
 
 def items(data: dict, field: str) -> list[dict]:

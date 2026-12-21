@@ -72,16 +72,17 @@ One session, branch and pull request for each part. Each part needs approval to 
 - Also checked: the worker and vector tests pass on PostgreSQL in GitHub Actions (pull request #2)
 
 ### 3C: OCR, replacement and deletion
-- [ ] `OCRProvider` interface, simulated OCR and `VisionLLMOCRAdapter`
-- [ ] POST support in the SSRF-safe client, and a marker for models that can read images
-- [ ] Model-aware settings: `temperature=0` where recommended, otherwise the default with low thinking effort and a strict schema. Never refuse a model over temperature
-- [ ] `strict_local_only` enforced for every outside AI call, with an operator setting
-- [ ] OCR estimate, approval, page cap and cache
-- [ ] Replacement uploads, permission-checked downloads, and deletion with bounded retries
+- [x] `OCRProvider` interface, simulated OCR and `VisionLLMOCRAdapter`
+- [x] POST support in the SSRF-safe client, and a marker for models that can read images
+- [x] Model-aware settings: `temperature=0` where recommended, otherwise the default with low thinking effort and a strict schema. Never refuse a model over temperature
+- [x] `strict_local_only` enforced for every outside AI call, with an operator setting
+- [x] OCR estimate, approval, page cap and cache
+- [x] Replacement uploads, permission-checked downloads, and deletion with bounded retries
 
 **Definition of Done**
-- [ ] A small Arabic scan is processed on the laptop. Needs a live test with an existing key; on Gemini's free tier, public or synthetic pages only, because Google may use that content
-- [ ] Deletion removes file, text, vectors and OCR cache
+- [x] A small Arabic scan is processed on the laptop. Needs a live test with an existing key; on Gemini's free tier, public or synthetic pages only, because Google may use that content
+- [x] Deletion removes file, text, vectors and OCR cache
+- Also checked: 8 vision models compared on synthetic Arabic scans (D057). The admin screens for OCR approval, replacement, download and deletion come with the documents screen in 3D
 
 ### 3D: Screen, scale and benchmark
 - [ ] Documents screen in English and Arabic

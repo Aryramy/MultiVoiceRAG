@@ -93,6 +93,10 @@ type FieldProps = {
   autoComplete?: string;
   minLength?: number;
   maxLength?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  defaultValue?: string | number;
   code?: boolean;
 };
 
