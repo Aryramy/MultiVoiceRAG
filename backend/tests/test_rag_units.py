@@ -5,6 +5,7 @@ import pytest
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import FakeEmbedder
+from app.adapters.vector_store import KEYWORD_BOOST, fuse
 from app.ingestion.keywords import passage_terms, query_terms, term_id, variants, words
 from app.rag import replies
 from app.rag.check import Passage, check_sentence, citations, names, numbers
@@ -248,3 +249,36 @@ def test_passages_are_fenced_and_cannot_close_their_fence():
     )
     assert text.count("</passage>") == 1
     assert 'number="1"' in text and "When?" in text
+
+
+# Fusing the dense and the keyword results
+
+
+def order(scores):
+    return sorted(scores, key=lambda k: -scores[k])
+
+
+def test_a_passage_clearly_closest_in_meaning_is_never_buried_by_word_overlap():
+    """The Phase 4 finding: an Arabic passage first by meaning, with no shared word with an
+    English question, was ranked 8th of 13 behind English passages with a word or two in common."""
+    dense = {"arabic_gold": 0.54, "en_a": 0.39, "en_b": 0.38, "en_c": 0.34, "en_d": 0.30}
+    keyword = {"en_a": 4.5, "en_b": 3.6, "en_c": 3.3, "en_d": 2.5}
+    assert order(fuse(dense, keyword))[0] == "arabic_gold"
+
+
+def test_an_exact_rare_term_match_beats_passages_of_similar_meaning():
+    """Same-language lookups by a rare word or ID keep working: the keyword boost decides
+    between passages whose meaning is about equally close."""
+    dense = {"other": 0.51, "with_id": 0.48, "third": 0.47}
+    keyword = {"with_id": 21.0, "third": 1.5}
+    assert order(fuse(dense, keyword))[0] == "with_id"
+
+
+def test_the_keyword_boost_is_capped_and_scales_with_the_best_match():
+    dense = {"a": 0.5, "b": 0.5, "c": 0.5}
+    fused = fuse(dense, {"a": 40.0, "b": 20.0})
+    assert fused["a"] == pytest.approx(0.5 + KEYWORD_BOOST)
+    assert fused["b"] == pytest.approx(0.5 + KEYWORD_BOOST / 2)
+    assert fused["c"] == 0.5
+    # No keyword results at all: the order is the dense order, with nothing added.
+    assert fuse(dense, {}) == dense

@@ -584,6 +584,150 @@ def sentence_details(measured: list[tuple[str, Measured]], t, label: str) -> lis
     return out
 
 
+# The rank fusion that search used before the score-based one, kept only to measure "before".
+OLD_RRF_K = 60
+
+
+def _old_rrf(row: dict) -> float:
+    words = row["keyword_rank"]
+    return 1 / (OLD_RRF_K + row["dense_rank"]) + (1 / (OLD_RRF_K + words) if words else 0.0)
+
+
+METHODS = {
+    # Meaning only: what the keyword query adds is left out.
+    "dense_only": lambda row: -row["dense_cosine"],
+    # Reciprocal rank fusion of the two rankings, as in the first Phase 4 run.
+    "hybrid_before": lambda row: -_old_rrf(row),
+    # What search does now (app.adapters.vector_store.fuse).
+    "hybrid_after": lambda row: row["fused_rank"],
+}
+
+
+async def ranking_comparison(site, measured: list[tuple[str, Measured]]) -> dict:
+    """hit@5 of the three rankings on the same passages, per direction, for the answerable
+    items. The three differ only in how the same dense and keyword results are put in order."""
+    tally = {
+        name: {"held_out": {d: [0, 0] for d in DIRECTIONS}, "all": {d: [0, 0] for d in DIRECTIONS}}
+        for name in METHODS
+    }
+    missed: dict[str, list[str]] = {name: [] for name in METHODS}
+    for part, m in measured:
+        item = m.item
+        if item.kind != "answerable":
+            continue
+        rows = await whole_ranking(site, item)
+        direction = rag_set.direction(item)
+        for name, key in METHODS.items():
+            top = sorted(rows, key=key)[:5]
+            found = any(r["doc_id"] == item.doc for r in top)
+            for scope in ("all", "held_out") if part == "held_out" else ("all",):
+                tally[name][scope][direction][0] += found
+                tally[name][scope][direction][1] += 1
+            if not found:
+                missed[name].append(f"{item.id} ({part})")
+    return {
+        name: {
+            "hit@5": {
+                scope: {
+                    d: {"hits": h, "n": n, "rate": _round(h / n) if n else None}
+                    for d, (h, n) in by_direction.items()
+                }
+                for scope, by_direction in scopes.items()
+            },
+            "missed": missed[name],
+        }
+        for name, scopes in tally.items()
+    }
+
+
+def _top(entries: list[tuple[float, str]], biggest: bool = True) -> tuple[float | None, str | None]:
+    if not entries:
+        return None, None
+    value, name = max(entries) if biggest else min(entries)
+    return _round(value), name
+
+
+def refusal_margins(measured: list[tuple[str, Measured]]) -> dict:
+    """How far apart answerable items and items that must be refused are, on the two numbers the
+    thresholds act on: the question-passage cosine (evidence check) and the sentence-passage
+    cosine (meaning check). A threshold can only separate them if the lowest answerable value is
+    above the highest refused value. Over all 90 items, tuning and held-out together."""
+    result: dict = {"per_direction": {}, "items": []}
+    for d in DIRECTIONS:
+        group = [(p, m) for p, m in measured if rag_set.direction(m.item) == d]
+        entry: dict = {}
+        refused_dense: list[tuple[float, str]] = []
+        refused_meaning: list[tuple[float, str]] = []
+        for kind in ("unanswerable", "misleading"):
+            dense, meaning_any, meaning_open = [], [], []
+            for part, m in group:
+                if m.item.kind != kind:
+                    continue
+                best_dense = max((h.dense for h in m.hits), default=None)
+                cosines = [c for a in m.main for c, _ in a.meaning]
+                unstopped = [c for a in m.main if a.code is None for c, _ in a.meaning]
+                if best_dense is not None:
+                    dense.append((best_dense, m.item.id))
+                if cosines:
+                    meaning_any.append((max(cosines), m.item.id))
+                if unstopped:
+                    meaning_open.append((max(unstopped), m.item.id))
+                result["items"].append(
+                    {
+                        "id": m.item.id,
+                        "part": part,
+                        "kind": kind,
+                        "direction": d,
+                        "max_dense": _round(best_dense),
+                        "max_meaning_any": _round(max(cosines, default=None)),
+                        "max_meaning_past_structural": _round(max(unstopped, default=None)),
+                    }
+                )
+            top_dense, top_dense_id = _top(dense)
+            top_any, top_any_id = _top(meaning_any)
+            top_open, top_open_id = _top(meaning_open)
+            entry[kind] = {
+                "n": sum(1 for _, m in group if m.item.kind == kind),
+                "max_dense": top_dense,
+                "max_dense_item": top_dense_id,
+                "max_meaning_any": top_any,
+                "max_meaning_any_item": top_any_id,
+                "max_meaning_past_structural": top_open,
+                "max_meaning_past_structural_item": top_open_id,
+            }
+            refused_dense += dense
+            refused_meaning += meaning_open
+        gold_dense, gold_meaning = [], []
+        answerable = [(p, m) for p, m in group if m.item.kind == "answerable"]
+        for _, m in answerable:
+            gold = next((i for i, k in enumerate(m.keys) if k == m.item.doc), None)
+            if gold is None:
+                continue
+            gold_dense.append((m.hits[gold].dense, m.item.id))
+            if m.main[gold].meaning:
+                gold_meaning.append((max(c for c, _ in m.main[gold].meaning), m.item.id))
+        low_dense, low_dense_id = _top(gold_dense, biggest=False)
+        low_meaning, low_meaning_id = _top(gold_meaning, biggest=False)
+        high_dense, _ = _top(refused_dense)
+        high_meaning, _ = _top(refused_meaning)
+        entry["answerable"] = {
+            "n": len(answerable),
+            "n_gold_not_in_search": len(answerable) - len(gold_dense),
+            "min_gold_dense": low_dense,
+            "min_gold_dense_item": low_dense_id,
+            "min_gold_meaning": low_meaning,
+            "min_gold_meaning_item": low_meaning_id,
+        }
+        entry["separation"] = {
+            "dense": None if None in (low_dense, high_dense) else _round(low_dense - high_dense),
+            "meaning": None
+            if None in (low_meaning, high_meaning)
+            else _round(low_meaning - high_meaning),
+        }
+        result["per_direction"][d] = entry
+    return result
+
+
 async def corpus_counts(site) -> dict:
     async with site.database.session(Scope(site.workspace_id)) as session:
         rows = (
@@ -603,6 +747,8 @@ async def diagnostics(site, measured: list[tuple[str, Measured]], tuned) -> dict
         return {
             "corpus": await corpus_counts(site),
             "search_limit": SEARCH_LIMIT,
+            "ranking_comparison": await ranking_comparison(site, measured),
+            "refusal_margins": refusal_margins(measured),
             "hit5_misses": await hit_misses(site, measured, tuned),
             "sentences_frozen": sentence_details(measured, site.frozen, "frozen"),
             "sentences_tuned": sentence_details(measured, tuned, "tuned"),

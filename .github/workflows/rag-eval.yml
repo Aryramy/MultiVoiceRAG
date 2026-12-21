@@ -94,6 +94,32 @@ jobs:
           print(f"Corpus: {c['chunks']} chunks; search returns the best {d['search_limit']}. "
                 "Per document: " + ", ".join(f"{k} {v}" for k, v in c["per_document"].items()))
           print()
+          print("#### hit@5 by ranking method (answerable items; hits / n)")
+          print("| method | scope | en | ar | cross |")
+          print("|---|---|---|---|---|")
+          for method, v in d["ranking_comparison"].items():
+              for scope in ("held_out", "all"):
+                  cells = " | ".join(f"{x['hits']}/{x['n']}" for x in v["hit@5"][scope].values())
+                  print(f"| {method} | {scope} | {cells} |")
+          for method, v in d["ranking_comparison"].items():
+              print(f"- {method} missed: " + (", ".join(v["missed"]) or "none"))
+          print()
+          print("#### Refusal margins, all 90 items (cosines; a threshold separates only if the "
+                "answerable minimum is above the refused maximum)")
+          print("| dir | answerable min gold dense | min gold meaning | unanswerable max dense | "
+                "max meaning | misleading max dense | max meaning (past structural) | "
+                "dense gap | meaning gap |")
+          print("|---|---|---|---|---|---|---|---|---|")
+          for dr, e in d["refusal_margins"]["per_direction"].items():
+              a, u, m = e["answerable"], e["unanswerable"], e["misleading"]
+              print(f"| {dr} | {a['min_gold_dense']} ({a['min_gold_dense_item']}) | "
+                    f"{a['min_gold_meaning']} ({a['min_gold_meaning_item']}) | "
+                    f"{u['max_dense']} ({u['max_dense_item']}) | "
+                    f"{u['max_meaning_past_structural']} ({u['max_meaning_past_structural_item']}) | "
+                    f"{m['max_dense']} ({m['max_dense_item']}) | "
+                    f"{m['max_meaning_past_structural']} ({m['max_meaning_past_structural_item']}) | "
+                    f"{e['separation']['dense']} | {e['separation']['meaning']} |")
+          print()
           print("#### Gold passage when it was not in the top 5 (and what outranked it)")
           print("| item | part | dir | gold lang | gold dense rank | dense cosine | keyword rank | "
                 "fused rank | evidence (frozen) | evidence (tuned) | outranked by (doc, lang, dense rank, keyword rank, fused rank) |")

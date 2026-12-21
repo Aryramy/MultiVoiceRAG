@@ -41,6 +41,11 @@ jobs:
         run: |
           python -m app.cli fetch-embedding-model
           VR_EMBEDDING_MODEL=multilingual-e5-base python -m app.cli fetch-embedding-model
+      - name: Runner CPU (speed varies between runners)
+        run: |
+          nproc
+          lscpu | head -n 20
+          free -m
       - name: Benchmark
         env:
           VR_BENCHMARK: "1"

@@ -12,9 +12,9 @@ payload still carries the workspace, and every call still filters on it. Spaces 
 version 1 used one shared collection with a dense vector only; they can only be emptied, by
 deletion and by `app.cli reindex`.
 
-Search runs the dense and the keyword query separately and merges the rankings (reciprocal rank
-fusion). Each hit keeps its own cosine similarity and keyword score, and its stored vector, for
-the evidence and sentence checks.
+Search runs the dense and the keyword query separately and merges them by score: cosine
+similarity plus a small capped keyword boost (`fuse`). Each hit keeps its own cosine similarity
+and keyword score, and its stored vector, for the evidence and sentence checks.
 
 Embedded Qdrant (no address set) allows one process at a time. Close the store to release its
 folder: Windows cannot delete it while it is open.
@@ -51,8 +51,16 @@ VISIBLE_TO = {
 EXTRA_RESULTS = 2
 DENSE = "dense"
 WORDS = "words"
-# Reciprocal rank fusion: a hit at rank r in one list adds 1 / (RRF_K + r).
-RRF_K = 60
+# Fusion is by score, not by rank: dense cosine plus a capped keyword boost (see `fuse`).
+# Rank fusion cannot be used here: it adds a bonus for every list a passage appears in, and a
+# question in one language shares no words with passages in another, so those passages never get
+# the second bonus and sink below weak word matches in the question's own language (measured in
+# the Phase 4 answer-quality run: the right Arabic passage, first by meaning, ranked 6th to 8th
+# of 13 behind English passages that shared a word or two with an English question).
+# The boost is 0 for a passage the keyword query did not find, and at most KEYWORD_BOOST for the
+# best keyword match of this question, so words can break ties and lift an exact rare-term match
+# over passages of similar meaning, but never bury a passage that is clearly closest in meaning.
+KEYWORD_BOOST = 0.10
 # The first collection version with one collection per workspace and keyword vectors.
 HYBRID_VERSION = 2
 
@@ -83,13 +91,24 @@ class Point:
 class Hit:
     chunk: Chunk
     document_id: uuid.UUID
-    # The fused rank score: higher is better, comparable only within one search.
+    # The fused score (`fuse`): higher is better, comparable only within one search.
     score: float
     # Cosine similarity of the question and the passage, from the stored vector.
     dense: float = 0.0
     # Qdrant's keyword score; 0 when the keyword query did not find the passage.
     keyword: float = 0.0
     vector: tuple[float, ...] = ()
+
+
+def fuse(dense: dict[str, float], keyword: dict[str, float]) -> dict[str, float]:
+    """One score per passage: its cosine similarity to the question, plus up to KEYWORD_BOOST for
+    its keyword score relative to the best keyword score of this question. Passages the keyword
+    query did not find get no boost, and are never ranked down for it."""
+    best = max(keyword.values(), default=0.0)
+    return {
+        key: cosine + (KEYWORD_BOOST * min(1.0, keyword.get(key, 0.0) / best) if best > 0 else 0.0)
+        for key, cosine in dense.items()
+    }
 
 
 def vector_id(version_id: uuid.UUID, page: int, ordinal: int, attempt: int) -> uuid.UUID:
@@ -364,52 +383,51 @@ class VectorStore:
                 await self._call("query_points", name, query=_sparse(words), using=WORDS, **common)
             ).points
 
-        fused: dict[str, float] = {}
         keyword_scores: dict[str, float] = {}
         payloads: dict[str, dict] = {}
         for ranking, scores in ((dense, None), (keyword, keyword_scores)):
-            for rank, point in enumerate(ranking, start=1):
+            for point in ranking:
                 key = str(point.id)
-                fused[key] = fused.get(key, 0.0) + 1 / (RRF_K + rank)
                 payloads[key] = point.payload or {}
                 if scores is not None:
                     scores[key] = point.score
-        if not fused:
+        if not payloads:
             return []
-        ids = [uuid.UUID(k) for k in fused]
+        ids = [uuid.UUID(k) for k in payloads]
         chunks = {
             chunk.vector_id: chunk
             for chunk in await session.scalars(
                 select(Chunk).where(Chunk.vector_id.in_(ids), Chunk.version_id.in_(versions))
             )
         }
-        kept = sorted((k for k in fused if uuid.UUID(k) in chunks), key=lambda k: (-fused[k], k))[
-            :limit
-        ]
-        if not kept:
+        # Every candidate gets its own cosine from its stored vector, also one that only the
+        # keyword query found, so the fused score compares like with like.
+        candidates = [str(i) for i in ids if i in chunks]
+        if not candidates:
             return []
         stored = {
             str(p.id): p.vector[DENSE]
             for p in await self._call(
-                "retrieve", name, ids=kept, with_payload=False, with_vectors=[DENSE]
+                "retrieve", name, ids=candidates, with_payload=False, with_vectors=[DENSE]
             )
         }
-        hits = []
-        for key in kept:
-            passage = stored.get(key)
-            if passage is None:
-                continue
-            hits.append(
-                Hit(
-                    chunk=chunks[uuid.UUID(key)],
-                    document_id=uuid.UUID(payloads[key]["document_id"]),
-                    score=fused[key],
-                    dense=sum(a * b for a, b in zip(vector, passage, strict=True)),
-                    keyword=keyword_scores.get(key, 0.0),
-                    vector=tuple(passage),
-                )
+        cosines = {
+            key: sum(a * b for a, b in zip(vector, passage, strict=True))
+            for key, passage in stored.items()
+        }
+        fused = fuse(cosines, {k: s for k, s in keyword_scores.items() if k in cosines})
+        kept = sorted(fused, key=lambda k: (-fused[k], k))[:limit]
+        return [
+            Hit(
+                chunk=chunks[uuid.UUID(key)],
+                document_id=uuid.UUID(payloads[key]["document_id"]),
+                score=fused[key],
+                dense=cosines[key],
+                keyword=keyword_scores.get(key, 0.0),
+                vector=tuple(stored[key]),
             )
-        return hits
+            for key in kept
+        ]
 
 
 def build_vector_store(settings: Settings) -> VectorStore:
