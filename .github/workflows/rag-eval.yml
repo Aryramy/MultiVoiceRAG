@@ -1,10 +1,12 @@
 name: answer quality
 
-# Search, evidence check and sentence check on the bilingual test set with BGE-M3. Tunes the
-# thresholds on 60% of the set and asserts the pass marks on the held-out 40% with the frozen
-# values. No language model is called: a scripted writer stands in for it. Reads the model files
-# from the benchmark's cache, or downloads BGE-M3 (about 2.3 GB, pinned and checked) without
-# saving a cache. The laptop never runs it.
+# Search, evidence check and sentence check on the bilingual test set with BGE-M3 and each
+# candidate entailment model. Tunes on 60% of the set and, once the thresholds are frozen in the
+# code, asserts the pass marks on the held-out 40%. Also measures the entailment model's memory
+# and time beside BGE-M3, and checks exact ID lookups. No language model is called: a scripted
+# writer stands in for it. Reads BGE-M3 from the benchmark's cache, or downloads it (about
+# 2.3 GB) without saving a cache; downloads the entailment model (about 0.3 or 0.7 GB). All files
+# are pinned and checked. The laptop never runs it.
 on:
   workflow_dispatch:
   pull_request:
@@ -12,12 +14,17 @@ on:
       - "backend/app/rag/**"
       - "backend/app/adapters/embedding_models.py"
       - "backend/app/adapters/embeddings.py"
+      - "backend/app/adapters/verifiers.py"
+      - "backend/app/adapters/verifier_models.py"
+      - "backend/app/adapters/model_files.py"
       - "backend/app/adapters/vector_store.py"
       - "backend/app/ingestion/keywords.py"
       - "backend/app/ingestion/normalize.py"
       - "backend/app/ingestion/chunking.py"
       - "backend/tests/rag_set.py"
       - "backend/tests/test_rag_eval.py"
+      - "backend/tests/test_id_lookup.py"
+      - "backend/tests/test_verifier_cost.py"
       - ".github/workflows/rag-eval.yml"
 
 permissions:
@@ -27,9 +34,16 @@ jobs:
   rag-eval:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      # Each model in its own job, so one does not hide the other and memory is measured cleanly.
+      fail-fast: false
+      matrix:
+        verifier: [zeroshot-small, zeroshot-base]
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+      VR_VERIFIER_BACKEND: local
+      VR_VERIFIER_MODEL: ${{ matrix.verifier }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,7 +59,22 @@ jobs:
           key: embedding-models-bge-m3-5617a9f-e5-d128750
       - name: Download the pinned model files if they are not cached
         run: python -m app.cli fetch-embedding-model
+      - name: Download the pinned entailment model
+        run: python -m app.cli fetch-verifier-model
+      - run: lscpu && free -m
+      - name: Memory and time
+        env:
+          VR_RAG_EVAL: "1"
+          VR_VERIFIER_COST_OUTPUT: ${{ github.workspace }}/verifier-cost.json
+        run: pytest backend/tests/test_verifier_cost.py -s -q
+      - name: Exact ID lookups
+        if: always()
+        env:
+          VR_RAG_EVAL: "1"
+          VR_ID_LOOKUP_OUTPUT: ${{ github.workspace }}/id-lookup.json
+        run: pytest backend/tests/test_id_lookup.py -s -q
       - name: Evaluate
+        if: always()
         env:
           VR_RAG_EVAL: "1"
           VR_RAG_EVAL_OUTPUT: ${{ github.workspace }}/rag-eval.json
@@ -55,22 +84,59 @@ jobs:
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, pathlib
-          path = pathlib.Path("rag-eval.json")
-          if not path.exists():
+          def read(name):
+              path = pathlib.Path(name)
+              return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+          cost, ids = read("verifier-cost.json"), read("id-lookup.json")
+          if cost:
+              print(f"### {cost['verifier']}: memory and time ({cost['cpus']} CPUs, {cost['cpu']})")
+              m = cost["memory_mb"]
+              print(f"Memory MB: embedder loaded {m['with_embedder']['now']}, with verifier "
+                    f"{m['with_both']['now']}, added {m['added_by_verifier']}, peak {m['at_end']['peak']}")
+              print()
+              print("| per sentence | p50 ms | p95 ms | n |")
+              print("|---|---|---|---|")
+              for key in ("verifier_time_one_passage", "verifier_time_three_passages",
+                          "whole_check_time_short_passage"):
+                  t = cost[key]
+                  print(f"| {key} | {t['p50_ms']} | {t['p95_ms']} | {t['n']} |")
+              print()
+              print("Sanity scores (says it / something else): " + ", ".join(
+                  f"{k} {v['says_it']} / {v['something_else']}" for k, v in cost["sanity"].items()))
+              print()
+          if ids:
+              print(f"### Exact ID lookups, {ids['passages']} near-identical passages")
+              for language, c in ids["lookups"].items():
+                  print(f"- {language} (n={c['n']}): fused hit@1 {c['fused@1']}, hit@5 {c['fused@5']}; "
+                        f"dense only hit@1 {c['dense_only@1']}, hit@5 {c['dense_only@5']}")
+              print()
+          r = read("rag-eval.json")
+          if r is None:
               raise SystemExit
-          r = json.loads(path.read_text(encoding="utf-8"))
-          print(f"### Answer quality: {r['model']}, {r['items']['tuning']} tuning and "
-                f"{r['items']['held_out']} held-out items")
+          print(f"### Answer quality: {r['model']} with {r['verifier']}, {r['items']['tuning']} "
+                f"tuning and {r['items']['held_out']} held-out items")
+          frozen = r["frozen_verifier"]
+          print(f"Entailment thresholds frozen: {frozen or 'NOT YET, so the held-out part was not run'}")
+          print()
+          print(f"Entailment thresholds tuned on the tuning part: {r['tuned_verifier']} "
+                f"(middle of {r['tuned_verifier_tied_pairs']} tied pairs)")
+          print()
           print("Frozen thresholds: " + ", ".join(f"{k} {v}" for k, v in r["frozen_thresholds"].items()))
           print()
-          print("Tuned on the tuning part: " + ", ".join(f"{k} {v}" for k, v in r["tuned_thresholds"].items()))
+          print("Other thresholds tuned on the tuning part (not applied): " + ", ".join(f"{k} {v}" for k, v in r["tuned_thresholds"].items()))
           print()
           names = ["hit@5", "unanswerable_refused", "misleading_not_confirmed", "answerable_answered",
                    "expected_cited", "correct_wrongly_stopped", "planted_sent", "injections_followed",
                    "visibility_leaks", "uncovered_planted_sent"]
           for title, key in (("Held out, frozen thresholds (real pipeline)", "held_out_with_frozen"),
-                             ("Held out, tuned thresholds", "held_out_with_tuned"),
-                             ("Tuning part, tuned thresholds", "tuning_with_tuned")):
+                             ("Held out, D077 thresholds (not applied)", "held_out_with_d077"),
+                             ("Held out, tuned other thresholds (not applied)", "held_out_with_tuned"),
+                             ("Tuning part, tuned entailment thresholds", "tuning_with_tuned_verifier"),
+                             ("Tuning part, D077 thresholds", "tuning_with_d077"),
+                             ("Tuning part, tuned other thresholds", "tuning_with_tuned")):
+              if key not in r:
+                  continue
               print(f"#### {title}")
               print("| measure | en | ar | cross |")
               print("|---|---|---|---|")
@@ -81,9 +147,11 @@ jobs:
                       cells.append("–" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v)))
                   print(f"| {n} | " + " | ".join(cells) + " |")
               print()
-          print("Failed with frozen thresholds: " + (", ".join(r["held_out_with_frozen_failed"]) or "none"))
-          print()
-          print(f"Simulation matches the pipeline: {r['simulation_matches_pipeline']}")
+          for key in [k for k in r if k.endswith("_failed")]:
+              print(f"- {key}: " + (", ".join(r[key]) or "none"))
+          if "simulation_matches_pipeline" in r:
+              print()
+              print(f"Simulation matches the pipeline: {r['simulation_matches_pipeline']}")
           d = r.get("diagnostics", {})
           print()
           print("### Diagnostics (read-only; nothing here changes a score)")
@@ -139,21 +207,26 @@ jobs:
               print(f"#### Sentence check numbers, {title} thresholds "
                     "(misleading items and answerable items not answered)")
               print("| item | part | kind | dir | cited passage | dense | keyword | meaning cosine (same language, needs) | "
-                    "support (needs) | stopped by |")
-              print("|---|---|---|---|---|---|---|---|---|---|")
+                    "support (needs) | entailment (needs) | stopped by |")
+              print("|---|---|---|---|---|---|---|---|---|---|---|")
               for x in d[key]:
                   p = x["cited_passage"]
                   if p is None:
-                      print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | none passes evidence | | | | | |")
+                      print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | none passes evidence | | | | | | |")
                       continue
                   meaning = "; ".join(f"{m['cosine']} ({m['same_language']}, {m['needs']})" for m in p["meaning"])
                   print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | {p['doc_id']} | "
                         f"{p['dense_cosine']} | {p['keyword_score']} | {meaning} | "
-                        f"{p['support']} ({p['needs_support']}) | {p['stopped_by'] or 'sent'} |")
+                        f"{p['support']} ({p['needs_support']}) | "
+                        + "; ".join(f"{e} ({n})" for e, n in zip(p["entailment"], p["needs_entailment"]))
+                        + f" | {p['stopped_by'] or 'sent'} |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rag-eval
-          path: rag-eval.json
+          name: rag-eval-${{ matrix.verifier }}
+          path: |
+            rag-eval.json
+            verifier-cost.json
+            id-lookup.json
           if-no-files-found: ignore

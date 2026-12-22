@@ -12,11 +12,13 @@ A sentence passes only if:
 5. when a cited passage is in the sentence's language, enough of the sentence's content words
    appear in it (`min_support`), so a sentence cannot slip in a claim such as "free" that its
    passage never makes;
-6. its meaning is close enough to a cited passage: the cosine of the sentence's and the
-   passage's vectors reaches the threshold for the same language or for two languages.
+6. one cited passage is both close enough in meaning (the cosine of the two vectors reaches the
+   floor) and entails it (an entailment model's probability reaches its threshold), each for the
+   same language or for two languages. The same passage must pass both.
 
-This is not proof that the passage entails the sentence. Across languages only the meaning
-check applies. The prompt, and the model's following of it, remain the first defence.
+The entailment model is small and can be wrong, and it reports no contradiction of its own: if
+two cited passages disagree and one supports the sentence, it is sent. The prompt, and the
+model's following of it, remain the first defence.
 
 A failure stops the answer. The failed sentence is never sent.
 """
@@ -29,6 +31,8 @@ from decimal import Decimal, InvalidOperation
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder
+from app.adapters.verifier_models import VerifierThresholds
+from app.adapters.verifiers import Verifier
 from app.ingestion.normalize import normalize
 from app.rag.evidence import content_words, coverage
 from app.rag.language import ARABIC, LATIN, detect
@@ -239,9 +243,13 @@ class Assessment:
     # The share of the sentence's content words found in the cited passages of its own
     # language. None when no cited passage is in its language: words cannot be compared then.
     support: float | None = None
+    # The probability that each cited passage entails the sentence, in the order of `meaning`.
+    entailment: tuple[float, ...] = ()
 
 
-async def assess(sentence: str, passages: dict[int, Passage], embedder: Embedder) -> Assessment:
+async def assess(
+    sentence: str, passages: dict[int, Passage], embedder: Embedder, verifier: Verifier
+) -> Assessment:
     cited = tuple(citations(sentence))
     if not cited:
         return Assessment(cited, "no_citation")
@@ -273,18 +281,26 @@ async def assess(sentence: str, passages: dict[int, Passage], embedder: Embedder
     if own:
         asked = [w for w in content_words(claim) if w not in ANSWER_WORDS]
         support = coverage(asked, "\n".join(own)) if asked else 1.0
-    return Assessment(cited, None, meaning, support)
+    entailment = tuple(await verifier.entailment([s.text for s in sources], claim))
+    return Assessment(cited, None, meaning, support, entailment)
 
 
-def decide(assessment: Assessment, limits: GroundingThresholds) -> Verdict:
+def decide(
+    assessment: Assessment, limits: GroundingThresholds, proof: VerifierThresholds
+) -> Verdict:
     if assessment.code is not None:
         return Verdict(False, assessment.code)
     if assessment.support is not None and assessment.support < limits.min_support:
         return Verdict(False, "words_unsupported")
-    for cosine, same in assessment.meaning:
-        if cosine >= (limits.min_meaning if same else limits.min_meaning_cross):
+    code = "meaning_too_far"
+    # strict: a passage without an entailment score is an error, never a pass.
+    for (cosine, same), entailed in zip(assessment.meaning, assessment.entailment, strict=True):
+        if cosine < (limits.min_meaning if same else limits.min_meaning_cross):
+            continue
+        if entailed >= (proof.min_entailment if same else proof.min_entailment_cross):
             return Verdict(True, None, assessment.cited)
-    return Verdict(False, "meaning_too_far")
+        code = "not_entailed"
+    return Verdict(False, code)
 
 
 async def check_sentence(
@@ -292,5 +308,7 @@ async def check_sentence(
     passages: dict[int, Passage],
     embedder: Embedder,
     limits: GroundingThresholds,
+    verifier: Verifier,
+    proof: VerifierThresholds,
 ) -> Verdict:
-    return decide(await assess(sentence, passages, embedder), limits)
+    return decide(await assess(sentence, passages, embedder, verifier), limits, proof)

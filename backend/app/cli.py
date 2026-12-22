@@ -28,6 +28,7 @@ from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.model_files import fetch_model
 from app.adapters.vector_store import build_vector_store
+from app.adapters.verifier_models import VERIFIERS
 from app.core.config import Settings
 from app.core.crypto import build_box
 from app.core.rotation import Result, rotate
@@ -102,11 +103,20 @@ def main() -> None:
         "fetch-embedding-model",
         help="Download the embedding model's files (about 2.3 GB) into VR_EMBEDDING_MODEL_DIR",
     )
+    commands.add_parser(
+        "fetch-verifier-model",
+        help="Download the entailment model's files into VR_EMBEDDING_MODEL_DIR",
+    )
     args = parser.parse_args()
     settings = Settings()
     if args.command == "fetch-embedding-model":
         directory = settings.embedding_model_dir or settings.data_dir / "models"
         spec = MODELS[settings.embedding_model]
+        print(f"Model files are in {fetch_model(directory, spec, print)}.")
+        return
+    if args.command == "fetch-verifier-model":
+        directory = settings.embedding_model_dir or settings.data_dir / "models"
+        spec = VERIFIERS[settings.verifier_model]
         print(f"Model files are in {fetch_model(directory, spec, print)}.")
         return
     if args.command == "reindex":

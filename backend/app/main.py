@@ -12,6 +12,7 @@ from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.vector_store import build_vector_store
+from app.adapters.verifiers import build_verifier
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.deps import Services
@@ -42,7 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     http = SafeClient(settings.allow_private_endpoints)
     # One embedder for the API and its worker: a real model takes about 2 GB.
     embedder = build_embedder(settings)
-    pipeline = Pipeline(database, vectors, embedder, build_answer_models(settings, box, http))
+    answers = build_answer_models(settings, box, http)
+    pipeline = Pipeline(database, vectors, embedder, answers, build_verifier(settings))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

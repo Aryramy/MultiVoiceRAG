@@ -109,9 +109,9 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [ ] **Open, closes in Phase 4B:** every pass mark met on the held-out part. Cross-language misleading is 0.50 against 0.90 (n=2) because the sentence check measures topic, not truth (D076); `answer quality` stays red until then. The 0.90 mark is not lowered.
 
 ## Phase 4B: Sentence verification (pull request #6)
-- [ ] Choose a commercially clean multilingual NLI model: check the licence of the weights and of the training data, with the user's approval before any download (D080)
-- [ ] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages
-- [ ] Entailment and contradiction checked per cited passage, after the structural checks and the cosine floor
+- [x] Choose a commercially clean multilingual NLI model: check the licence of the weights and of the training data, with the user's approval before any download (D080, D081: two candidates approved; the final one is picked on the tuning part)
+- [ ] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages (built and tested with stand-ins on the laptop; the real models in Actions still to be seen)
+- [x] Entailment checked per cited passage, after the structural checks and the cosine floor (no contradiction score: the approved models are binary, D081)
 - [ ] Verifier thresholds tuned on the 60% tuning part, frozen, then checked on the held-out 40%; then apply the tuned evidence thresholds (D077)
 - [ ] Memory next to BGE-M3 and per-sentence p50 and p95 latency measured in `answer quality`
 

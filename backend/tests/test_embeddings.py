@@ -56,7 +56,7 @@ def test_every_backend_stays_on_this_machine(tmp_path):
 
 
 def test_embedding_code_cannot_reach_the_network_or_the_providers():
-    for name in ("embeddings.py", "embedding_models.py"):
+    for name in ("embeddings.py", "embedding_models.py", "verifiers.py", "verifier_models.py"):
         source = (APP / "adapters" / name).read_text(encoding="utf-8")
         assert not re.search(r"httpx|requests|urllib|socket|app\.providers|safe_http", source), name
 
@@ -67,10 +67,11 @@ def test_only_the_cli_downloads_models():
         for path in APP.rglob("*.py")
         if "model_files" in path.read_text(encoding="utf-8") and path.name != "model_files.py"
     ]
-    # The embedder only checks that files are present. The worker and the API never download.
-    assert sorted(users) == ["adapters/embeddings.py", "cli.py"]
-    source = (APP / "adapters" / "embeddings.py").read_text(encoding="utf-8")
-    assert "fetch_model" not in source
+    # The embedder and verifier only check that files are present. The worker and the API never
+    # download.
+    assert sorted(users) == ["adapters/embeddings.py", "adapters/verifiers.py", "cli.py"]
+    for name in ("embeddings.py", "verifiers.py"):
+        assert "fetch_model" not in (APP / "adapters" / name).read_text(encoding="utf-8")
 
 
 def test_models_are_pinned_and_open_source():

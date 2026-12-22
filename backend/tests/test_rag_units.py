@@ -6,6 +6,7 @@ import pytest
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import FakeEmbedder
 from app.adapters.vector_store import KEYWORD_BOOST, fuse
+from app.adapters.verifiers import SimulatedVerifier
 from app.ingestion.keywords import passage_terms, query_terms, term_id, variants, words
 from app.rag import replies
 from app.rag.check import Passage, check_sentence, citations, names, numbers
@@ -83,7 +84,8 @@ async def _verdict(sentence, *texts, limits=LIMITS):
     vectors = await embedder.embed(list(texts))
     pairs = zip(texts, vectors, strict=True)
     passages = {n: Passage(n, t, v) for n, (t, v) in enumerate(pairs, start=1)}
-    return await check_sentence(sentence, passages, embedder, limits)
+    verifier = SimulatedVerifier()
+    return await check_sentence(sentence, passages, embedder, limits, verifier, verifier.thresholds)
 
 
 PASSAGE = "The Northwind clinic opens at 8:30 on Sunday and costs 1,200 riyals in March."

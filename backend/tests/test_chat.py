@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
+from app.adapters.verifier_models import VerifierThresholds
 from app.api.chat import _answer_stream
 from app.core.secrets_context import provider_key_context
 from app.db.models import Conversation, Message, ProviderKey, Role, UsageEvent
@@ -277,6 +278,61 @@ async def test_a_later_sentence_that_fails_stops_the_answer_after_what_passed(si
     saved = thread["messages"][-1]
     assert saved["stopped"] is True
     assert "free" not in saved["text"] and "5 dollars" not in saved["text"]
+
+
+class Doubting:
+    """An entailment model that gives the same score to every pair, or fails."""
+
+    model = "doubting"
+    thresholds = VerifierThresholds(0.5, 0.5)
+
+    def __init__(self, score: float | None) -> None:
+        self.score, self.calls = score, 0
+
+    async def entailment(self, passages, sentence):
+        self.calls += 1
+        if self.score is None:
+            raise RuntimeError("the model broke")
+        return [self.score] * len(passages)
+
+
+@pytest.mark.parametrize("score", [0.1, None])
+async def test_a_sentence_the_verifier_does_not_confirm_is_never_sent(site, score):
+    await ready(site, (HOURS, "internal"))
+    site.services.pipeline.verifier = Doubting(score)
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    assert reply.refusal == "answer_unconfirmed"
+    assert reply.sentences == []
+
+
+async def test_an_untuned_verifier_refuses_before_the_model_is_asked(site):
+    await ready(site, (HOURS, "internal"))
+    verifier = Doubting(1.0)
+    verifier.thresholds = None
+    site.services.pipeline.verifier = verifier
+    site.services.pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    assert reply.refusal == "search_failed"
+    assert site.services.pipeline.answers.calls == 0
+
+
+async def test_sentences_are_verified_under_strict_local_only(site):
+    """The verifier runs in this process, so the rule about outside calls does not stop it."""
+    await add_key(site, "compatible")
+    chosen = await site.boss.http.put(
+        f"{site.base}/settings", json={"provider": "compatible", "model": CHAT_MODEL}
+    )
+    assert chosen.status_code == 200, chosen.text
+    await upload(site.boss, site.workspace_id, "hours.txt", HOURS.encode(), "internal")
+    await process(site)
+    await change_workspace(
+        site.services.database, uuid.UUID(site.workspace_id), strict_local_only=True
+    )
+    verifier = Doubting(1.0)
+    site.services.pipeline.verifier = verifier
+    site.services.pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    assert reply.refusal is None and verifier.calls == 1
 
 
 async def test_a_provider_failure_mid_answer_keeps_what_was_sent(site):
