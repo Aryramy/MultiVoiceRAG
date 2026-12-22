@@ -198,3 +198,20 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **B011 LiveKit switches a microphone track on when it publishes it:** `track.enabled = false` before publishing did not hold, so push-to-talk sent sound before the button was pressed. The worker ignored it, but the screen says otherwise. Everything now passes through our own gain gate (`voice-client.ts`). Measured on the sent track: peak 0 when not pressed, 0.2 when pressed.
 - **F016 The `ready` message can be lost:** the worker says it when it joins, which can be before the member is in the room. The browser takes the arrival of the worker's audio track as the sign instead.
 - **F017 Browser checks without a microphone:** replace `getUserMedia` in the page with a Web Audio tone and let a test voice choose the question by pitch. A pitch survives LiveKit's compression.
+
+## 2026-12-22: Phase 5C, real providers (paid Gemini calls approved by the user, limit $3, about $0.63 used by our own estimate)
+
+- **F018 Latency misses the target:** measured in the browser from the real end of recorded speech, with a real LiveKit room, `gemini-transcribe-1`, `gemini-3.8-flash` and `gemini-3.8-flash-tts`. The laptop's fake search and simulated sentence check were used, so the hosted time will be longer (D085: about 0.2 to 2 s a sentence).
+
+| Seconds | English typical | English p95 | Arabic typical | Arabic p95 |
+|---|---|---|---|---|
+| First sound of any kind, mostly the "checking" phrase (n 30, 29) | 3.6 | 4.3 | 3.6 | 4.2 |
+| First sound of the answer (n 30, 28) | 5.8 | 7.7 | 5.9 | 7.3 |
+| Transcript | 1.3 | 1.9 | 1.3 | 2.0 |
+| The model's first finished sentence | 2.3 | 4.5 | 2.5 | 3.4 |
+| That sentence to its first audio | 1.0 | 1.5 | 0.8 | 1.5 |
+
+  The rest, about 1.0 s, is the 0.7 s pause, the worker's 0.2 s and the network. The answer's first sound is the server's time plus that 1.0 s; it is later when the phrase is still playing. The target (D086) is about 2 s and 3.5 s. Of the Arabic rows, 20 turns used `gemini-3.8-flash-lite-tts` (F019).
+- **F019 Gemini limits speech requests per day and per model:** `gemini-3.8-flash-tts` refused every call ("per day") after about 125 in one day, and once earlier for a short time. Each voice answer takes at least two calls, the phrase and one per sentence, so a key like this one gives about 50 to 60 spoken answers a day. The other Gemini voice model has its own allowance. The member sees "too many requests, try later" and the answer is lost, because only what was played is kept (D090).
+- **F020 Near-topic questions with a real model:** `gemini-3.8-flash` was given the right invented document and 20 questions per language that it does not answer, each asked twice. It replied `NO_ANSWER` to 78 of 80, the Northwind one included, and the app refuses on that word. The other two are one Arabic question, "is parking free on Saturday?", answered "No, parking costs 10 riyals an hour" with the right citation: a fair answer, not an invention. No extra check is proposed. One model and short documents only.
+- **F021 Real transcription of a clean test voice:** English and Arabic questions came through correctly, apart from one cut last word, "North Wind" for "Northwind" (then refused, because the laptop's search matches words), and two damaged Arabic questions out of 50. Some correct answers were refused by the laptop's fake embeddings; that says nothing about the real ones.
