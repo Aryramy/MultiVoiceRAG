@@ -19,6 +19,7 @@ from app.api.deps import Services
 from app.api.documents import router as document_router
 from app.api.ocr import router as ocr_router
 from app.api.providers import router as provider_router
+from app.api.voice import router as voice_router
 from app.api.workspaces import operator_router
 from app.api.workspaces import router as workspace_router
 from app.core.config import Settings
@@ -29,6 +30,7 @@ from app.ingestion.uploads import expire_all_uploads
 from app.ingestion.worker import build_worker
 from app.rag.models import build_answer_models
 from app.rag.pipeline import Pipeline
+from app.voice.speech import build_voices
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -80,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         vectors=vectors,
         embedder=embedder,
         pipeline=pipeline,
+        voices=build_voices(settings, box, http),
         check_slot=check_slot,
     )
 
@@ -112,4 +115,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(document_router)
     app.include_router(ocr_router)
     app.include_router(chat_router)
+    app.include_router(voice_router)
     return app

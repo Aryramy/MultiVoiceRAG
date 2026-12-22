@@ -1,12 +1,14 @@
-"""OpenAI. It has no endpoint that lists voices, so the built-in ones are listed here.
-
-Its model list says nothing about images either, so reading images is guessed from the name and
+"""OpenAI. Its model list says nothing about images, so reading images is guessed from the name and
 confirmed on first use.
+
+It is used to hear, not to speak: its text-to-speech models end on 6 January 2027, and the
+realtime model it names instead may not read a text word for word, so a checked sentence could
+change on its way to the member.
 """
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import chat, vision
+from app.providers import chat, speech, vision
 from app.providers.base import (
     Capability,
     Discovery,
@@ -18,7 +20,6 @@ from app.providers.base import (
 from app.providers.gate import Permit
 
 BASE = "https://api.openai.com/v1"
-VOICES = ("alloy ash ballad cedar coral echo fable marin nova onyx sage shimmer verse").split()
 # Families that read images. Their small reasoning models from before o4 do not.
 READS_IMAGES = ("gpt-4o", "chatgpt-4o", "gpt-4.1", "gpt-4.5", "gpt-5", "o1", "o3", "o4")
 NO_IMAGES = ("o1-mini", "o3-mini", "audio", "search", "transcribe", "tts")
@@ -27,7 +28,7 @@ REASONING = ("gpt-5", "o1", "o3", "o4")
 
 
 def _capabilities(name: str) -> set[Capability]:
-    found = capabilities_from_name(name)
+    found = capabilities_from_name(name) - {Capability.TTS}
     lowered = name.lower()
     if (
         Capability.LLM in found
@@ -41,8 +42,7 @@ def _capabilities(name: str) -> set[Capability]:
 async def discover(client: SafeClient, permit: Permit) -> Discovery:
     data = await get_json(client, f"{BASE}/models", {"Authorization": f"Bearer {permit.api_key}"})
     models = [(m.get("id"), _capabilities(str(m.get("id")))) for m in items(data, "data")]
-    speaks = any(Capability.TTS in capabilities for _, capabilities in models)
-    return discovery(models, VOICES if speaks else [], permit.api_key)
+    return discovery(models, [], permit.api_key)
 
 
 def _profile(model: str) -> vision.Profile:
@@ -75,4 +75,13 @@ def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) 
 chat.register(
     Provider.OPENAI,
     chat.ChatAdapter(profile=_profile, request=_chat_request, delta=chat.chat_delta),
+)
+
+
+speech.register(
+    Provider.OPENAI,
+    speech.SpeechAdapter(
+        hear=lambda permit, task: speech.form_upload(f"{BASE}/audio/transcriptions", permit, task),
+        heard=speech.heard_text,
+    ),
 )

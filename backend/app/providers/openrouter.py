@@ -4,9 +4,12 @@ Its list says which models take images. Image calls ask for providers that suppo
 setting sent and that do not keep the data.
 """
 
+import base64
+import json
+
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import chat, vision
+from app.providers import chat, speech, vision
 from app.providers.base import Capability, Discovery, discovery, get_json, items, strings
 from app.providers.gate import Permit
 
@@ -81,4 +84,32 @@ def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) 
 chat.register(
     Provider.OPENROUTER,
     chat.ChatAdapter(profile=_profile, request=_chat_request, delta=chat.chat_delta),
+)
+
+
+def _hear(permit: Permit, task: speech.HearTask) -> speech.Upload:
+    payload = {
+        "model": task.model,
+        "input_audio": {
+            "data": base64.b64encode(speech.wav(task.pcm)).decode(),
+            "format": "wav",
+        },
+        "provider": {"data_collection": "deny"},
+    }
+    headers = {
+        "Authorization": f"Bearer {permit.api_key}",
+        "Content-Type": "application/json",
+    }
+    return speech.Upload(f"{BASE}/audio/transcriptions", headers, json.dumps(payload).encode())
+
+
+def _speak(permit: Permit, task: speech.SpeakTask) -> speech.SpeakRequest:
+    # `stream`: the other delivery mode stores the audio at OpenRouter.
+    extra = {"output_delivery": "stream", "provider": {"data_collection": "deny"}}
+    return speech.speech_request(f"{BASE}/audio/speech", permit, task, extra)
+
+
+speech.register(
+    Provider.OPENROUTER,
+    speech.SpeechAdapter(hear=_hear, heard=speech.heard_text, speak=_speak),
 )

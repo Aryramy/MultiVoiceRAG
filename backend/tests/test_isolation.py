@@ -33,6 +33,7 @@ from app.db.models import (
     TenantMixin,
     UsageEvent,
     User,
+    VoiceSettings,
     Workspace,
 )
 from app.db.session import Scope, ScopeError
@@ -133,6 +134,7 @@ async def two(database):
             session.add_all(
                 [
                     ChatSettings(),
+                    VoiceSettings(stt_provider=Provider.OPENAI.value, stt_model="x"),
                     UsageEvent(user_id=user_id, kind="question"),
                     Conversation(id=(conversation := uuid.uuid4()), user_id=user_id, title="x"),
                 ]

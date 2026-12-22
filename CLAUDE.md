@@ -74,10 +74,10 @@ Folders marked * arrive in a later phase.
 | `backend/app/core/` | Settings, sign-in, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
 | `backend/app/adapters/` | Email and file storage now; queue, vector store and OCR later |
-| `backend/app/providers/` | Provider adapters: connection test and model and voice lists now; generation and speech later |
+| `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
 | `backend/app/ingestion/` | Uploads, file checks, job leases now; parsing, text quality and chunking later |
-| `backend/app/rag/` * | Search, grounding, citations |
-| `backend/app/voice/` * | LiveKit voice worker |
+| `backend/app/rag/` | Search, grounding, citations, and the asking service text and voice share |
+| `backend/app/voice/` | The voice turn and speech backends; the LiveKit worker arrives in Phase 5B |
 | `backend/migrations/` | Alembic |
 | `backend/tests/` | Tests and bilingual fixtures |
 | `frontend/` | Next.js app; all text is in `lib/i18n.ts` |

@@ -1,17 +1,21 @@
 """Google Gemini. The key goes in a header, never in the address, which may be logged.
 
-Its Gemini text models also accept audio, so they are marked for speech-to-text, and images,
-so they are marked as able to read them.
+Its Gemini text models accept images, so they are marked as able to read them. They accept audio
+too, but only the dedicated transcription models are used to hear: a general model can answer a
+spoken question instead of writing it down.
 
-Google may use free-tier content to improve its products, so OCR and answers with Gemini need an
-admin to confirm the key is on a paid tier (see app.ingestion.ocr_plan and app.api.chat).
+Google may use free-tier content to improve its products, so OCR, answers and speech with Gemini
+need an admin to confirm the key is on a paid tier (see app.ingestion.ocr_plan, app.api.chat and
+app.api.voice).
 """
 
+import base64
+import json
 import re
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import chat, vision
+from app.providers import chat, speech, vision
 from app.providers.base import (
     Capability,
     Discovery,
@@ -45,14 +49,17 @@ OTHER_PURPOSES = (
 
 
 def _capabilities(name: str, methods: list[str]) -> set[Capability]:
-    if any(word in name for word in OTHER_PURPOSES) or "generateContent" not in methods:
+    if any(word in name for word in OTHER_PURPOSES):
         return set()
+    # Speech models are called through another endpoint, so their methods do not matter.
     if "transcribe" in name:
         return {Capability.STT}
     if "tts" in name:
         return {Capability.TTS}
+    if "generateContent" not in methods:
+        return set()
     if name.startswith("gemini-"):
-        return {Capability.LLM, Capability.STT, Capability.VISION}
+        return {Capability.LLM, Capability.VISION}
     return {Capability.LLM}
 
 
@@ -229,6 +236,80 @@ chat.register(
         request=_chat_request,
         delta=_chat_delta,
         params={"alt": "sse"},
+        key_words=KEY_WORDS,
+    ),
+)
+
+
+# Speech goes through the Interactions API, which keeps every request unless told not to:
+# `store` must stay False.
+
+
+def _hear(permit: Permit, task: speech.HearTask) -> speech.Upload:
+    audio = base64.b64encode(speech.wav(task.pcm)).decode()
+    payload = {
+        "model": task.model,
+        "input": [{"type": "audio", "data": audio, "mime_type": "audio/wav"}],
+        "store": False,
+    }
+    headers = {"x-goog-api-key": permit.api_key, "Content-Type": "application/json"}
+    return speech.Upload(f"{BASE}/interactions", headers, json.dumps(payload).encode())
+
+
+def _heard(data: dict) -> str:
+    if data.get("status") not in (None, "completed"):
+        raise ProviderError("provider_error")
+    steps = data.get("steps")
+    if not isinstance(steps, list):
+        raise ProviderError("provider_error")
+    return "".join(
+        part["text"]
+        for step in steps
+        if isinstance(step, dict) and step.get("type") == "model_output"
+        for part in step.get("content") or []
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    )
+
+
+def _speak(permit: Permit, task: speech.SpeakTask) -> speech.SpeakRequest:
+    payload = {
+        "model": task.model,
+        "input": [{"type": "user_input", "content": [{"type": "text", "text": task.text}]}],
+        "response_format": {
+            "type": "audio",
+            "mime_type": "audio/l16",
+            "sample_rate": speech.SPOKEN_RATE,
+        },
+        "generation_config": {"speech_config": [{"voice": task.voice}]},
+        "stream": True,
+        "store": False,
+    }
+    headers = {"x-goog-api-key": permit.api_key}
+    return speech.SpeakRequest(f"{BASE}/interactions", headers, payload, _spoken)
+
+
+def _spoken(event: dict) -> tuple[bytes, bool]:
+    kind = event.get("event_type")
+    if kind == "error" or "error" in event:
+        raise ProviderError("provider_error")
+    if kind == "interaction.completed":
+        ended = event.get("interaction")
+        if isinstance(ended, dict) and ended.get("status") not in (None, "completed"):
+            raise ProviderError("provider_error")
+        return b"", True
+    delta = event.get("delta")
+    if kind == "step.delta" and isinstance(delta, dict) and delta.get("type") == "audio":
+        return speech.decoded(delta.get("data")), False
+    return b"", False
+
+
+speech.register(
+    Provider.GEMINI,
+    speech.SpeechAdapter(
+        hear=_hear,
+        heard=_heard,
+        speak=_speak,
+        usable=lambda model, capability: capability is not Capability.STT or "transcribe" in model,
         key_words=KEY_WORDS,
     ),
 )

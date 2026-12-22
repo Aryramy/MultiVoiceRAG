@@ -73,13 +73,16 @@ async def post(
 ) -> tuple[int, bytes]:
     """Status and body as they came. The body is for our own checks only, never stored or
     shown: it can repeat the key."""
+    sent = {**headers, "Content-Type": "application/json"}
+    return await post_bytes(client, url, sent, json.dumps(payload).encode(), seconds)
+
+
+async def post_bytes(
+    client: SafeClient, url: str, headers: dict[str, str], body: bytes, seconds: float
+) -> tuple[int, bytes]:
+    """As `post`, for a body that is not JSON."""
     try:
-        return await client.post(
-            url,
-            {**headers, "Content-Type": "application/json"},
-            json.dumps(payload).encode(),
-            seconds=seconds,
-        )
+        return await client.post(url, headers, body, seconds=seconds)
     except UnsafeEndpoint as error:
         raise ProviderError(error.code) from None
     except Unreachable:
@@ -96,12 +99,13 @@ async def open_stream(
     seconds: float,
     idle_seconds: float,
     params: dict[str, str] | None = None,
+    accept: str = "text/event-stream",
 ) -> AsyncIterator[StreamReply]:
     """A streamed POST. Transport failures become our own codes; the body is never shown."""
     try:
         async with client.stream_post(
             url,
-            {**headers, "Content-Type": "application/json", "Accept": "text/event-stream"},
+            {**headers, "Content-Type": "application/json", "Accept": accept},
             json.dumps(payload).encode(),
             params=params,
             seconds=seconds,

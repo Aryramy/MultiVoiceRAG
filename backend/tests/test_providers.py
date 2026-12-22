@@ -50,7 +50,8 @@ class FakeProviders:
         if host == "generativelanguage.googleapis.com":
             if "pageToken" not in request.url.params:
                 return self.json(200, {"models": [gemini("gemini-x-flash")], "nextPageToken": "2"})
-            return self.json(200, {"models": [gemini("gemini-x-flash-tts")]})
+            names = ("gemini-x-flash-tts", "gemini-x-transcribe")
+            return self.json(200, {"models": [gemini(name) for name in names]})
         if host == "openrouter.ai":
             if path.endswith("/key"):
                 return self.json(200, {"data": {"label": KEY}})
@@ -118,7 +119,7 @@ async def stored(database, workspace_id) -> list[ProviderKey]:
 @pytest.mark.parametrize(
     ("provider", "capabilities", "voice_count"),
     [
-        ("openai", ["llm", "stt", "tts"], 13),
+        ("openai", ["llm", "stt"], 0),
         ("gemini", ["llm", "stt", "tts", "vision"], 30),
         ("openrouter", ["llm", "stt", "tts"], 1),
         ("compatible", ["llm", "stt", "tts"], 0),
@@ -143,7 +144,7 @@ async def test_each_adapter_lists_models_and_voices(
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("gemini-x-flash", {"llm", "stt", "vision"}),
+        ("gemini-x-flash", {"llm", "vision"}),
         ("gemma-x-it", {"llm"}),
         ("gemini-x-transcribe", {"stt"}),
         ("gemini-x-flash-tts", {"tts"}),
@@ -167,6 +168,19 @@ async def test_features_need_all_three_for_voice(clinic, providers):
     await save(boss, workspace_id, "gemini")
     features = (await boss.http.get(url(workspace_id))).json()["features"]
     assert features == {"llm": True, "stt": True, "tts": True, "chat": True, "voice": True}
+
+
+async def test_speech_we_cannot_use_is_hidden_in_lists_saved_earlier(clinic, providers, database):
+    _, workspace_id, boss = clinic
+    await save(boss, workspace_id, "openai")
+    async with database.session(Scope(uuid.UUID(workspace_id))) as session:
+        key = await session.scalar(select(ProviderKey))
+        key.models = [{"id": "gpt-x-tts", "capabilities": ["tts"]}, *key.models]
+        key.voices = ["alloy"]
+        await session.commit()
+    body = (await boss.http.get(url(workspace_id))).json()
+    assert body["keys"][0]["voices"] == [] and body["features"]["tts"] is False
+    assert "gpt-x-tts" not in [m["id"] for m in body["keys"][0]["models"]]
 
 
 async def test_only_admins_reach_keys(world, clinic):

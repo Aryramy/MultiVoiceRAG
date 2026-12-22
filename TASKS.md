@@ -121,19 +121,29 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [x] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
 
 ## Phase 5: Voice
+Three parts, each with its own session, branch and pull request (approved 2026-12-22, D086).
+
+**5A: Speech and one answering service**
+- [x] Speech-to-text and text-to-speech adapters: OpenAI (speech-to-text only), Gemini, OpenRouter, `compatible`, and a simulated one
+- [x] Voice settings per workspace, with migration `0006`, row-level security and a screen in both languages
+- [x] One asking-and-saving service for text and voice; the voice turn with interruption, played-only saving, stage timings and the "checking" phrase
+- [x] Realtime voice interface (no implementation)
+
+**5B: LiveKit and the worker**
 - [ ] Run a local `livekit-server.exe --dev` from the project folder (download needs approval at the time)
-- [ ] Voice worker using the same answering pipeline
-- [ ] Speech-to-text and text-to-speech adapters
-- [ ] Hands-free, push-to-talk, noise filtering and interruption
-- [ ] Realtime voice interface (no implementation)
-- [ ] "Beta" label on Arabic voice
+- [ ] Voice worker connected to the voice turn through the API, with short-lived workspace tokens and one room per session
+
+**5C: Browser and real conversations**
+- [ ] Hands-free, push-to-talk and noise filtering
+- [ ] "Beta" label on Arabic voice (done in the settings screen; the voice screen comes in 5C)
+- [ ] Latency per stage, typical and 95th percentile, with the user's keys (ask first)
 
 **Definition of Done**
 - [ ] A full conversation works from the laptop in both languages
 - [ ] Latency is measured and compared with the target
-- [ ] The Phase 4 grounding tests pass through the voice path
-- [ ] Interruption stops audio and generation
-- [ ] No audio is written to disk, database or logs
+- [x] The Phase 4 grounding tests pass through the voice path (`test_voice.py`, simulated speech and scripted models)
+- [ ] Interruption stops audio and generation (tested in the voice turn; not yet over LiveKit)
+- [ ] No audio is written to disk, database or logs (tested in the voice turn; not yet for the worker)
 
 ## Phase 6: Lean admin
 - [ ] Documents, users, roles and quotas

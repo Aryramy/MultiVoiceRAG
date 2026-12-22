@@ -1,4 +1,4 @@
-"""The one answering pipeline, for text now and voice from Phase 5.
+"""The one answering pipeline, for text and voice.
 
 Order, with no step that a setting can skip:
 1. greeting check: a greeting, thanks or goodbye gets a fixed reply, with no search;
@@ -82,6 +82,11 @@ class Started:
 
 
 @dataclass(frozen=True)
+class Searched:
+    """The passages are found and the model is about to be asked. For timing only."""
+
+
+@dataclass(frozen=True)
 class Fixed:
     """A greeting reply. Makes no factual claim."""
 
@@ -109,7 +114,7 @@ class Stopped:
     text: str
 
 
-Event = Started | Fixed | SentenceOut | Refused | Stopped
+Event = Started | Searched | Fixed | SentenceOut | Refused | Stopped
 
 
 @dataclass(frozen=True)
@@ -161,6 +166,7 @@ class Pipeline:
             yield prepared
             return
 
+        yield Searched()
         sent, outcome = 0, "answered"
         stream = self._sentences(prepared)
         try:

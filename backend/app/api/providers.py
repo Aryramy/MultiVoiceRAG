@@ -17,6 +17,7 @@ from app.core.secrets_context import provider_key_context
 from app.db.models import Provider, ProviderKey, Workspace, now_utc
 from app.providers import ADAPTERS, Capability, Discovery, Permit, ProviderError
 from app.providers.gate import current_workspace, new_key_permit, stored_key_permit
+from app.providers.speech import usable
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/providers", tags=["providers"])
 log = logging.getLogger(__name__)
@@ -66,15 +67,32 @@ async def _allowed(access: Access) -> list[Provider]:
     return [p for p in Provider if chosen is None or p.value in chosen]
 
 
+def _models(key: ProviderKey) -> list[dict]:
+    """Without speech this product cannot use, which a list saved earlier may still claim."""
+    provider = Provider(key.provider)
+    kept = [
+        {
+            "id": m["id"],
+            "capabilities": [
+                c for c in m["capabilities"] if usable(provider, m["id"], Capability(c))
+            ],
+        }
+        for m in key.models
+    ]
+    return [m for m in kept if m["capabilities"]]
+
+
 def _key_out(key: ProviderKey, allowed: list[Provider]) -> KeyOut:
+    models = _models(key)
+    speaks = any(Capability.TTS.value in m["capabilities"] for m in models)
     return KeyOut(
         provider=key.provider,
         endpoint=key.endpoint,
         masked_key=f"••••{key.hint}",
         allowed=key.provider in allowed,
-        capabilities=sorted({c for model in key.models for c in model["capabilities"]}),
-        models=key.models,
-        voices=key.voices,
+        capabilities=sorted({c for model in models for c in model["capabilities"]}),
+        models=models,
+        voices=key.voices if speaks else [],
         checked_at=key.checked_at,
         error=key.check_error,
     )

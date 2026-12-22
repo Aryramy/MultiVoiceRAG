@@ -64,6 +64,7 @@ class StreamReply:
 
     def __init__(self, response: httpx.Response, max_bytes: int) -> None:
         self.status = response.status_code
+        self.content_type = response.headers.get("content-type", "")
         self._response = response
         self._max_bytes = max_bytes
         self._read = 0

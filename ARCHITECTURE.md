@@ -1,6 +1,6 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040) and on 2026-12-22 for voice (D086). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
@@ -52,11 +52,11 @@ flowchart LR
   IW --> S3
   IW --> OCR[Customer's vision provider for OCR]
   A --> LLM[Customer's LLM provider]
-  VW --> SP[Customer's speech providers]
+  A --> SP[Customer's speech providers]
 ```
 
 - PostgreSQL, Qdrant, Valkey and SeaweedFS are never exposed to the internet.
-- Voice workers use the authenticated API and hold no database credentials.
+- Voice workers use the authenticated API and hold no database credentials and no customer keys. Audio goes through the API, which calls the speech providers: one more network step, so keys stay in one place.
 - If the voice server fails, text chat keeps working.
 
 ### LiveKit ports on the voice server
@@ -124,7 +124,8 @@ erDiagram
 | `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
 | `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
 | `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
-| `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source |
+| `chat_settings`, `voice_settings` | T | answer model, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
+| `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted |
 | `answer_reports` | T | message, reporter, reason |
 | `usage_events` | T | user, kind, quantity, latency, provider |
 | `audit_logs` | T | actor, action, target, time; never secrets |
@@ -212,7 +213,8 @@ sequenceDiagram
   participant S as Search
   participant L as LLM
   U->>V: Speech (voice only)
-  V->>A: Final transcript
+  V->>A: Audio of the question
+  A->>A: Transcript from the customer's speech provider
   Note over U,A: Text chat sends directly to the API
   A->>S: Query, workspace, role
   S-->>A: Passages and scores
@@ -224,7 +226,7 @@ sequenceDiagram
       L-->>A: Sentence with citations
       A->>A: Check citations, numbers, names, meaning
       alt Passes
-        A-->>V: Verified sentence
+        A-->>V: Verified sentence and its audio, without citation marks
         V-->>U: Speech
       else Fails
         A-->>U: Stop and say the rest could not be confirmed
@@ -236,7 +238,10 @@ sequenceDiagram
 - Search combines dense and keyword results. Evidence thresholds are tuned on a bilingual test set, not guessed.
 - The sentence check makes no extra LLM call.
 - Greetings skip search and cannot make factual claims.
-- Interruption cancels speech, generation and queued sentences. The transcript records only what was played.
+- Interruption cancels speech, generation and queued sentences. The transcript records only the sentences played in full, and marks the answer as interrupted.
+- Silence and noise ask nothing: quiet audio is never sent to a provider, and a transcript without words is dropped.
+- If no sentence is ready about 1.5 s after the question, a fixed phrase says the documents are being checked. It is timed on its own and never counts as first audio.
+- OpenAI is used for speech-to-text only: its text-to-speech models end on 2027-01-06, and the replacement may not read a checked sentence word for word (D087).
 
 ## 7. Customer keys
 
