@@ -33,6 +33,7 @@ from app.db.models import (
     TenantMixin,
     UsageEvent,
     User,
+    VoiceSession,
     VoiceSettings,
     Workspace,
 )
@@ -135,6 +136,7 @@ async def two(database):
                 [
                     ChatSettings(),
                     VoiceSettings(stt_provider=Provider.OPENAI.value, stt_model="x"),
+                    VoiceSession(user_id=user_id, language="en", expires_at=now, ends_at=now),
                     UsageEvent(user_id=user_id, kind="question"),
                     Conversation(id=(conversation := uuid.uuid4()), user_id=user_id, title="x"),
                 ]

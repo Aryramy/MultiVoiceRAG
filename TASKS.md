@@ -130,20 +130,21 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [x] Realtime voice interface (no implementation)
 
 **5B: LiveKit and the worker**
-- [ ] Run a local `livekit-server.exe --dev` from the project folder (download needs approval at the time)
-- [ ] Voice worker connected to the voice turn through the API, with short-lived workspace tokens and one room per session
+- [x] Run a local `livekit-server.exe --dev` from the project folder (downloads approved 2026-12-22, D091)
+- [x] Voice worker connected to the voice turn through the API, with short-lived workspace tokens and one room per session
 
 **5C: Browser and real conversations**
 - [ ] Hands-free, push-to-talk and noise filtering
 - [ ] "Beta" label on Arabic voice (done in the settings screen; the voice screen comes in 5C)
 - [ ] Latency per stage, typical and 95th percentile, with the user's keys (ask first)
+- [ ] With a real model, test questions that are close to a document's topic but not answered by it, in English and Arabic. The app must refuse. First case: the document gives only the clinic's opening hours and parking price; the question is "Where is the Northwind clinic located?". If off-topic answers get through, propose a check that the answer fits the question
 
 **Definition of Done**
 - [ ] A full conversation works from the laptop in both languages
 - [ ] Latency is measured and compared with the target
 - [x] The Phase 4 grounding tests pass through the voice path (`test_voice.py`, simulated speech and scripted models)
-- [ ] Interruption stops audio and generation (tested in the voice turn; not yet over LiveKit)
-- [ ] No audio is written to disk, database or logs (tested in the voice turn; not yet for the worker)
+- [ ] Interruption stops audio and generation (tested over a real LiveKit server with fake speech; a browser comes in 5C)
+- [x] No audio is written to disk, database or logs (tested in the voice turn, the worker and the API connection)
 
 ## Phase 6: Lean admin
 - [ ] Documents, users, roles and quotas

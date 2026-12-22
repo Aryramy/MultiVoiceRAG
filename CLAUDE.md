@@ -52,6 +52,9 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Create operator | `.\.venv\Scripts\python.exe -m app.cli create-operator you@example.com` |
 | Rotate the master key | `.\.venv\Scripts\python.exe -m app.cli rotate-keys`, after the settings in `env.example` |
 | Run API | `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --port 8000` |
+| Install the voice worker | `.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev,voice]"` |
+| Run LiveKit | `.\.tools\livekit\livekit-server.exe --dev --config backend\livekit-local.yaml` |
+| Run the voice worker | `.\.venv\Scripts\python.exe -m app.voice.worker`, after the API |
 | Backend tests | `.\.venv\Scripts\python.exe -m pytest backend` |
 | Backend lint | `.\.venv\Scripts\python.exe -m ruff check backend` |
 | Install frontend | `npm.cmd --prefix frontend install` |
@@ -77,11 +80,12 @@ Folders marked * arrive in a later phase.
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
 | `backend/app/ingestion/` | Uploads, file checks, job leases now; parsing, text quality and chunking later |
 | `backend/app/rag/` | Search, grounding, citations, and the asking service text and voice share |
-| `backend/app/voice/` | The voice turn and speech backends; the LiveKit worker arrives in Phase 5B |
+| `backend/app/voice/` | The voice turn, speech backends, sessions and tokens, and the LiveKit worker |
 | `backend/migrations/` | Alembic |
 | `backend/tests/` | Tests and bilingual fixtures |
 | `frontend/` | Next.js app; all text is in `lib/i18n.ts` |
 | `infra/` * | Cloud-only container and server files |
+| `.tools/` | The LiveKit server program, never committed |
 | `var/` | Local data, never committed or read |
 
 ## Where things are written down

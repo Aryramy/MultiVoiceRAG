@@ -1,0 +1,18 @@
+# LiveKit on the laptop and in tests, started with `--dev`. Never for a real server: `--dev` uses
+# a public key. Joining a room is possible from this computer only (127.0.0.1). The encrypted
+# audio port is on the computer's own network address, because WebRTC clients on Windows cannot
+# reach a loopback-only one.
+port: 7880
+bind_addresses: ["127.0.0.1"]
+logging:
+  level: info
+rtc:
+  # No audio over TCP: it would listen on every address.
+  tcp_port: 0
+  udp_port: 7882
+  use_external_ip: false
+room:
+  empty_timeout: 60
+  departure_timeout: 5
+  # The member and the worker.
+  max_participants: 2

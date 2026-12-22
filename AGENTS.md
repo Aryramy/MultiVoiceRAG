@@ -12,7 +12,7 @@ The single source of truth for the open-source rule and the core guardrails. Kee
   - copyleft (GPL, AGPL)
 - Infrastructure targets: Valkey (BSD-3-Clause) for the queue, not Redis. SeaweedFS (Apache-2.0) behind the generic S3 interface for files and backups, with RustFS as the supported alternative. Self-hosted `livekit-server` (Apache-2.0) for voice, including on the laptop. No LiveKit Cloud.
 - The `compatible` provider is for self-hosted open-source model servers only, such as vLLM or llama.cpp.
-- Before adding any package, state its exact license and get approval. Approved exceptions: `sharp`/libvips (LGPL-3.0, unmodified, optional to Next.js) and `caniuse-lite` (CC-BY-4.0 data).
+- Before adding any package, state its exact license and get approval. Approved exceptions: `sharp`/libvips (LGPL-3.0, unmodified, optional to Next.js), `caniuse-lite` (CC-BY-4.0 data) and the FFmpeg part inside the `livekit` Python package (LGPL-2.1 or later, unmodified, voice worker only; D091).
 - Development tools that do not ship with the platform are outside this rule: Windows, GitHub and its Actions, Claude Code.
 
 ## Core guardrails

@@ -22,6 +22,8 @@ dependencies = [
   "defusedxml>=0.7.1,<0.8",
   "qdrant-client>=1.20,<2",
   "psutil>=7,<8",
+  # BSD-3-Clause. The API accepts the voice worker over it, and the worker connects with it.
+  "websockets>=17,<18",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +32,11 @@ dev = ["pytest>=8.3", "pytest-asyncio>=0.25", "ruff>=0.11"]
 # onnxruntime: MIT. tokenizers: Apache-2.0 (needs huggingface-hub, Apache-2.0). numpy:
 # BSD-3-Clause, already installed through qdrant-client.
 embed = ["onnxruntime>=1.20,<2", "tokenizers>=0.21,<2", "numpy>=2"]
+
+# The voice worker's LiveKit client, Apache-2.0. Its library contains FFmpeg (LGPL-2.1 or later), an
+# approved exception for the voice worker only: see AGENTS.md. Needs aiofiles and types-protobuf
+# (Apache-2.0); numpy and protobuf are already installed through qdrant-client.
+voice = ["livekit==1.4.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
@@ -43,6 +50,7 @@ markers = [
     "live: calls real providers with saved keys; needs VR_LIVE_OCR=1",
     "scale: the 1,000-page run; needs VR_SCALE=1 and runs in GitHub Actions",
     "benchmark: real embedding models; needs VR_BENCHMARK=1 and the `embed` extra",
+    "livekit: a real LiveKit room; needs VR_LIVEKIT_SERVER, the path of livekit-server",
 ]
 
 [tool.ruff]
@@ -56,6 +64,7 @@ select = ["E", "F", "I", "UP", "B", "S", "ASYNC"]
 extend-immutable-calls = ["fastapi.Depends"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S"]
+# Tests wait for what they cannot be told about.
+"tests/*" = ["S", "ASYNC110", "ASYNC220"]
 # Policies are built from constants, never from input.
 "migrations/*" = ["S608"]

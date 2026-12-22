@@ -482,6 +482,25 @@ class VoiceSettings(TenantMixin, Base):
     paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
+class VoiceSession(TenantMixin, Base):
+    """One member talking in one room with one worker. The row exists only while it is open, so
+    deleting it ends the session. No audio and no words are kept here."""
+
+    __tablename__ = "voice_sessions"
+    __table_args__ = (UniqueConstraint("workspace_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID, ForeignKey("users.id", ondelete="CASCADE"))
+    # No foreign key: a conversation deleted meanwhile is found missing at the next question.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(GUID)
+    language: Mapped[str] = mapped_column(String(10))
+    # Of the worker's token. Empty while no worker has taken the session.
+    token_hash: Mapped[str | None] = mapped_column(String(64))
+    # Moves on while the worker renews it, but never past `ends_at`.
+    expires_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True))
+
+
 class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"

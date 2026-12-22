@@ -15,6 +15,9 @@ next-env.d.ts
 .pytest_cache/
 .ruff_cache/
 
+# Programs fetched for local use, such as the LiveKit server
+.tools/
+
 # Local data
 var/
 *.log

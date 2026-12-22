@@ -26,6 +26,10 @@ HOSTED = {
     "answer_backend": "provider",
     "speech_backend": "provider",
     "verifier_backend": "local",
+    "livekit_url": "wss://voice.example.com",
+    "livekit_api_key": "a-real-key",
+    "livekit_api_secret": "l" * 32,
+    "voice_worker_secret": "w" * 32,
 }
 
 
@@ -47,6 +51,10 @@ def test_hosted_settings_are_accepted():
         {"answer_backend": "simulated"},
         {"speech_backend": "simulated"},
         {"verifier_backend": "simulated"},
+        {"livekit_url": "ws://voice.example.com"},
+        {"livekit_api_key": "devkey"},
+        {"livekit_api_secret": "secret"},
+        {"voice_worker_secret": ""},
         {"previous_master_keys": {1: KEY}},
         {"previous_master_keys": {2: "c2hvcnQ="}, "master_key_version": 3},
     ],
