@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-22
-- **Phase:** 5B (LiveKit and the voice worker) is built on `phase-5b-livekit-worker` and waits for the user to review and merge. **5C has not started**
+- **Phase:** 5B (LiveKit and the voice worker) is merged (#9, `27d65d2`). **5C has not started**
 - **Not usable by people yet:** there is no microphone screen. It comes in 5C
 - **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in 5B
 - **Rule:** `AGENTS.md`, open source only. New approved exception: FFmpeg inside the `livekit` package (D091)
@@ -22,7 +22,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Laptop, backend | ruff clean; 682 passed, 33 skipped (PostgreSQL and real models). One guard test failed in the full run, was corrected and passed on its own |
 | Laptop, real LiveKit room | Passed: question, answer and interruption. Sound stopped 78 ms after speaking over it in one run; server 56 MB, worker 91 MB |
 | Laptop, frontend | lint, typecheck and build pass; one text added in both languages |
-| GitHub Actions | See the pull request |
+| GitHub Actions on `0925e89` | All 7 checks passed: backend with PostgreSQL (958 passed, 16 skipped), frontend, 1,000 pages, and a real LiveKit conversation on Linux (silent 28 ms after the interruption) |
 
 ## Not tested
 - Real speech, real providers and real latency; a browser and its microphone; noise; a restrictive network
@@ -30,7 +30,6 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - The worker started by hand against `var/`: tests used their own database
 
 ## Waiting on the user
-- Review and merge the 5B pull request
 - For 5C: approve `livekit-client` (Apache-2.0, npm; check version, size and hash then), and test calls that cost money, with the user's own keys
 
 ## Next Exact Task
