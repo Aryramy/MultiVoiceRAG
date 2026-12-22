@@ -24,6 +24,7 @@ HOSTED = {
     "smtp_host": "mail.example.com",
     "ocr_backend": "vision",
     "answer_backend": "provider",
+    "speech_backend": "provider",
     "verifier_backend": "local",
 }
 
@@ -44,6 +45,7 @@ def test_hosted_settings_are_accepted():
         {"allow_private_endpoints": True},
         {"ocr_backend": "simulated"},
         {"answer_backend": "simulated"},
+        {"speech_backend": "simulated"},
         {"verifier_backend": "simulated"},
         {"previous_master_keys": {1: KEY}},
         {"previous_master_keys": {2: "c2hvcnQ="}, "master_key_version": 3},

@@ -50,6 +50,13 @@ class AnswerBackend(StrEnum):
     PROVIDER = "provider"
 
 
+class SpeechBackend(StrEnum):
+    # Offline and free: hears only prepared test audio and speaks a tone. For the laptop and tests.
+    SIMULATED = "simulated"
+    # The workspace's own speech models, through their saved keys.
+    PROVIDER = "provider"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VR_", env_file=ROOT / ".env", extra="ignore")
 
@@ -118,6 +125,12 @@ class Settings(BaseSettings):
     answer_seconds: float = Field(default=90, gt=0)
     answer_idle_seconds: float = Field(default=30, gt=0)
 
+    speech_backend: SpeechBackend = SpeechBackend.SIMULATED
+    # One transcript, one spoken sentence, and the longest wait for the sentence's next part.
+    transcript_seconds: float = Field(default=20, gt=0)
+    speech_seconds: float = Field(default=60, gt=0)
+    speech_idle_seconds: float = Field(default=15, gt=0)
+
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"
     smtp_host: str = ""
@@ -172,6 +185,10 @@ class Settings(BaseSettings):
             problems.append("VR_OCR_BACKEND=vision is required: simulated OCR invents text")
         if self.answer_backend is not AnswerBackend.PROVIDER:
             problems.append("VR_ANSWER_BACKEND=provider is required: simulated answers only copy")
+        if self.speech_backend is not SpeechBackend.PROVIDER:
+            problems.append(
+                "VR_SPEECH_BACKEND=provider is required: simulated speech hears nothing"
+            )
         if self.verifier_backend is not VerifierBackend.LOCAL:
             problems.append(
                 "VR_VERIFIER_BACKEND=local is required: the simulated one checks nothing"

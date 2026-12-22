@@ -4,36 +4,43 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-22
-- **Phase:** 4B (sentence verification) on branch `phase-4b-sentence-verification`, pull request #6, **not merged; the user merges**. Phase 4 (#5) is merged (`9cc3e9f`)
-- **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds; sentence-by-sentence fallback. Held-out meets every D071 mark (D085)
-- **Rule:** `AGENTS.md`, open source only, weights and training data. No new packages
+- **Phase:** 5A (speech and one answering service) on branch `phase-5a-speech`, **not merged; the user merges**. Phase 4B (#6) is merged (`4e797bb`)
+- **Plan:** Phase 5 is split into 5A, 5B and 5C (D086). Voice cannot be used yet: there is no LiveKit, worker or microphone screen
+- **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in 5A
+- **Rule:** `AGENTS.md`, open source only. No new packages and no downloads in 5A
 
-## Built in 4B
-- `adapters/verifiers.py` and `verifier_models.py`: `VR_VERIFIER_BACKEND=simulated|local`, two pinned binary models (D081), `python -m app.cli fetch-verifier-model`; hosted requires `local`
-- `rag/check.py`: one cited passage must pass both the cosine floor and entailment; errors stop the answer; untuned model refuses (D082)
-- `rag-eval.yml`: one job per model; memory and latency (`test_verifier_cost.py`), ID lookups (`test_id_lookup.py`), entailment tuning on the tuning part; held-out only once frozen
+## Built in 5A
+- `providers/speech.py`: speech-to-text for all four providers, text-to-speech for all but OpenAI (D087, D088). `VR_SPEECH_BACKEND=simulated|provider`; hosted requires `provider`
+- `rag/answering.py`: saving the question and the answer, shared by text and voice. `api/chat.py` now uses it
+- `voice/turn.py`: `VoiceTurn.run(pcm)` gives events (heard, sentence, audio, done); the player calls `played(n)` and `interrupt()` (D090)
+- `voice/speech.py` (backends), `voice/realtime.py` (interface only)
+- `api/voice.py`, migration `0006` (`voice_settings`, `messages.interrupted`), and the "Voice models" section on the workspace page
 
 ## Test results
 | Check | Result |
 |---|---|
-| Laptop, branch | ruff clean; 596 passed, 33 skipped; frontend untouched since its clean run |
-| `benchmark` speed | Passes or fails with the runner's CPU (D085) |
-| GitHub Actions on `c0b1d16` | All 7 checks passed; held-out meets every mark (D085) |
+| Laptop, backend | ruff clean; 654 passed, 33 skipped (PostgreSQL and real models) |
+| Laptop, frontend | lint, typecheck and build pass |
+| Browser, ports 8100 and 3100 | Voice settings saved in English, shown in Arabic (RTL); the "cut short" note shows in chat |
+| GitHub Actions | See the pull request |
 
 ## Not tested
-- Any real language model; phone-sized window; voice; chat screen on PostgreSQL
-- Real passages and questions: the bilingual set is small and written by us
+- Any real speech provider: requests follow the providers' documentation and were checked against fakes only
+- Real speech, real latency, noise, interruption over a network; a phone-sized window
 
 ## Waiting on the user
-- Merge pull request #6
-- Are the check times acceptable for voice (up to about 2 s when three passages need the fallback)?
+- Merge the 5A pull request
+- For 5B: approve downloading `livekit-server` 1.14.1 and the Python package `livekit` 1.4.0 (both Apache-2.0)
+- For 5C: approve test calls that cost money, with the user's own keys
 
 ## Next Exact Task
-After the merge, start Phase 5 (voice) from `TASKS.md`, with the latency in D085 as input. Do not retune against the held-out part.
+After the merge, start Phase 5B from `TASKS.md`: ask for the downloads first, then short-lived workspace tokens, the API connection to `VoiceTurn`, and the worker. The error codes the turn can send (`voice_not_set_up`, `audio_too_long`, `voice_not_supported`, `speech_not_available`, `speech_model_unavailable`) need texts in both languages when a screen first shows them.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008)
-- `var/` holds an operator, a workspace and three saved keys. Do not delete it. Search data there predates version 2: run `python -m app.cli reindex` first
-- Never run the benchmark, `rag-eval` or the real models on the laptop
+- `var/` holds an operator, a workspace and three saved keys. Do not delete it. Run the migration, then `python -m app.cli reindex`, before using it
+- A Gemini key saved before 5A needs "Test" once, to list transcription models (D088)
+- Never run the benchmark, `rag-eval` or the real models on the laptop. Do not retune against the held-out part
+- The backend suite takes about 4 minutes in three parallel parts, each with its own `--basetemp`
 - A red `benchmark` on an AMD runner is the CPU (D079): rerun the job
 - `test_an_authenticator_code_works_once` can fail on a code-window turn (B010)

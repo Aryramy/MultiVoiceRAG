@@ -16,7 +16,7 @@ from app.adapters.ocr import SCHEMA, SYSTEM, VisionLLMOCRAdapter
 from app.core.safe_http import SafeClient
 from app.db.models import OcrResult, Provider, Workspace
 from app.ingestion.render_page import MAX_PIXELS, PNG_SIGNATURE, RenderFailed, render
-from app.providers import ProviderError, compatible, gemini, openai, openrouter, vision
+from app.providers import ProviderError, compatible, gemini, openai, openrouter, speech, vision
 from app.providers.gate import Permit, check_outside, new_key_permit
 from tests import samples
 
@@ -310,7 +310,7 @@ def test_strict_local_only_leaves_only_self_hosted_servers(provider):
 
 def test_every_provider_call_needs_a_permit():
     calls = [openai.discover, gemini.discover, openrouter.discover, compatible.discover]
-    for call in [*calls, vision.read_image]:
+    for call in [*calls, vision.read_image, speech.transcribe, speech.synthesize]:
         hints = inspect.get_annotations(call, eval_str=True)
         assert Permit in hints.values(), call.__qualname__
 

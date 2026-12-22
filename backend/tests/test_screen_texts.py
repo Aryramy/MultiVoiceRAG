@@ -60,6 +60,7 @@ def sent_by_the_backend() -> set[str]:
     for name in (
         "api/documents.py",
         "api/ocr.py",
+        "api/voice.py",
         "ingestion/ocr_plan.py",
         "ingestion/worker.py",
         "ingestion/uploads.py",

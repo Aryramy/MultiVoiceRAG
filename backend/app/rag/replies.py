@@ -44,6 +44,12 @@ STOPPED = {
     "ar": "توقفت هنا: لم أتمكن من التحقق من بقية الإجابة في المستندات.",
 }
 
+# Spoken when the first sentence takes long. Says nothing about the answer.
+CHECKING = {
+    "en": "One moment, I am checking the documents.",
+    "ar": "لحظة من فضلك، أتحقق من المستندات.",
+}
+
 GREETINGS = {
     "greeting": {
         "en": "Hello. Ask me a question about this workspace's documents.",

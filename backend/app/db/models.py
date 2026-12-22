@@ -462,6 +462,26 @@ class ChatSettings(TenantMixin, Base):
     daily_question_quota: Mapped[int] = mapped_column(default=200, server_default=text("200"))
 
 
+class VoiceSettings(TenantMixin, Base):
+    """The models that hear and speak. Voice stays off until an admin has chosen both."""
+
+    __tablename__ = "voice_settings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id"),
+        CheckConstraint(f"stt_{PROVIDER_CHECK}", name="stt_provider"),
+        CheckConstraint(f"tts_{PROVIDER_CHECK}", name="tts_provider"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    stt_provider: Mapped[str | None] = mapped_column(String(20))
+    stt_model: Mapped[str | None] = mapped_column(String(200))
+    tts_provider: Mapped[str | None] = mapped_column(String(20))
+    tts_model: Mapped[str | None] = mapped_column(String(200))
+    tts_voice: Mapped[str | None] = mapped_column(String(200))
+    # Gemini only, as for OCR and answers.
+    paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
 class MessageRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
@@ -513,6 +533,9 @@ class Message(TenantMixin, Base):
     refusal: Mapped[str | None] = mapped_column(String(40))
     # A sentence failed its check, so the answer stops after the sentences that passed.
     stopped: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # A spoken answer ended early, because the member spoke over it or speech failed: only the
+    # sentences played in full are kept.
+    interrupted: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
 
 

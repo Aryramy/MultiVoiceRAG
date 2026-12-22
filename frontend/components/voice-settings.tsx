@@ -1,0 +1,195 @@
+"use client";
+
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { ErrorText, useAction, useText } from "@/components/ui";
+import {
+  api,
+  type Provider,
+  type VoiceChoice,
+  type VoiceSettings as Settings,
+} from "@/lib/api";
+import type { Key } from "@/lib/i18n";
+
+type Chosen = Omit<Settings, "choices">;
+
+/** The models that hear questions and read answers aloud. The API checks every choice. */
+export function VoiceSettings({ id }: { id: string }) {
+  const { t } = useText();
+  const { busy, error, run } = useAction();
+  const [choices, setChoices] = useState<VoiceChoice[] | null>(null);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [saved, setSaved] = useState(false);
+  const path = `/workspaces/${id}/voice/settings`;
+
+  const apply = ({ choices: found, ...rest }: Settings) => {
+    setChoices(found);
+    setChosen(rest);
+  };
+  const load = useCallback(async () => apply(await api<Settings>("GET", path)), [path]);
+  useEffect(() => {
+    void run(load);
+  }, [load, run]);
+
+  if (!choices || !chosen) {
+    return (
+      <section>
+        <h2>{t("voiceSettings")}</h2>
+        <ErrorText code={error} />
+      </section>
+    );
+  }
+
+  const change = (values: Partial<Chosen>) => {
+    setSaved(false);
+    setChosen({ ...chosen, ...values });
+  };
+  const gemini = chosen.stt_provider === "gemini" || chosen.tts_provider === "gemini";
+  const hears = choices.filter((choice) => choice.stt_models.length > 0);
+  const speaks = choices.filter((choice) => choice.tts_models.length > 0);
+  const speaker = speaks.find((choice) => choice.provider === chosen.tts_provider);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setSaved(false);
+    void run(async () => {
+      apply(
+        await api<Settings>("PUT", path, {
+          ...chosen,
+          paid_tier_confirmed: gemini && chosen.paid_tier_confirmed,
+        }),
+      );
+      setSaved(true);
+    });
+  };
+
+  return (
+    <section>
+      <h2>{t("voiceSettings")}</h2>
+      <p className="muted">{t("voiceSettingsText")}</p>
+      <p className="muted">{t("voiceArabicBeta")}</p>
+      {hears.length === 0 && <p>{t("voiceNoHearing")}</p>}
+      {speaks.length === 0 && <p>{t("voiceNoSpeaking")}</p>}
+      <form onSubmit={submit}>
+        <Pick
+          id="voice-stt-provider"
+          label="voiceSttProvider"
+          value={chosen.stt_provider}
+          options={hears.map((choice) => choice.provider)}
+          name={(provider) => t(`provider_${provider as Provider}`)}
+          onChange={(provider) =>
+            change({ stt_provider: provider as Provider | null, stt_model: null })
+          }
+        />
+        <Pick
+          id="voice-stt-model"
+          label="voiceSttModel"
+          value={chosen.stt_model}
+          options={
+            hears.find((choice) => choice.provider === chosen.stt_provider)?.stt_models ?? []
+          }
+          required={Boolean(chosen.stt_provider)}
+          onChange={(model) => change({ stt_model: model })}
+        />
+        <Pick
+          id="voice-tts-provider"
+          label="voiceTtsProvider"
+          value={chosen.tts_provider}
+          options={speaks.map((choice) => choice.provider)}
+          name={(provider) => t(`provider_${provider as Provider}`)}
+          onChange={(provider) =>
+            change({
+              tts_provider: provider as Provider | null,
+              tts_model: null,
+              tts_voice: null,
+            })
+          }
+        />
+        <Pick
+          id="voice-tts-model"
+          label="voiceTtsModel"
+          value={chosen.tts_model}
+          options={speaker?.tts_models ?? []}
+          required={Boolean(chosen.tts_provider)}
+          onChange={(model) => change({ tts_model: model })}
+        />
+        {speaker && speaker.voices.length === 0 ? (
+          <div className="field">
+            <label htmlFor="voice-tts-voice">{t("voiceName")}</label>
+            <input
+              id="voice-tts-voice"
+              dir="ltr"
+              maxLength={200}
+              required
+              value={chosen.tts_voice ?? ""}
+              onChange={(event) => change({ tts_voice: event.target.value || null })}
+            />
+          </div>
+        ) : (
+          <Pick
+            id="voice-tts-voice"
+            label="voiceName"
+            value={chosen.tts_voice}
+            options={speaker?.voices ?? []}
+            required={Boolean(chosen.tts_provider)}
+            onChange={(voice) => change({ tts_voice: voice })}
+          />
+        )}
+        {gemini && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={chosen.paid_tier_confirmed}
+              required
+              onChange={(event) => change({ paid_tier_confirmed: event.target.checked })}
+            />
+            {t("chatGeminiConfirm")}
+          </label>
+        )}
+        <ErrorText code={error} />
+        <p role="status">{saved && t("saved")}</p>
+        <button disabled={busy}>{t("voiceSave")}</button>
+      </form>
+    </section>
+  );
+}
+
+function Pick({
+  id,
+  label,
+  value,
+  options,
+  name,
+  required = false,
+  onChange,
+}: {
+  id: string;
+  label: Key;
+  value: string | null;
+  options: string[];
+  /** Shown instead of the value. Without it the value is a technical name, always left to right. */
+  name?: (option: string) => string;
+  required?: boolean;
+  onChange: (value: string | null) => void;
+}) {
+  const { t } = useText();
+  // A saved choice that is no longer offered stays visible until the admin changes it.
+  const shown = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{t(label)}</label>
+      <select
+        id={id}
+        value={value ?? ""}
+        required={required}
+        dir={name ? undefined : "ltr"}
+        onChange={(event) => onChange(event.target.value || null)}
+      >
+        <option value="" />
+        {shown.map((option) => (
+          <option key={option} value={option}>
+            {name ? name(option) : option}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

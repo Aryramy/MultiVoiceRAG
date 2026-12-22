@@ -231,25 +231,26 @@ async def test_members_only_find_what_their_role_may_open(site):
 # The sentence check, with a model that misbehaves
 
 
-@pytest.mark.parametrize(
-    ("pieces", "refusal"),
-    [
-        # An invented number.
-        (["The clinic opens at 7:00 on Sunday [1]."], "answer_unconfirmed"),
-        # No citation.
-        (["The clinic opens at 8:00 on Sunday."], "answer_unconfirmed"),
-        # A passage that was not given.
-        (["The clinic opens at 8:00 on Sunday [4]."], "answer_unconfirmed"),
-        # An invented name.
-        (["The Lakeside clinic opens at 8:00 on Sunday [1]."], "answer_unconfirmed"),
-        # Another weekday.
-        (["The Northwind clinic opens at 8:00 on Monday [1]."], "answer_unconfirmed"),
-        # The model says the passages do not answer.
-        (["NO_ANSWER"], "no_evidence"),
-        # Nothing at all.
-        ([], "answer_unconfirmed"),
-    ],
-)
+# Voice runs the same cases (test_voice.py).
+BAD_FIRST_SENTENCES = [
+    # An invented number.
+    (["The clinic opens at 7:00 on Sunday [1]."], "answer_unconfirmed"),
+    # No citation.
+    (["The clinic opens at 8:00 on Sunday."], "answer_unconfirmed"),
+    # A passage that was not given.
+    (["The clinic opens at 8:00 on Sunday [4]."], "answer_unconfirmed"),
+    # An invented name.
+    (["The Lakeside clinic opens at 8:00 on Sunday [1]."], "answer_unconfirmed"),
+    # Another weekday.
+    (["The Northwind clinic opens at 8:00 on Monday [1]."], "answer_unconfirmed"),
+    # The model says the passages do not answer.
+    (["NO_ANSWER"], "no_evidence"),
+    # Nothing at all.
+    ([], "answer_unconfirmed"),
+]
+
+
+@pytest.mark.parametrize(("pieces", "refusal"), BAD_FIRST_SENTENCES)
 async def test_a_first_sentence_that_fails_refuses_and_is_never_sent(site, pieces, refusal):
     await ready(site, (HOURS, "internal"))
     site.services.pipeline.answers = Scripted(pieces)

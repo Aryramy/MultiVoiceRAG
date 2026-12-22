@@ -261,6 +261,7 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
       <p className="text" lang={message.language} dir={direction(message.language)}>
         <MarkedText text={message.text} onMarker={(n) => show(byMarker.get(n))} />
       </p>
+      {message.interrupted && <p className="muted">{t("spokenAnswerCut")}</p>}
       {message.citations.length > 0 && (
         <>
           <p className="who muted">{t("sources")}</p>

@@ -11,9 +11,8 @@ message. What was sent is saved, also when the browser goes away halfway.
 """
 
 import json
-import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 
 import anyio
@@ -43,17 +42,22 @@ from app.db.models import (
     Role,
     VersionState,
 )
-from app.db.session import Scope
 from app.ingestion.deletion import ledgered
 from app.providers import Capability, ProviderError
 from app.providers.gate import check_outside, current_workspace
-from app.rag.language import detect
-from app.rag.pipeline import Asker, CitedPassage, Fixed, Refused, SentenceOut, Started, Stopped
+from app.rag.answering import ConversationNotFound, Delivery, add_question, own_conversation
+from app.rag.pipeline import (
+    Asker,
+    CitedPassage,
+    Refused,
+    Searched,
+    SentenceOut,
+    Started,
+    Stopped,
+)
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/chat", tags=["chat"])
-log = logging.getLogger(__name__)
 
-TITLE_CHARS = 80
 MAX_CONVERSATIONS = 100
 
 
@@ -183,6 +187,7 @@ class MessageOut(BaseModel):
     language: str
     refusal: str | None
     stopped: bool
+    interrupted: bool
     reported: bool
     created_at: datetime
     citations: list[CitationOut]
@@ -199,14 +204,10 @@ class ConversationWithMessages(ConversationOut):
 
 
 async def _own_conversation(access: Access, conversation_id: uuid.UUID) -> Conversation:
-    conversation = await access.session.scalar(
-        select(Conversation).where(
-            Conversation.id == conversation_id, Conversation.user_id == access.user_id
-        )
-    )
-    if conversation is None:
-        raise fail(404, "not_found")
-    return conversation
+    try:
+        return await own_conversation(access.session, access.user_id, conversation_id)
+    except ConversationNotFound:
+        raise fail(404, "not_found") from None
 
 
 async def _open_documents(access: Access, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -276,6 +277,7 @@ async def _messages(access: Access, conversation_id: uuid.UUID) -> list[MessageO
             language=m.language,
             refusal=m.refusal,
             stopped=m.stopped,
+            interrupted=m.interrupted,
             reported=m.id in reported,
             created_at=m.created_at,
             citations=by_message.get(m.id, []),
@@ -329,11 +331,6 @@ class AskIn(BaseModel):
     language: Literal["en", "ar"] = "en"
 
 
-def _title(question: str) -> str:
-    line = " ".join(question.split())
-    return line if len(line) <= TITLE_CHARS else line[: TITLE_CHARS - 1] + "…"
-
-
 def _sse(kind: str, data: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -350,30 +347,14 @@ def _cited(passage: CitedPassage) -> dict:
 
 @router.post("/messages")
 async def ask(body: AskIn, access: MemberDep, services: ServicesDep) -> StreamingResponse:
-    session = access.session
     question = body.question.strip()
     if not question:
         raise fail(422, "invalid_input")
-    now = datetime.now(UTC)
-    if body.conversation_id is not None:
-        conversation = await _own_conversation(access, body.conversation_id)
-        conversation.updated_at = now
-    else:
-        conversation = Conversation(id=uuid.uuid4(), user_id=access.user_id, title=_title(question))
-        session.add(conversation)
-    session.add(
-        Message(
-            conversation_id=conversation.id,
-            role=MessageRole.USER.value,
-            text=question,
-            language=detect(question, body.language),
-            source="text",
-        )
-    )
-    conversation_id = conversation.id
-    # Committed before streaming: no transaction stays open while the answer is written.
-    await session.commit()
     asker = Asker(access.workspace_id, access.user_id, access.role, body.language)
+    try:
+        conversation_id = await add_question(access.session, asker, question, body.conversation_id)
+    except ConversationNotFound:
+        raise fail(404, "not_found") from None
     return StreamingResponse(
         _answer_stream(services, asker, conversation_id, question),
         media_type="text/event-stream",
@@ -382,37 +363,27 @@ async def ask(body: AskIn, access: MemberDep, services: ServicesDep) -> Streamin
 
 
 async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, question: str):
-    sent: list[str] = []
-    cited: dict[int, CitedPassage] = {}
-    refusal: str | None = None
-    stopped = False
-    language = asker.screen_language
+    delivery = Delivery(asker, conversation_id)
     saved = False
     events = services.pipeline.answer(asker, question)
     try:
         yield _sse("conversation", {"id": str(conversation_id)})
         async for event in events:
             if isinstance(event, Started):
-                language = event.language
-                yield _sse("started", {"language": language})
-            elif isinstance(event, Fixed):
-                sent.append(event.text)
-                yield _sse("sentence", {"text": event.text, "citations": []})
-            elif isinstance(event, SentenceOut):
-                sent.append(event.text)
-                for passage in event.citations:
-                    cited[passage.number] = passage
-                citations = [_cited(p) for p in event.citations]
-                yield _sse("sentence", {"text": event.text, "citations": citations})
-            elif isinstance(event, Refused):
-                refusal = event.code
-                sent.append(event.text)
+                yield _sse("started", {"language": event.language})
+                continue
+            if isinstance(event, Searched):
+                continue
+            delivery.add(event)
+            if isinstance(event, Refused):
                 yield _sse("refusal", {"code": event.code, "text": event.text})
             elif isinstance(event, Stopped):
-                stopped = True
-                sent.append(event.text)
                 yield _sse("stopped", {"text": event.text})
-        message_id = await _save(services, asker, conversation_id, sent, cited, refusal, stopped)
+            else:
+                passages = event.citations if isinstance(event, SentenceOut) else ()
+                citations = [_cited(p) for p in passages]
+                yield _sse("sentence", {"text": event.text, "citations": citations})
+        message_id = await delivery.save(services.database)
         saved = True
         yield _sse("done", {"message_id": str(message_id)})
     finally:
@@ -420,51 +391,8 @@ async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, que
         # sent must still be saved.
         with anyio.CancelScope(shield=True):
             await events.aclose()
-            if not saved and sent:
-                await _save(services, asker, conversation_id, sent, cited, refusal, stopped)
-
-
-async def _save(
-    services,
-    asker: Asker,
-    conversation_id: uuid.UUID,
-    sent: list[str],
-    cited: dict[int, CitedPassage],
-    refusal: str | None,
-    stopped: bool,
-) -> uuid.UUID:
-    # What the member saw: the sentences, then the refusal or the stop notice on its own line.
-    if refusal or stopped:
-        text = "\n\n".join(part for part in (" ".join(sent[:-1]), sent[-1]) if part)
-    else:
-        text = " ".join(sent)
-    async with services.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
-        message = Message(
-            id=uuid.uuid4(),
-            conversation_id=conversation_id,
-            role=MessageRole.ASSISTANT.value,
-            text=text,
-            language=detect(text, asker.screen_language),
-            source=asker.source,
-            refusal=refusal,
-            stopped=stopped,
-        )
-        session.add(message)
-        await session.flush()
-        session.add_all(
-            Citation(
-                message_id=message.id,
-                marker=p.number,
-                chunk_id=p.chunk_id,
-                document_id=p.document_id,
-                version_id=p.version_id,
-                page_start=p.page_start,
-                page_end=p.page_end,
-            )
-            for p in cited.values()
-        )
-        await session.commit()
-        return message.id
+            if not saved:
+                await delivery.save(services.database)
 
 
 # Citations

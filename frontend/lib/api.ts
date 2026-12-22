@@ -113,6 +113,24 @@ export type ChatSettings = {
   choices: { provider: Provider; models: string[] }[];
 };
 
+export type VoiceChoice = {
+  provider: Provider;
+  stt_models: string[];
+  tts_models: string[];
+  /** Empty when the provider lists none: the admin types the name. */
+  voices: string[];
+};
+
+export type VoiceSettings = {
+  stt_provider: Provider | null;
+  stt_model: string | null;
+  tts_provider: Provider | null;
+  tts_model: string | null;
+  tts_voice: string | null;
+  paid_tier_confirmed: boolean;
+  choices: VoiceChoice[];
+};
+
 export type Citation = {
   /** Empty when the member can no longer open the source. */
   id: string | null;
@@ -131,6 +149,8 @@ export type ChatMessage = {
   language: string;
   refusal: string | null;
   stopped: boolean;
+  /** A spoken answer that ended early. The text is what was played. */
+  interrupted: boolean;
   reported: boolean;
   created_at: string;
   citations: Citation[];

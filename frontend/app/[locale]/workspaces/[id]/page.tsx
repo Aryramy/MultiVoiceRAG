@@ -7,6 +7,7 @@ import { ChatSettings } from "@/components/chat-settings";
 import { ProviderSettings } from "@/components/providers";
 import { SignedInPage } from "@/components/session";
 import { ErrorText, Field, Form, useAction, useText } from "@/components/ui";
+import { VoiceSettings } from "@/components/voice-settings";
 import { api, ApiError, type Role, roles } from "@/lib/api";
 
 type Workspace = { id: string; name: string; role: Role };
@@ -48,6 +49,7 @@ function WorkspaceView({ id }: { id: string }) {
           </section>
           <ProviderSettings id={workspace.id} />
           <ChatSettings id={workspace.id} />
+          <VoiceSettings id={workspace.id} />
           <People id={workspace.id} />
         </>
       )}
