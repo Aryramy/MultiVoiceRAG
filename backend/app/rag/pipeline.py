@@ -29,6 +29,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder
 from app.adapters.vector_store import VectorStore
+from app.adapters.verifier_models import VerifierThresholds
+from app.adapters.verifiers import Verifier
 from app.db.models import ChatSettings, Document, Membership, Provider, Role, UsageEvent
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
@@ -117,6 +119,7 @@ class _Ready:
     passages: dict[int, Passage]
     cited: dict[int, CitedPassage]
     limits: GroundingThresholds
+    proof: VerifierThresholds
 
 
 class Pipeline:
@@ -126,6 +129,7 @@ class Pipeline:
         vectors: VectorStore,
         embedder: Embedder,
         answers: AnswerModels,
+        verifier: Verifier,
         stricter: GroundingThresholds | None = None,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
@@ -134,6 +138,7 @@ class Pipeline:
             embedder,
             answers,
         )
+        self.verifier = verifier
         # A preset may tighten the platform's thresholds, never loosen them (Phase 6).
         self.stricter = stricter
 
@@ -167,7 +172,12 @@ class Pipeline:
                     return
                 try:
                     verdict = await check_sentence(
-                        sentence, prepared.passages, self.embedder, prepared.limits
+                        sentence,
+                        prepared.passages,
+                        self.embedder,
+                        prepared.limits,
+                        self.verifier,
+                        prepared.proof,
                     )
                 except Exception as error:
                     log.error("Sentence check failed: %s", type(error).__name__)
@@ -211,8 +221,8 @@ class Pipeline:
                 return self._refused("search_failed", language)
             if chosen is None or not chosen.provider or not chosen.model:
                 return self._refused("no_answer_model", language)
-            limits = self.embedder.thresholds
-            if limits is None:
+            limits, proof = self.embedder.thresholds, self.verifier.thresholds
+            if limits is None or proof is None:
                 return self._refused("search_failed", language)
             if self.stricter is not None:
                 limits = limits.stricter(self.stricter)
@@ -274,7 +284,7 @@ class Pipeline:
         request = AnswerRequest(
             system_text(language), user_text(question, sources), question, language, tuple(sources)
         )
-        return _Ready(model, request, passages, cited, limits)
+        return _Ready(model, request, passages, cited, limits, proof)
 
     async def _sentences(self, prepared: _Ready) -> AsyncIterator[str]:
         buffer = SentenceBuffer()

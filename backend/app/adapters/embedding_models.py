@@ -103,14 +103,15 @@ BGE_M3 = ModelSpec(
             "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790",
         ),
     ),
-    # Starting values before tuning; replaced by the values tuned in GitHub Actions (MEMORY.md).
+    # Tuned on the tuning part of the bilingual set (D077), frozen with the entailment check
+    # (D084). Meant to be used with that check, not without it.
     thresholds=GroundingThresholds(
-        min_dense=0.55,
-        min_dense_with_words=0.40,
-        min_coverage=0.50,
-        min_meaning=0.60,
-        min_meaning_cross=0.55,
-        min_support=0.60,
+        min_dense=0.45,
+        min_dense_with_words=0.45,
+        min_coverage=0.67,
+        min_meaning=0.45,
+        min_meaning_cross=0.45,
+        min_support=0.80,
     ),
 )
 

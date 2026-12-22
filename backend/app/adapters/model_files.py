@@ -1,4 +1,4 @@
-"""Downloads an embedding model's files into a folder, checking each one.
+"""Downloads a local model's files into a folder, checking each one.
 
 Run by hand (`python -m app.cli fetch-embedding-model`) or by the benchmark workflow, never by
 the worker or the API. The addresses are fixed in `embedding_models.py`; nothing here takes an
@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from app.adapters.embedding_models import ModelSpec, RemoteFile
+from app.adapters.verifier_models import VerifierSpec
 
 CHUNK = 1024 * 1024
 
@@ -21,11 +22,11 @@ class DownloadFailed(Exception):
     pass
 
 
-def model_folder(directory: Path, spec: ModelSpec) -> Path:
+def model_folder(directory: Path, spec: ModelSpec | VerifierSpec) -> Path:
     return directory / spec.name
 
 
-def is_complete(directory: Path, spec: ModelSpec) -> bool:
+def is_complete(directory: Path, spec: ModelSpec | VerifierSpec) -> bool:
     """Every file is there at the right size. The hash was checked when it was downloaded."""
     folder = model_folder(directory, spec)
     return all(
@@ -36,7 +37,7 @@ def is_complete(directory: Path, spec: ModelSpec) -> bool:
 
 def fetch_model(
     directory: Path,
-    spec: ModelSpec,
+    spec: ModelSpec | VerifierSpec,
     say: Callable[[str], None] = lambda _: None,
     transport: httpx.BaseTransport | None = None,
 ) -> Path:

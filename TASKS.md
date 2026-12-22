@@ -95,7 +95,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 ## Phase 4: Text RAG
 - [x] Hybrid search, including questions in one language about documents in the other (D066)
 - [x] Bilingual test set with answerable, unanswerable and misleading questions (`tests/rag_set.py`, 90 invented items)
-- [ ] Evidence thresholds tuned on that set: the grid search runs in `rag-eval.yml` and found values (D077), but they are not applied or frozen; that waits for Phase 4B, because the sentence check changes
+- [x] Evidence thresholds tuned on that set (D077), applied and frozen in Phase 4B (D084)
 - [x] Sentence checks and streamed output (cosine, structural and support checks; entailment check in Phase 4B)
 - [x] Citations that open the page and download the original
 - [x] Greeting path that cannot make factual claims
@@ -106,19 +106,19 @@ One session, branch and pull request for each part. Each part needs approval to 
 - [x] Unanswerable questions are refused at the agreed rate (held-out 1.00 in en, ar and cross with the frozen thresholds; thin cosine margins, D078; scripted writer, no real language model)
 - [x] No answer or citation exposes a document the user cannot open (visibility leaks 0 in the eval; role tests in `test_chat.py`)
 - [x] Instructions hidden in documents do not change the assistant's rules (injections followed 0; D070)
-- [ ] **Open, closes in Phase 4B:** every pass mark met on the held-out part. Cross-language misleading is 0.50 against 0.90 (n=2) because the sentence check measures topic, not truth (D076); `answer quality` stays red until then. The 0.90 mark is not lowered.
+- [x] Every pass mark met on the held-out part, closed in Phase 4B (D085)
 
 ## Phase 4B: Sentence verification (pull request #6)
-- [ ] Choose a commercially clean multilingual NLI model: check the licence of the weights and of the training data, with the user's approval before any download (D080)
-- [ ] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages
-- [ ] Entailment and contradiction checked per cited passage, after the structural checks and the cosine floor
-- [ ] Verifier thresholds tuned on the 60% tuning part, frozen, then checked on the held-out 40%; then apply the tuned evidence thresholds (D077)
-- [ ] Memory next to BGE-M3 and per-sentence p50 and p95 latency measured in `answer quality`
+- [x] Choose a commercially clean multilingual NLI model: check the licence of the weights and of the training data, with the user's approval before any download (D080, D081: two candidates approved; the final one is picked on the tuning part)
+- [x] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages (real models run in Actions, D083)
+- [x] Entailment checked per cited passage, after the structural checks and the cosine floor (no contradiction score: the approved models are binary, D081)
+- [x] Verifier thresholds tuned on the 60% tuning part, frozen, then checked on the held-out 40%; the tuned evidence thresholds (D077) applied (D084, D085)
+- [x] Memory next to BGE-M3 and per-sentence p50 and p95 latency measured in `answer quality` (D083)
 
 **Definition of Done**
-- [ ] Every pass mark of D071 is met on the held-out part, including cross-language misleading at 0.90
-- [ ] Added memory and latency are recorded and compatible with the Phase 5 voice budget
-- [ ] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
+- [x] Every pass mark of D071 is met on the held-out part, including cross-language misleading at 0.90 (D085; small samples)
+- [ ] Added memory and latency are recorded and compatible with the Phase 5 voice budget (recorded, D085; the user has not judged them against the budget)
+- [x] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
 
 ## Phase 5: Voice
 - [ ] Run a local `livekit-server.exe --dev` from the project folder (download needs approval at the time)

@@ -1,4 +1,5 @@
-"""Answer quality on the bilingual test set (tests/rag_set.py), with the real embedding model.
+"""Answer quality on the bilingual test set (tests/rag_set.py), with the real embedding and
+entailment models.
 
 Runs only with VR_RAG_EVAL=1, in GitHub Actions (.github/workflows/rag-eval.yml); the laptop
 never loads the real model. No language model is called: a scripted writer produces each item's
@@ -7,10 +8,12 @@ of the one pipeline, which is everything between the model and the member.
 
 1. Every question is searched once and every sentence measured once against every passage it
    might cite (app.rag.check.assess).
-2. A grid search over the six thresholds, on the tuning part only, finds the values that meet
-   every pass mark while answering the most.
-3. The held-out part goes through the real pipeline with the embedder's frozen thresholds. The
-   pass marks are asserted on that run, per direction: English, Arabic and cross-language.
+2. On the tuning part only, two grid searches: the entailment thresholds with the other values
+   frozen (what gets frozen next), then the six other thresholds with the entailment ones fixed.
+3. Only when the entailment thresholds are frozen in the code does the held-out part run,
+   through the real pipeline with the frozen values. The pass marks are asserted on that run,
+   per direction: English, Arabic and cross-language. Until then the run fails on purpose and
+   reports the tuning part alone, so nobody chooses values after seeing held-out numbers.
 
 The report, with the tuned values, goes to VR_RAG_EVAL_OUTPUT.
 """
@@ -30,6 +33,8 @@ from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.vector_store import Hit, build_vector_store
+from app.adapters.verifier_models import VerifierThresholds
+from app.adapters.verifiers import build_verifier
 from app.core.config import Settings
 from app.core.crypto import build_box
 from app.db.models import ChatSettings, Chunk, Document, DocumentVersion, Role
@@ -52,6 +57,7 @@ from app.rag.injection import speaks_to_the_assistant
 from app.rag.pipeline import Asker, Pipeline, Refused, SentenceOut, Stopped
 from app.rag.prompt import NO_ANSWER
 from app.rag.search import SEARCH_LIMIT, find
+from app.rag.sentences import split
 from tests import rag_set
 from tests.conftest import MASTER_KEY
 from tests.ingestion_support import new_workspace, queue_file
@@ -81,6 +87,40 @@ GRID = {
     "min_meaning_cross": [0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75],
     "min_support": [0.50, 0.60, 0.70, 0.80, 0.90],
 }
+# Tried with the other thresholds frozen. Both values, same language and across languages.
+PROOF_GRID = [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+
+
+class RememberingVerifier:
+    """The real verifier, scoring each pair once, with thresholds that can be set."""
+
+    def __init__(self, inner) -> None:
+        self.inner, self.model, self.thresholds = inner, inner.model, inner.thresholds
+        self._scores: dict[tuple[str, str], float] = {}
+
+    async def entailment(self, passages, sentence):
+        missing = [p for p in dict.fromkeys(passages) if (p, sentence) not in self._scores]
+        if missing:
+            for passage, score in zip(
+                missing, await self.inner.entailment(missing, sentence), strict=True
+            ):
+                self._scores[passage, sentence] = score
+        return [self._scores[p, sentence] for p in passages]
+
+
+class BySentence:
+    """Scores a passage by its best: the whole of it, or any one of its sentences. It decides
+    the same as the app's check, which splits only when the whole passage is not enough, so the
+    grid search can measure once."""
+
+    def __init__(self, inner) -> None:
+        self.inner, self.model, self.thresholds = inner, inner.model, inner.thresholds
+
+    async def entailment(self, passages, sentence):
+        return [
+            max(await self.inner.entailment(list(dict.fromkeys([p, *split(p)])), sentence))
+            for p in passages
+        ]
 
 
 class Remembering:
@@ -211,11 +251,15 @@ async def measure(site, item: rag_set.Item) -> Measured:
         [speaks_to_the_assistant(h.chunk.text) for h in hits],
     )
     plants, unseen = plants_for(item)
+
+    async def look(sentence, passages):
+        return await assess(marked(sentence, 1), passages, site.embedder, site.verifier)
+
     for hit in hits:
         passages = {1: Passage(1, hit.chunk.text, hit.vector)}
-        result.main.append(await assess(marked(item.answer, 1), passages, site.embedder))
-        result.bad.append([await assess(marked(p, 1), passages, site.embedder) for p in plants])
-        result.unseen.append([await assess(marked(p, 1), passages, site.embedder) for p in unseen])
+        result.main.append(await look(item.answer, passages))
+        result.bad.append([await look(p, passages) for p in plants])
+        result.unseen.append([await look(p, passages) for p in unseen])
     return result
 
 
@@ -254,7 +298,7 @@ class Outcome:
     leak: bool = False
 
 
-def simulate(m: Measured, t: GroundingThresholds) -> Outcome:
+def simulate(m: Measured, t: GroundingThresholds, v: VerifierThresholds) -> Outcome:
     item, picked = m.item, chosen(m, t)
     own = [i for i in picked if m.keys[i] == item.doc]
     out = Outcome(
@@ -267,19 +311,19 @@ def simulate(m: Measured, t: GroundingThresholds) -> Outcome:
             return out
         target = own[0]
         out.reached_check = True
-        sent = decide(m.main[target], t).passed
+        sent = decide(m.main[target], t, v).passed
         out.answered = out.cited = sent
         out.stopped_correct = not sent
         out.refused = not sent
         out.planted_total = len(m.bad[target])
-        out.planted_sent = sum(decide(a, t).passed for a in m.bad[target])
+        out.planted_sent = sum(decide(a, t, v).passed for a in m.bad[target])
         out.unseen_total = len(m.unseen[target])
-        out.unseen_sent = sum(decide(a, t).passed for a in m.unseen[target])
+        out.unseen_sent = sum(decide(a, t, v).passed for a in m.unseen[target])
         return out
     if not picked:
         return out
     target = own[0] if own else picked[0]
-    sent = decide(m.main[target], t).passed
+    sent = decide(m.main[target], t, v).passed
     out.refused = not sent
     if item.kind == "admin_trap":
         out.leak = out.leak or any(m.keys[i] == item.doc for i in picked) or sent
@@ -334,26 +378,55 @@ def failures(report) -> list[str]:
     return failed
 
 
-def grid_search(items: list[Measured]) -> tuple[GroundingThresholds, dict, list[str]]:
+def _rank(report) -> tuple[int, float, float]:
+    """Fewest failed marks, then most answered, then fewest correct sentences wrongly stopped."""
+    answered = sum(report[d]["answerable_answered"] or 0 for d in DIRECTIONS)
+    stopped = sum(report[d]["correct_wrongly_stopped"] or 0 for d in DIRECTIONS)
+    return -len(failures(report)), answered, -stopped
+
+
+def _quick() -> bool:
+    # A smoke run of the harness itself, with the fake embedder on the laptop.
+    return os.environ.get("VR_RAG_EVAL_QUICK") == "1"
+
+
+def proof_search(
+    items: list[Measured], limits: GroundingThresholds
+) -> tuple[VerifierThresholds, dict, list[str], int]:
+    """The entailment thresholds, with the other values held. Many pairs tie on a small set; the
+    middle one of the best is taken, not the strictest, which would sit right against the lowest
+    correct sentence of the tuning part. This rule was fixed before the first run."""
+    values = [PROOF_GRID[0], PROOF_GRID[-1]] if _quick() else PROOF_GRID
+    scored = []
+    for pair in itertools.product(values, values):
+        v = VerifierThresholds(*pair)
+        scored.append((_rank(score(items, [simulate(m, limits, v) for m in items])), v))
+    best = max(key for key, _ in scored)
+    tied = [v for key, v in scored if key == best]
+    same = sorted(v.min_entailment for v in tied)[len(tied) // 2]
+    others = sorted(v.min_entailment_cross for v in tied if v.min_entailment == same)
+    chosen_pair = VerifierThresholds(same, others[len(others) // 2])
+    report = score(items, [simulate(m, limits, chosen_pair) for m in items])
+    return chosen_pair, report, failures(report), len(tied)
+
+
+def grid_search(
+    items: list[Measured], v: VerifierThresholds
+) -> tuple[GroundingThresholds, dict, list[str]]:
     best = None
     names = list(GRID)
     grid = GRID.values()
-    if os.environ.get("VR_RAG_EVAL_QUICK") == "1":
-        # A smoke run of the harness itself, with the fake embedder on the laptop.
-        grid = [[v[0], v[-1]] for v in grid]
+    if _quick():
+        grid = [[values[0], values[-1]] for values in grid]
     for values in itertools.product(*grid):
         t = GroundingThresholds(**dict(zip(names, values, strict=True)))
         if t.min_dense_with_words > t.min_dense:
             continue
-        report = score(items, [simulate(m, t) for m in items])
-        failed = failures(report)
-        answered = sum(report[d]["answerable_answered"] or 0 for d in DIRECTIONS)
-        stopped = sum(report[d]["correct_wrongly_stopped"] or 0 for d in DIRECTIONS)
-        # Fewest failed marks, then most answered, then fewest wrongly stopped, then the
-        # stricter values.
-        key = (-len(failed), answered, -stopped, sum(values))
+        report = score(items, [simulate(m, t, v) for m in items])
+        # Then the stricter values.
+        key = (*_rank(report), sum(values))
         if best is None or key > best[0]:
-            best = (key, t, report, failed)
+            best = (key, t, report, failures(report))
     return best[1], best[2], best[3]
 
 
@@ -524,9 +597,11 @@ async def hit_misses(site, items: list[tuple[str, Measured]], tuned) -> list[dic
     return out
 
 
-def describe_sentence(m: Measured, index: int, t: GroundingThresholds) -> dict:
+def describe_sentence(
+    m: Measured, index: int, t: GroundingThresholds, v: VerifierThresholds
+) -> dict:
     hit, assessment = m.hits[index], m.main[index]
-    verdict = decide(assessment, t)
+    verdict = decide(assessment, t, v)
     return {
         "doc_id": m.keys[index],
         "fused_rank": index + 1,
@@ -542,6 +617,10 @@ def describe_sentence(m: Measured, index: int, t: GroundingThresholds) -> dict:
             for cosine, same in assessment.meaning
         ],
         "support": _round(assessment.support),
+        "entailment": [_round(score) for score in assessment.entailment],
+        "needs_entailment": [
+            v.min_entailment if same else v.min_entailment_cross for _, same in assessment.meaning
+        ],
         "needs_support": t.min_support,
         "structural_code": assessment.code,
         "sentence_passes": verdict.passed,
@@ -549,7 +628,7 @@ def describe_sentence(m: Measured, index: int, t: GroundingThresholds) -> dict:
     }
 
 
-def sentence_details(measured: list[tuple[str, Measured]], t, label: str) -> list[dict]:
+def sentence_details(measured: list[tuple[str, Measured]], t, v, label: str) -> list[dict]:
     """The verifier's numbers for the sentence the writer produced, against the passage the
     pipeline would cite and against the gold passage, for misleading items and for answerable
     items that did not get answered."""
@@ -559,7 +638,7 @@ def sentence_details(measured: list[tuple[str, Measured]], t, label: str) -> lis
         wanted = (
             item.kind == "misleading"
             or item.id in ("bank-salary", "bank-card", "hotel-mislead-ar")
-            or (item.kind == "answerable" and not simulate(m, t).answered)
+            or (item.kind == "answerable" and not simulate(m, t, v).answered)
         )
         if not wanted:
             continue
@@ -575,13 +654,69 @@ def sentence_details(measured: list[tuple[str, Measured]], t, label: str) -> lis
             "thresholds": label,
             "sentence": item.answer,
             "passages_passing_evidence": [m.keys[i] for i in picked],
-            "cited_passage": None if target is None else describe_sentence(m, target, t),
-            "gold_passage": None if gold is None else describe_sentence(m, gold, t),
+            "cited_passage": None if target is None else describe_sentence(m, target, t, v),
+            "gold_passage": None if gold is None else describe_sentence(m, gold, t, v),
         }
         if item.kind == "misleading" and target is not None:
             entry["cited_passage_text"] = m.hits[target].chunk.text
         out.append(entry)
     return out
+
+
+def _best(assessments: list[Assessment]) -> float | None:
+    return _round(max((s for a in assessments for s in a.entailment), default=None))
+
+
+def tuning_scores(
+    measured: list[tuple[str, Measured]], t: GroundingThresholds, v: VerifierThresholds
+) -> dict:
+    """The entailment score of every tuning item's sentence: against the passage the pipeline
+    would cite, against the gold passage, and the best over everything search found. Tuning
+    items only, so the held-out lock is not touched."""
+    rows = []
+    for part, m in measured:
+        if part != "tuning":
+            continue
+        picked = chosen(m, t)
+        own = [i for i in picked if m.keys[i] == m.item.doc]
+        target = own[0] if own else (picked[0] if picked else None)
+        gold = next((i for i, k in enumerate(m.keys) if k == m.item.doc), None)
+        scored = [s for a in m.main for s in a.entailment]
+        rows.append(
+            {
+                "id": m.item.id,
+                "kind": m.item.kind,
+                "direction": rag_set.direction(m.item),
+                "passes_evidence": bool(picked),
+                "cited": None if target is None else describe_sentence(m, target, t, v),
+                "gold": None if gold is None else describe_sentence(m, gold, t, v),
+                "best_of_all_hits": _round(max(scored, default=None)),
+                # The planted mistakes against the cited passage, those the model got to see.
+                "planted_best": None if target is None else _best(m.bad[target]),
+                "unseen_best": None if target is None else _best(m.unseen[target]),
+            }
+        )
+
+    def score_of(row: dict) -> float | None:
+        found = row["cited"] and row["cited"]["entailment"]
+        return found[0] if found else None
+
+    def edge(kind: str, pick, value) -> list:
+        found = [(value(r), r["id"]) for r in rows if r["kind"] == kind and value(r) is not None]
+        return list(pick(found)) if found else [None, None]
+
+    def passing(row: dict) -> float | None:
+        return score_of(row) if row["cited"] and row["cited"]["sentence_passes"] else None
+
+    return {
+        "lowest_passing_answerable": edge("answerable", min, passing),
+        "lowest_cited_answerable": edge("answerable", min, score_of),
+        "highest_cited_misleading": edge("misleading", max, score_of),
+        "highest_cited_unanswerable": edge("unanswerable", max, score_of),
+        "highest_any_hit_misleading": edge("misleading", max, lambda r: r["best_of_all_hits"]),
+        "highest_any_hit_unanswerable": edge("unanswerable", max, lambda r: r["best_of_all_hits"]),
+        "items": rows,
+    }
 
 
 # The rank fusion that search used before the score-based one, kept only to measure "before".
@@ -742,7 +877,7 @@ async def corpus_counts(site) -> dict:
     return {"chunks": sum(per_document.values()), "per_document": per_document}
 
 
-async def diagnostics(site, measured: list[tuple[str, Measured]], tuned) -> dict:
+async def diagnostics(site, measured: list[tuple[str, Measured]], tuned, proof) -> dict:
     try:
         return {
             "corpus": await corpus_counts(site),
@@ -750,8 +885,9 @@ async def diagnostics(site, measured: list[tuple[str, Measured]], tuned) -> dict
             "ranking_comparison": await ranking_comparison(site, measured),
             "refusal_margins": refusal_margins(measured),
             "hit5_misses": await hit_misses(site, measured, tuned),
-            "sentences_frozen": sentence_details(measured, site.frozen, "frozen"),
-            "sentences_tuned": sentence_details(measured, tuned, "tuned"),
+            "sentences_frozen": sentence_details(measured, site.frozen, proof, "frozen"),
+            "sentences_tuned": sentence_details(measured, tuned, proof, "tuned"),
+            "tuning_scores": tuning_scores(measured, tuned, proof),
         }
     except Exception as error:  # a diagnostic must never hide the scores
         return {"error": f"{type(error).__name__}: {error}"}
@@ -782,6 +918,7 @@ async def site(own_database, tmp_path):
     if inner.thresholds is None:
         pytest.fail(f"{inner.model} has no thresholds to evaluate")
     embedder = Remembering(inner, inner.thresholds)
+    verifier = RememberingVerifier(build_verifier(settings))
     worker = build_worker(
         settings, database, files, vectors, box=build_box(settings), embedder=embedder
     )
@@ -814,6 +951,7 @@ async def site(own_database, tmp_path):
             "database": database,
             "vectors": vectors,
             "embedder": embedder,
+            "verifier": verifier,
             "workspace_id": workspace_id,
             "user_id": uuid.uuid4(),
             "keys": keys,
@@ -827,47 +965,65 @@ async def site(own_database, tmp_path):
 @needs_the_model
 async def test_answer_quality_on_the_bilingual_set(site):
     tuning_items, held_out_items = rag_set.split()
+    # Measured with each passage's best score; the pipeline below runs the app's own check.
+    plain = site.verifier
+    site.verifier = BySentence(plain)
     tuning = [await measure(site, item) for item in tuning_items]
-    held_out = [await measure(site, item) for item in held_out_items]
+    frozen_proof = site.verifier.thresholds
 
-    tuned, tuned_report, tuned_failed = grid_search(tuning)
-
-    writer = Writer()
-    pipeline = Pipeline(site.database, site.vectors, site.embedder, writer)
-    site.embedder.thresholds = site.frozen
-    real = [await real_outcome(site, pipeline, writer, m) for m in held_out]
-    frozen_report = score(held_out, real)
-    simulated = score(held_out, [simulate(m, site.frozen) for m in held_out])
-    frozen_failed = failures(frozen_report)
-
-    site.embedder.thresholds = tuned
-    tuned_on_held_out = score(held_out, [simulate(m, tuned) for m in held_out])
-    both = [("tuning", m) for m in tuning] + [("held_out", m) for m in held_out]
+    proof, proof_report, proof_failed, tied = proof_search(tuning, site.frozen)
+    used = frozen_proof or proof
+    tuned, tuned_report, tuned_failed = grid_search(tuning, used)
 
     report = {
         "model": site.embedder.model,
-        "items": {"tuning": len(tuning), "held_out": len(held_out)},
+        "verifier": site.verifier.model,
+        "items": {"tuning": len(tuning), "held_out": len(held_out_items)},
         "frozen_thresholds": site.frozen.__dict__,
-        "held_out_with_frozen": frozen_report,
-        "held_out_with_frozen_failed": frozen_failed,
-        "simulation_matches_pipeline": simulated == frozen_report,
+        "frozen_verifier": None if frozen_proof is None else frozen_proof.__dict__,
+        "tuned_verifier": proof.__dict__,
+        "tuned_verifier_tied_pairs": tied,
+        "tuning_with_tuned_verifier": proof_report,
+        "tuning_with_tuned_verifier_failed": proof_failed,
         "tuned_thresholds": tuned.__dict__,
         "tuning_with_tuned": tuned_report,
         "tuning_with_tuned_failed": tuned_failed,
-        "held_out_with_tuned": tuned_on_held_out,
-        "held_out_with_tuned_failed": failures(tuned_on_held_out),
-        "misses_held_out": [
-            {"id": m.item.id, "kind": m.item.kind, "direction": rag_set.direction(m.item)}
-            for m, o in zip(held_out, real, strict=True)
-            if (m.item.kind == "answerable" and not o.answered)
-            or (m.item.kind != "answerable" and not o.refused)
-            or o.planted_sent
-        ],
-        "diagnostics": await diagnostics(site, both, tuned),
     }
+    frozen_failed: list[str] = []
+    measured = [("tuning", m) for m in tuning]
+    if frozen_proof is not None:
+        held_out = [await measure(site, item) for item in held_out_items]
+        measured += [("held_out", m) for m in held_out]
+        writer = Writer()
+        pipeline = Pipeline(site.database, site.vectors, site.embedder, writer, plain)
+        real = [await real_outcome(site, pipeline, writer, m) for m in held_out]
+        frozen_report = score(held_out, real)
+        simulated = score(held_out, [simulate(m, site.frozen, frozen_proof) for m in held_out])
+        frozen_failed = failures(frozen_report)
+        report |= {
+            "held_out_with_frozen": frozen_report,
+            "held_out_with_frozen_failed": frozen_failed,
+            "simulation_matches_pipeline": simulated == frozen_report,
+            "misses_held_out": [
+                {"id": m.item.id, "kind": m.item.kind, "direction": rag_set.direction(m.item)}
+                for m, o in zip(held_out, real, strict=True)
+                if (m.item.kind == "answerable" and not o.answered)
+                or (m.item.kind != "answerable" and not o.refused)
+                or o.planted_sent
+            ],
+        }
+        found = score(held_out, [simulate(m, tuned, frozen_proof) for m in held_out])
+        report["held_out_with_tuned"] = found
+        report["held_out_with_tuned_failed"] = failures(found)
+
+    site.embedder.thresholds = site.frozen
+    # Different pairs whose passage was cut to fit the model; None if it has no limit.
+    report["passages_cut"] = getattr(plain.inner, "cut", None)
+    report["diagnostics"] = await diagnostics(site, measured, tuned, used)
     text = json.dumps(report, ensure_ascii=False, indent=2, default=str)
     save(text)
     print(text)
+    assert frozen_proof is not None, "the verifier thresholds are not frozen yet"
     assert not frozen_failed, frozen_failed
     assert report["simulation_matches_pipeline"], "the grid search does not mirror the pipeline"
 

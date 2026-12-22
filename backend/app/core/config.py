@@ -29,6 +29,13 @@ class EmbeddingBackend(StrEnum):
     LOCAL = "local"
 
 
+class VerifierBackend(StrEnum):
+    # Agrees to every sentence. For the laptop and tests.
+    SIMULATED = "simulated"
+    # An entailment model run in this process. Needs the `embed` extra and the model's files.
+    LOCAL = "local"
+
+
 class OcrBackend(StrEnum):
     # Offline and free: fixed text for every page. For the laptop and tests.
     SIMULATED = "simulated"
@@ -87,6 +94,10 @@ class Settings(BaseSettings):
     embedding_model: str = "bge-m3"
     embedding_model_dir: Path | None = None
     embedding_threads: int = Field(default=0, ge=0)
+    # The entailment check of answer sentences. Its files sit beside the embedding model's, and
+    # it uses the same number of threads.
+    verifier_backend: VerifierBackend = VerifierBackend.SIMULATED
+    verifier_model: str = "zeroshot-base"
     # The API process runs the ingestion worker too. Embedded Qdrant needs exactly that.
     run_worker: bool = True
     ingestion_batch_pages: int = Field(default=8, gt=0, le=50)
@@ -161,6 +172,10 @@ class Settings(BaseSettings):
             problems.append("VR_OCR_BACKEND=vision is required: simulated OCR invents text")
         if self.answer_backend is not AnswerBackend.PROVIDER:
             problems.append("VR_ANSWER_BACKEND=provider is required: simulated answers only copy")
+        if self.verifier_backend is not VerifierBackend.LOCAL:
+            problems.append(
+                "VR_VERIFIER_BACKEND=local is required: the simulated one checks nothing"
+            )
         if problems:
             raise ValueError("; ".join(problems))
 
