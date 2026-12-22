@@ -2,6 +2,7 @@
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorText, useAction, useText } from "@/components/ui";
+import { VoicePanel } from "@/components/voice-panel";
 import {
   api,
   ApiError,
@@ -14,6 +15,7 @@ import {
   streamAnswer,
 } from "@/lib/api";
 import { errorKey } from "@/lib/i18n";
+import type { VoiceMessage } from "@/lib/voice-messages";
 
 const direction = (language: string) => (language === "ar" ? "rtl" : "ltr");
 const guessLanguage = (text: string) => {
@@ -24,6 +26,8 @@ const guessLanguage = (text: string) => {
 const MARK = /(\[\d+(?:\s*,\s*\d+)*\])/;
 
 type Live = {
+  /** Which spoken question this is. The next one can start before this one is loaded. */
+  turn?: number;
   question: string;
   language: string;
   sentences: string[];
@@ -40,9 +44,15 @@ export function Chat({ id }: { id: string }) {
   const [live, setLive] = useState<Live | null>(null);
   const [question, setQuestion] = useState("");
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const stopper = useRef<AbortController | null>(null);
+  const spoken = useRef<{ turn: number; conversation: string | null }>({
+    turn: 0,
+    conversation: null,
+  });
   const questionId = useId();
   const base = `/workspaces/${id}/chat`;
+  const busy = Boolean(live) || voiceOpen;
 
   const loadList = useCallback(
     async () => setConversations(await api<Conversation[]>("GET", `${base}/conversations`)),
@@ -61,7 +71,7 @@ export function Chat({ id }: { id: string }) {
   const ask = async (event: FormEvent) => {
     event.preventDefault();
     const text = question.trim();
-    if (!text || live) return;
+    if (!text || busy) return;
     setStreamError(null);
     setQuestion("");
     const controller = new AbortController();
@@ -97,6 +107,42 @@ export function Chat({ id }: { id: string }) {
     }
   };
 
+  /** Only what was played is saved, so the saved thread replaces the live one here too. */
+  const settle = useCallback(() => {
+    const { turn, conversation } = spoken.current;
+    void run(async () => {
+      if (conversation) await open(conversation);
+      await loadList();
+    }).then(() => setLive((now) => (now?.turn === turn ? null : now)));
+  }, [loadList, open, run]);
+
+  const onVoice = useCallback(
+    (message: VoiceMessage) => {
+      if (message.type === "heard") {
+        const turn = spoken.current.turn + 1;
+        spoken.current = { turn, conversation: message.conversation_id };
+        const { text } = message;
+        setStreamError(null);
+        setLive({ turn, question: text, language: guessLanguage(text), sentences: [], ending: null });
+      } else if (message.type === "say" && message.number > 0) {
+        setLive((now) => now && { ...now, sentences: [...now.sentences, message.text] });
+      } else if (message.type === "failed") setStreamError(message.code);
+      else if (message.type === "done") settle();
+    },
+    [settle],
+  );
+
+  const onVoiceOpen = useCallback(
+    (now: boolean) => {
+      setVoiceOpen(now);
+      setStreamError(null);
+      if (now) spoken.current = { turn: spoken.current.turn, conversation: null };
+      // An answer that was still going on when the session ended.
+      else settle();
+    },
+    [settle],
+  );
+
   const remove = (conversation: ConversationWithMessages) => {
     if (!window.confirm(t("confirmDeleteConversation"))) return;
     void run(async () => {
@@ -112,7 +158,7 @@ export function Chat({ id }: { id: string }) {
         <h2 id={`${questionId}-list`}>{t("conversations")}</h2>
         <button
           className="link"
-          disabled={Boolean(live)}
+          disabled={busy}
           onClick={() => {
             setActive(null);
             setStreamError(null);
@@ -127,7 +173,7 @@ export function Chat({ id }: { id: string }) {
               <button
                 className={`link${active?.id === conversation.id ? " active" : ""}`}
                 aria-current={active?.id === conversation.id ? "true" : undefined}
-                disabled={Boolean(live)}
+                disabled={busy}
                 dir="auto"
                 onClick={() => void run(() => open(conversation.id))}
               >
@@ -167,6 +213,13 @@ export function Chat({ id }: { id: string }) {
             {streamError === "answer_interrupted" ? t("answerInterrupted") : t(errorKey(streamError))}
           </p>
         )}
+        <VoicePanel
+          workspaceId={id}
+          conversationId={active?.id ?? null}
+          disabled={Boolean(live)}
+          onMessage={onVoice}
+          onOpenChange={onVoiceOpen}
+        />
         <form className="ask" onSubmit={ask}>
           <div className="field">
             <label htmlFor={questionId}>{t("question")}</label>
@@ -185,15 +238,15 @@ export function Chat({ id }: { id: string }) {
               }}
             />
           </div>
-          {live ? (
+          {live && !voiceOpen ? (
             <button type="button" onClick={() => stopper.current?.abort()}>
               {t("stopAnswer")}
             </button>
           ) : (
-            <button>{t("ask")}</button>
+            <button disabled={voiceOpen}>{t("ask")}</button>
           )}
         </form>
-        {active && !live && (
+        {active && !busy && (
           <p>
             <button className="link danger" onClick={() => remove(active)}>
               {t("deleteConversation")}

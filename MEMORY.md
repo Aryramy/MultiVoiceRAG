@@ -190,3 +190,11 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 - **F013 LiveKit on this laptop:** the unsigned `livekit-server.exe` and the audio library both run. Audio cannot use 127.0.0.1: Windows refuses to send from the network address to loopback (error 10049). So joining is on loopback only, the encrypted audio port 7882 is on the laptop's own address, and audio over TCP is off.
 - **F014 `request.is_disconnected` never turned true** in the long-waiting claim behind the app's HTTP middleware. Waiting for `http.disconnect` with `request.receive` works. Without it a session could go to a worker that had already left.
 - **F015 Simulated speech does not survive LiveKit:** real audio compression destroys the prepared signal, so `test_livekit.py` uses its own test voice.
+
+## 2026-12-22: Phase 5C, the browser (first part: no real speech yet)
+
+- **D095 `livekit-client` 2.26.3 (approved by the user, 2026-12-22):** Apache-2.0, pinned exactly, SHA-512 the same as in the npm registry. It brings 16 packages, all MIT, Apache-2.0, BSD-3-Clause or 0BSD. It loads only when a member starts voice. LiveKit's Krisp noise filter is proprietary and is not used.
+- **D096 Hands-free without a speech model:** `frontend/lib/speech-detector.ts` goes by loudness against the quietest moment of the last 3 s, after the browser's own noise, echo and gain filters. A question ends after 0.7 s of quiet. That is a direct part of the latency: measure before changing it. Loud uneven noise and other voices still count as speech; push-to-talk is the answer there.
+- **B011 LiveKit switches a microphone track on when it publishes it:** `track.enabled = false` before publishing did not hold, so push-to-talk sent sound before the button was pressed. The worker ignored it, but the screen says otherwise. Everything now passes through our own gain gate (`voice-client.ts`). Measured on the sent track: peak 0 when not pressed, 0.2 when pressed.
+- **F016 The `ready` message can be lost:** the worker says it when it joins, which can be before the member is in the room. The browser takes the arrival of the worker's audio track as the sign instead.
+- **F017 Browser checks without a microphone:** replace `getUserMedia` in the page with a Web Audio tone and let a test voice choose the question by pitch. A pitch survives LiveKit's compression.

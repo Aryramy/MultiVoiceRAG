@@ -7,9 +7,11 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint .",
+    "test": "node --test lib/*.test.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "livekit-client": "2.26.3",
     "next": "^16.5.3",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

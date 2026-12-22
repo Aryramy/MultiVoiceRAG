@@ -59,7 +59,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Backend lint | `.\.venv\Scripts\python.exe -m ruff check backend` |
 | Install frontend | `npm.cmd --prefix frontend install` |
 | Run frontend | `npm.cmd --prefix frontend run dev`, then open http://127.0.0.1:3000 |
-| Frontend checks | `npm.cmd --prefix frontend run lint`, `typecheck` or `build` |
+| Frontend checks | `npm.cmd --prefix frontend run lint`, `typecheck`, `test` or `build` |
 
 - GitHub CLI is a portable copy at `%USERPROFILE%\tools\gh\bin\gh.exe`, not part of the project.
 - Office policy blocks unsigned `.ps1` files. Call the `.venv` Python and `npm.cmd` directly. Never try to bypass the policy.

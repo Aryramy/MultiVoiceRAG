@@ -60,6 +60,7 @@ flowchart LR
 - If the voice server fails, text chat keeps working.
 - **Voice session:** the member's start makes a row and a room of its own. A worker takes waiting sessions with the worker secret, and gets a token for that one session: 5 minutes, renewed while the member still belongs to the workspace, 30 minutes at most. Room tokens open one room and last 2 minutes, to join. The LiveKit secret stays in the API.
 - **Worker connection:** one WebSocket per session, described in `app/voice/protocol.py`. Browsers are refused there. Each question looks up the member's role again. A lost connection counts as an interruption and ends the session.
+- **Browser:** only `frontend/lib/voice-client.ts` uses LiveKit. The browser decides when speech starts and ends: by the talk button, or by loudness in hands-free mode. While the talk button is up, only silence is sent.
 
 ### LiveKit ports on the voice server
 

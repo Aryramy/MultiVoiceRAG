@@ -31,6 +31,21 @@ HANDOFF_CODES = [
     "replacement_in_progress",
     "version_is_searchable",
 ]
+# What a voice session can end with, or say about one question. The last ones come from the
+# browser itself (frontend/lib/voice-client.ts).
+VOICE_CODES = [
+    "voice_not_set_up",
+    "audio_too_long",
+    "voice_not_supported",
+    "speech_not_available",
+    "speech_model_unavailable",
+    "microphone_blocked",
+    "microphone_missing",
+    "microphone_unavailable",
+    "voice_unreachable",
+    "voice_no_worker",
+    "voice_ended",
+]
 
 
 def keys(block_start: str) -> dict[str, str]:
@@ -66,7 +81,10 @@ def sent_by_the_backend() -> set[str]:
         "ingestion/uploads.py",
         "ingestion/deletion.py",
         "providers/gate.py",
+        "providers/speech.py",
         "providers/vision.py",
+        "voice/speech.py",
+        "voice/turn.py",
     ):
         source = (APP / name).read_text(encoding="utf-8")
         for pattern in patterns:
@@ -80,7 +98,7 @@ def test_the_two_languages_have_the_same_keys():
     assert [k for k, v in ARABIC.items() if not v.strip()] == []
 
 
-@pytest.mark.parametrize("code", HANDOFF_CODES)
+@pytest.mark.parametrize("code", HANDOFF_CODES + VOICE_CODES)
 def test_each_listed_error_has_a_message_in_both_languages(code):
     assert ENGLISH[f"error_{code}"].strip()
     assert ARABIC[f"error_{code}"].strip()
