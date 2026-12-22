@@ -151,6 +151,7 @@ async def test_a_long_passage_is_cut_and_the_sentence_is_kept_whole():
     verifier, session = verifier_with([[0.0, 1.0]], max_tokens=10)
     await verifier.entailment(["a" * 50], "xyz")
     assert session.feeds[0]["input_ids"][0].tolist() == [0, 7, 7, 7, 7, 2, 9, 9, 9, 2]
+    assert verifier.cut == 1
     with pytest.raises(ValueError, match="too long"):
         await verifier.entailment(["a"], "x" * 20)
 

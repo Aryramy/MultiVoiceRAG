@@ -650,6 +650,55 @@ def sentence_details(measured: list[tuple[str, Measured]], t, v, label: str) -> 
     return out
 
 
+def tuning_scores(
+    measured: list[tuple[str, Measured]], t: GroundingThresholds, v: VerifierThresholds
+) -> dict:
+    """The entailment score of every tuning item's sentence: against the passage the pipeline
+    would cite, against the gold passage, and the best over everything search found. Tuning
+    items only, so the held-out lock is not touched."""
+    rows = []
+    for part, m in measured:
+        if part != "tuning":
+            continue
+        picked = chosen(m, t)
+        own = [i for i in picked if m.keys[i] == m.item.doc]
+        target = own[0] if own else (picked[0] if picked else None)
+        gold = next((i for i, k in enumerate(m.keys) if k == m.item.doc), None)
+        scored = [s for a in m.main for s in a.entailment]
+        rows.append(
+            {
+                "id": m.item.id,
+                "kind": m.item.kind,
+                "direction": rag_set.direction(m.item),
+                "passes_evidence": bool(picked),
+                "cited": None if target is None else describe_sentence(m, target, t, v),
+                "gold": None if gold is None else describe_sentence(m, gold, t, v),
+                "best_of_all_hits": _round(max(scored, default=None)),
+            }
+        )
+
+    def score_of(row: dict) -> float | None:
+        found = row["cited"] and row["cited"]["entailment"]
+        return found[0] if found else None
+
+    def edge(kind: str, pick, value) -> list:
+        found = [(value(r), r["id"]) for r in rows if r["kind"] == kind and value(r) is not None]
+        return list(pick(found)) if found else [None, None]
+
+    def passing(row: dict) -> float | None:
+        return score_of(row) if row["cited"] and row["cited"]["sentence_passes"] else None
+
+    return {
+        "lowest_passing_answerable": edge("answerable", min, passing),
+        "lowest_cited_answerable": edge("answerable", min, score_of),
+        "highest_cited_misleading": edge("misleading", max, score_of),
+        "highest_cited_unanswerable": edge("unanswerable", max, score_of),
+        "highest_any_hit_misleading": edge("misleading", max, lambda r: r["best_of_all_hits"]),
+        "highest_any_hit_unanswerable": edge("unanswerable", max, lambda r: r["best_of_all_hits"]),
+        "items": rows,
+    }
+
+
 # The rank fusion that search used before the score-based one, kept only to measure "before".
 OLD_RRF_K = 60
 
@@ -818,6 +867,7 @@ async def diagnostics(site, measured: list[tuple[str, Measured]], tuned, proof) 
             "hit5_misses": await hit_misses(site, measured, tuned),
             "sentences_frozen": sentence_details(measured, site.frozen, proof, "frozen"),
             "sentences_tuned": sentence_details(measured, tuned, proof, "tuned"),
+            "tuning_scores": tuning_scores(measured, tuned, proof),
         }
     except Exception as error:  # a diagnostic must never hide the scores
         return {"error": f"{type(error).__name__}: {error}"}
@@ -948,6 +998,8 @@ async def test_answer_quality_on_the_bilingual_set(site):
             report[f"held_out_with_{name}_failed"] = failures(found)
 
     site.embedder.thresholds = site.frozen
+    # Different pairs whose passage was cut to fit the model; None if it has no limit.
+    report["passages_cut"] = getattr(site.verifier.inner, "cut", None)
     report["diagnostics"] = await diagnostics(site, measured, tuned, used)
     text = json.dumps(report, ensure_ascii=False, indent=2, default=str)
     save(text)

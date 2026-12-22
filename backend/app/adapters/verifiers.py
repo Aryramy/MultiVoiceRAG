@@ -56,6 +56,8 @@ class LocalOnnxVerifier:
         self._threads, self._max_tokens = threads, max_tokens
         self._loaded: tuple[Any, Any, list[str], list[str]] | None = None
         self._load_lock = threading.Lock()
+        # Pairs whose passage was cut to fit, since the start. A count only, never text.
+        self.cut = 0
 
     async def entailment(self, passages: list[str], sentence: str) -> list[float]:
         return await asyncio.to_thread(self._entailment, passages, sentence)
@@ -108,6 +110,7 @@ class LocalOnnxVerifier:
             ids = list(pair.ids)
             if len(ids) > self._max_tokens:
                 ids = ids[: self._max_tokens - tail] + ids[-tail:]
+                self.cut += 1
             found.append(ids)
         return found
 
