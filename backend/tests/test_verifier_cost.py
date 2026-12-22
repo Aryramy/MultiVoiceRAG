@@ -17,6 +17,7 @@ from app.adapters.embeddings import build_embedder
 from app.adapters.verifiers import build_verifier
 from app.core.config import Settings
 from app.rag.check import Passage, assess
+from app.rag.sentences import split
 from tests import rag_set
 from tests.benchmark_data import long_passages
 from tests.conftest import MASTER_KEY
@@ -99,6 +100,18 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
         await assess(f"{sentence} [1]", passage, embedder, verifier)
         whole.append(time.perf_counter() - started)
 
+    measured_memory = memory_mb()
+    # Three passages scored whole and sentence by sentence, one batch for each passage.
+    by_sentence, pieces = [], []
+    for index, sentence in enumerate(sentences):
+        chosen = [passages[(index + k) % len(passages)] for k in range(3)]
+        parts = [list(dict.fromkeys([p, *split(p)])) for p in chosen]
+        pieces.append(sum(len(p) for p in parts))
+        started = time.perf_counter()
+        for batch in parts:
+            await verifier.entailment(batch, sentence)
+        by_sentence.append(time.perf_counter() - started)
+
     report = {
         "verifier": verifier.model,
         "cpu": cpu_name(),
@@ -107,10 +120,12 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
             "with_embedder": embedder_only,
             "with_both": both,
             "added_by_verifier": both["now"] - embedder_only["now"],
-            "at_end": memory_mb(),
+            "at_end": measured_memory,
         },
         "verifier_time_one_passage": percentiles(cited[1]),
         "verifier_time_three_passages": percentiles(cited[3]),
+        "three_passages_by_sentence": percentiles(by_sentence)
+        | {"mean_pieces": round(statistics.mean(pieces), 1), "memory_after": memory_mb()},
         "whole_check_time_short_passage": percentiles(whole),
         "sanity": scores,
     }

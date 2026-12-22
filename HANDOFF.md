@@ -19,17 +19,17 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Laptop, `main` before the change | ruff clean, 571 passed, 30 skipped; frontend lint, typecheck, build clean |
 | Laptop, branch | ruff clean, 593 passed, 32 skipped; frontend lint, typecheck, build clean |
 | Laptop smoke run of the eval harness, fake models | Runs, both frozen and unfrozen paths; its numbers mean nothing |
-| GitHub Actions on #6 | Not read yet at the time of writing |
+| GitHub Actions on #6 | `checks`, `scale` pass; both models run (D083); `answer quality` red on purpose; `benchmark` slow on AMD (D079), rerun |
 
 ## Not tested
-- The real entailment models anywhere but Actions; `tokenizers` pair encoding and the ONNX tensors are confirmed only by that run
+- Sentence-by-sentence scoring: added to the tests, result not yet read
 - Any real language model; phone-sized window; voice; chat screen on PostgreSQL
 
 ## Waiting on the user
 - Nothing yet. After the thresholds are frozen and the held-out run is seen: whether to apply the evidence thresholds of D077
 
 ## Next Exact Task
-Finish Phase 4B: (1) read both `rag-eval` jobs' summaries (tuning part, memory, latency, ID lookups); (2) pick the model by the rule in D082, set its `thresholds` in `verifier_models.py`, make it the `VR_VERIFIER_MODEL` default and the only matrix entry, push; (3) read the held-out result; (4) decide with the user on D077; (5) record results in `MEMORY.md`, tick `TASKS.md`, rewrite this file. Do not lower any mark in D071.
+Finish Phase 4B: (1) after the user says the run is done, read `by_sentence` against `whole_passage` in both reports, with the proof tables and planted scores; (2) STOP: the user picks the model and thresholds (nothing is frozen, Auto-fix stays off); (3) then freeze, push, read the held-out result and decide D077. Do not lower any mark in D071.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008)

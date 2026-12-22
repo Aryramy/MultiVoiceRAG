@@ -57,6 +57,7 @@ from app.rag.injection import speaks_to_the_assistant
 from app.rag.pipeline import Asker, Pipeline, Refused, SentenceOut, Stopped
 from app.rag.prompt import NO_ANSWER
 from app.rag.search import SEARCH_LIMIT, find
+from app.rag.sentences import split
 from tests import rag_set
 from tests.conftest import MASTER_KEY
 from tests.ingestion_support import new_workspace, queue_file
@@ -108,6 +109,20 @@ class RememberingVerifier:
             ):
                 self._scores[passage, sentence] = score
         return [self._scores[p, sentence] for p in passages]
+
+
+class BySentence:
+    """Scores a passage by its best: the whole of it, or any one of its sentences. A measurement
+    only; the check the app makes is unchanged."""
+
+    def __init__(self, inner) -> None:
+        self.inner, self.model, self.thresholds = inner, inner.model, inner.thresholds
+
+    async def entailment(self, passages, sentence):
+        return [
+            max(await self.inner.entailment(list(dict.fromkeys([p, *split(p)])), sentence))
+            for p in passages
+        ]
 
 
 class Remembering:
@@ -650,6 +665,55 @@ def sentence_details(measured: list[tuple[str, Measured]], t, v, label: str) -> 
     return out
 
 
+def _best(assessments: list[Assessment]) -> float | None:
+    return _round(max((s for a in assessments for s in a.entailment), default=None))
+
+
+def proof_table(items: list[Measured], limits: GroundingThresholds) -> list[dict]:
+    """Every pair of entailment thresholds on the tuning part, with the marks each one fails, so
+    the choice among them can be read."""
+    values = [PROOF_GRID[0], PROOF_GRID[-1]] if _quick() else PROOF_GRID
+    rows = []
+    for pair in itertools.product(values, values):
+        v = VerifierThresholds(*pair)
+        report = score(items, [simulate(m, limits, v) for m in items])
+        rows.append(
+            {
+                "same": pair[0],
+                "cross": pair[1],
+                "answered": _round(_rank(report)[1]),
+                "planted_sent": sum(report[d]["planted_sent"] for d in DIRECTIONS),
+                "failed": failures(report),
+            }
+        )
+    return rows
+
+
+def tuned_again(items: list[Measured], frozen: GroundingThresholds) -> dict:
+    """The two tuning searches and what follows from them, for one way of scoring. Also the
+    entailment thresholds searched again with the evidence thresholds that came out."""
+    proof, proof_report, proof_failed, tied = proof_search(items, frozen)
+    tuned, tuned_report, tuned_failed = grid_search(items, proof)
+    again, again_report, again_failed, _ = proof_search(items, tuned)
+    d077 = score(items, [simulate(m, D077, proof) for m in items])
+    return {
+        "tuned_verifier": proof.__dict__,
+        "tuned_verifier_tied_pairs": tied,
+        "tuning_with_tuned_verifier": proof_report,
+        "tuning_with_tuned_verifier_failed": proof_failed,
+        "tuned_thresholds": tuned.__dict__,
+        "tuning_with_tuned": tuned_report,
+        "tuning_with_tuned_failed": tuned_failed,
+        "tuning_with_d077_failed": failures(d077),
+        "verifier_after_evidence": again.__dict__,
+        "tuning_after_evidence": again_report,
+        "tuning_after_evidence_failed": again_failed,
+        "tuning_scores": tuning_scores([("tuning", m) for m in items], tuned, proof),
+        "proof_table_frozen": proof_table(items, frozen),
+        "proof_table_tuned": proof_table(items, tuned),
+    }
+
+
 def tuning_scores(
     measured: list[tuple[str, Measured]], t: GroundingThresholds, v: VerifierThresholds
 ) -> dict:
@@ -674,6 +738,9 @@ def tuning_scores(
                 "cited": None if target is None else describe_sentence(m, target, t, v),
                 "gold": None if gold is None else describe_sentence(m, gold, t, v),
                 "best_of_all_hits": _round(max(scored, default=None)),
+                # The planted mistakes against the cited passage, those the model got to see.
+                "planted_best": None if target is None else _best(m.bad[target]),
+                "unseen_best": None if target is None else _best(m.unseen[target]),
             }
         )
 
@@ -1001,6 +1068,18 @@ async def test_answer_quality_on_the_bilingual_set(site):
     # Different pairs whose passage was cut to fit the model; None if it has no limit.
     report["passages_cut"] = getattr(site.verifier.inner, "cut", None)
     report["diagnostics"] = await diagnostics(site, measured, tuned, used)
+    # The same tuning items scored sentence by sentence. Last, and never hides the scores above.
+    plain = site.verifier
+    try:
+        report["whole_passage"] = tuned_again(tuning, site.frozen)
+        site.verifier = BySentence(plain)
+        site.embedder.thresholds = site.frozen
+        by_sentence = [await measure(site, item) for item in tuning_items]
+        report["by_sentence"] = tuned_again(by_sentence, site.frozen)
+    except Exception as error:
+        report["by_sentence"] = {"error": f"{type(error).__name__}: {error}"}
+    finally:
+        site.verifier = plain
     text = json.dumps(report, ensure_ascii=False, indent=2, default=str)
     save(text)
     print(text)
