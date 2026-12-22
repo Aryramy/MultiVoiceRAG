@@ -71,6 +71,7 @@ ZEROSHOT_SMALL = VerifierSpec(
             "3e5f7eebf8ddee141f092672ca5865b7741e64df974fbc68223c91da6cd74222",
         ),
     ),
+    # Not tuned: it failed two marks on the tuning part (MEMORY.md, D084).
 )
 
 ZEROSHOT_BASE = VerifierSpec(
@@ -91,6 +92,8 @@ ZEROSHOT_BASE = VerifierSpec(
             "2e2548d8faeda02604825e6cbb545fdd9a7a6e27805e1748dd6963459ab997d6",
         ),
     ),
+    # Tuned on the tuning part with sentence-by-sentence scoring and frozen (D084).
+    thresholds=VerifierThresholds(min_entailment=0.60, min_entailment_cross=0.20),
 )
 
 VERIFIERS = {spec.name: spec for spec in (ZEROSHOT_SMALL, ZEROSHOT_BASE)}

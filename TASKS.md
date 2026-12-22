@@ -110,15 +110,15 @@ One session, branch and pull request for each part. Each part needs approval to 
 
 ## Phase 4B: Sentence verification (pull request #6)
 - [x] Choose a commercially clean multilingual NLI model: check the licence of the weights and of the training data, with the user's approval before any download (D080, D081: two candidates approved; the final one is picked on the tuning part)
-- [ ] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages (built and tested with stand-ins on the laptop; the real models in Actions still to be seen)
+- [x] Pluggable verifier backend: simulated on the laptop, local ONNX in CI and in production; works under `strict_local_only`; no new Python packages (real models run in Actions, D083)
 - [x] Entailment checked per cited passage, after the structural checks and the cosine floor (no contradiction score: the approved models are binary, D081)
-- [ ] Verifier thresholds tuned on the 60% tuning part, frozen, then checked on the held-out 40%; then apply the tuned evidence thresholds (D077)
-- [ ] Memory next to BGE-M3 and per-sentence p50 and p95 latency measured in `answer quality`
+- [ ] Verifier thresholds tuned on the 60% tuning part, frozen, then checked on the held-out 40%; then apply the tuned evidence thresholds (D077) (tuned, frozen and applied, D084; held-out not yet read)
+- [x] Memory next to BGE-M3 and per-sentence p50 and p95 latency measured in `answer quality` (D083)
 
 **Definition of Done**
 - [ ] Every pass mark of D071 is met on the held-out part, including cross-language misleading at 0.90
 - [ ] Added memory and latency are recorded and compatible with the Phase 5 voice budget
-- [ ] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
+- [x] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
 
 ## Phase 5: Voice
 - [ ] Run a local `livekit-server.exe --dev` from the project folder (download needs approval at the time)

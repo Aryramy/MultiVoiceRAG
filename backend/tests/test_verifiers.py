@@ -19,7 +19,7 @@ from app.adapters.verifiers import (
     build_verifier,
 )
 from app.core.config import Settings, VerifierBackend
-from app.rag.check import Assessment, decide
+from app.rag.check import Assessment, Passage, check_sentence, decide
 from tests.conftest import MASTER_KEY
 
 LIMITS = GroundingThresholds(0.35, 0.20, 0.50, 0.50, 0.40, 0.0)
@@ -97,6 +97,49 @@ def test_a_missing_score_is_an_error_not_a_pass():
 
 def test_presets_can_only_tighten():
     assert PROOF.stricter(VerifierThresholds(0.1, 0.9)) == VerifierThresholds(0.60, 0.9)
+
+
+class OnlyAlone:
+    """Entails a passage only when it is the fact sentence by itself."""
+
+    def __init__(self, fact):
+        self.fact, self.asked = fact, []
+
+    async def entailment(self, passages, sentence):
+        self.asked.append(list(passages))
+        return [0.9 if p == self.fact else 0.1 for p in passages]
+
+
+class SameVector:
+    async def embed_queries(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
+FACT = "The pool closes in January."
+LONG = f"Breakfast starts at six. {FACT} Pets are welcome."
+
+
+async def checked(verifier, vector=(1.0, 0.0), sentence=f"{FACT[:-1]} [1]."):
+    passages = {1: Passage(1, LONG, vector)}
+    return await check_sentence(sentence, passages, SameVector(), LIMITS, verifier, PROOF)
+
+
+async def test_a_fact_among_other_sentences_is_found_sentence_by_sentence():
+    verifier = OnlyAlone(FACT)
+    assert (await checked(verifier)).passed
+    assert verifier.asked == [[LONG], ["Breakfast starts at six.", FACT, "Pets are welcome."]]
+
+
+async def test_no_sentence_that_entails_still_stops_the_answer():
+    assert (await checked(OnlyAlone("something else"))).code == "not_entailed"
+
+
+async def test_a_passage_that_passes_whole_or_is_too_far_is_not_split():
+    passing = OnlyAlone(LONG)
+    assert (await checked(passing)).passed
+    far = OnlyAlone(FACT)
+    assert (await checked(far, vector=(0.0, 1.0))).code == "meaning_too_far"
+    assert len(passing.asked) == len(far.asked) == 1
 
 
 # Running the model, with stand-ins

@@ -14,7 +14,9 @@ A sentence passes only if:
    passage never makes;
 6. one cited passage is both close enough in meaning (the cosine of the two vectors reaches the
    floor) and entails it (an entailment model's probability reaches its threshold), each for the
-   same language or for two languages. The same passage must pass both.
+   same language or for two languages. The same passage must pass both. A passage is scored
+   whole first; if no passage passes that way, each of its sentences is scored on its own, and
+   one of them may entail the sentence, because the small model can miss a fact among others.
 
 The entailment model is small and can be wrong, and it reports no contradiction of its own: if
 two cited passages disagree and one supports the sentence, it is sent. The prompt, and the
@@ -26,7 +28,7 @@ A failure stops the answer. The failed sentence is never sent.
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 
 from app.adapters.embedding_models import GroundingThresholds
@@ -36,6 +38,7 @@ from app.adapters.verifiers import Verifier
 from app.ingestion.normalize import normalize
 from app.rag.evidence import content_words, coverage
 from app.rag.language import ARABIC, LATIN, detect
+from app.rag.sentences import split
 
 MARK = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
@@ -303,6 +306,27 @@ def decide(
     return Verdict(False, code)
 
 
+async def by_sentence(
+    assessment: Assessment,
+    sentence: str,
+    passages: dict[int, Passage],
+    limits: GroundingThresholds,
+    verifier: Verifier,
+) -> Assessment:
+    """The assessment with each cited passage's best score: the whole of it, or any one of its
+    sentences. A passage below the cosine floor cannot pass, so it is not split."""
+    claim = without_marks(sentence)
+    best = []
+    for number, (cosine, same), whole in zip(
+        assessment.cited, assessment.meaning, assessment.entailment, strict=True
+    ):
+        parts = split(passages[number].text)
+        if cosine >= (limits.min_meaning if same else limits.min_meaning_cross) and parts:
+            whole = max(whole, *await verifier.entailment(parts, claim))
+        best.append(whole)
+    return replace(assessment, entailment=tuple(best))
+
+
 async def check_sentence(
     sentence: str,
     passages: dict[int, Passage],
@@ -311,4 +335,9 @@ async def check_sentence(
     verifier: Verifier,
     proof: VerifierThresholds,
 ) -> Verdict:
-    return decide(await assess(sentence, passages, embedder, verifier), limits, proof)
+    assessment = await assess(sentence, passages, embedder, verifier)
+    verdict = decide(assessment, limits, proof)
+    if verdict.code == "not_entailed":
+        finer = await by_sentence(assessment, sentence, passages, limits, verifier)
+        verdict = decide(finer, limits, proof)
+    return verdict

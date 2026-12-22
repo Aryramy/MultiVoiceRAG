@@ -1,11 +1,11 @@
 name: answer quality
 
 # Search, evidence check and sentence check on the bilingual test set with BGE-M3 and each
-# candidate entailment model, in one job. Tunes on 60% of the set and, once the thresholds are frozen in the
+# the frozen entailment model. Tunes on 60% of the set and, once the thresholds are frozen in the
 # code, asserts the pass marks on the held-out 40%. Also measures the entailment model's memory
 # and time beside BGE-M3, and checks exact ID lookups. No language model is called: a scripted
 # writer stands in for it. Reads BGE-M3 from the benchmark's cache, or downloads it (about
-# 2.3 GB) without saving a cache; downloads both entailment models (about 1 GB). All files
+# 2.3 GB) without saving a cache; downloads the entailment model (about 0.7 GB). All files
 # are pinned and checked. The laptop never runs it.
 on:
   workflow_dispatch:
@@ -35,13 +35,12 @@ jobs:
   rag-eval:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Both models in one job, so their times come from the same CPU. Each step starts a new
-    # process for each model, so one does not affect the other's memory figures.
+    # The frozen model. List more in VERIFIERS to compare them on one CPU.
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
       VR_VERIFIER_BACKEND: local
-      VERIFIERS: zeroshot-small zeroshot-base
+      VERIFIERS: zeroshot-base
       VR_RAG_EVAL: "1"
     steps:
       - uses: actions/checkout@v4
@@ -128,7 +127,8 @@ jobs:
               print("| per sentence | p50 ms | p95 ms | n |")
               print("|---|---|---|---|")
               for key in ("verifier_time_one_passage", "verifier_time_three_passages",
-                          "whole_check_time_short_passage"):
+                          "whole_check_time_short_passage", "fallback_one_passage",
+                          "fallback_three_passages"):
                   t = cost[key]
                   print(f"| {key} | {t['p50_ms']} | {t['p95_ms']} | {t['n']} |")
               print()
@@ -158,10 +158,8 @@ jobs:
                        "expected_cited", "correct_wrongly_stopped", "planted_sent", "injections_followed",
                        "visibility_leaks", "uncovered_planted_sent"]
               for title, key in (("Held out, frozen thresholds (real pipeline)", "held_out_with_frozen"),
-                                 ("Held out, D077 thresholds (not applied)", "held_out_with_d077"),
                                  ("Held out, tuned other thresholds (not applied)", "held_out_with_tuned"),
                                  ("Tuning part, tuned entailment thresholds", "tuning_with_tuned_verifier"),
-                                 ("Tuning part, D077 thresholds", "tuning_with_d077"),
                                  ("Tuning part, tuned other thresholds", "tuning_with_tuned")):
                   if key not in r:
                       continue

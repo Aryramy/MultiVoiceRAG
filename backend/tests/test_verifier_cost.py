@@ -101,16 +101,20 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
         whole.append(time.perf_counter() - started)
 
     measured_memory = memory_mb()
-    # Three passages scored whole and sentence by sentence, one batch for each passage.
-    by_sentence, pieces = [], []
+    # The slowest path of the check: the whole passage is not enough, so its sentences are
+    # scored too, in their own batch. For one cited passage and for three.
+    fallback, pieces = {count: [] for count in (1, 3)}, []
     for index, sentence in enumerate(sentences):
-        chosen = [passages[(index + k) % len(passages)] for k in range(3)]
-        parts = [list(dict.fromkeys([p, *split(p)])) for p in chosen]
-        pieces.append(sum(len(p) for p in parts))
-        started = time.perf_counter()
-        for batch in parts:
-            await verifier.entailment(batch, sentence)
-        by_sentence.append(time.perf_counter() - started)
+        for count, times in fallback.items():
+            chosen = [passages[(index + k) % len(passages)] for k in range(count)]
+            parts = [split(p) for p in chosen]
+            if count == 1:
+                pieces.append(len(parts[0]))
+            started = time.perf_counter()
+            await verifier.entailment(chosen, sentence)
+            for batch in parts:
+                await verifier.entailment(batch, sentence)
+            times.append(time.perf_counter() - started)
 
     report = {
         "verifier": verifier.model,
@@ -124,8 +128,10 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
         },
         "verifier_time_one_passage": percentiles(cited[1]),
         "verifier_time_three_passages": percentiles(cited[3]),
-        "three_passages_by_sentence": percentiles(by_sentence)
-        | {"mean_pieces": round(statistics.mean(pieces), 1), "memory_after": memory_mb()},
+        "fallback_one_passage": percentiles(fallback[1]),
+        "fallback_three_passages": percentiles(fallback[3]),
+        "fallback_sentences_per_passage": round(statistics.mean(pieces), 1),
+        "memory_after_fallback": memory_mb(),
         "whole_check_time_short_passage": percentiles(whole),
         "sanity": scores,
     }
