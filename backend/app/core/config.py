@@ -57,6 +57,16 @@ class SpeechBackend(StrEnum):
     PROVIDER = "provider"
 
 
+def local_worker_secret(data_dir: Path) -> str:
+    """Shared by the API and the voice worker on one laptop. A file of its own, because the
+    worker must never open the one with the master key."""
+    path = data_dir / "voice-worker.secret"
+    if not path.exists():
+        data_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip()
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VR_", env_file=ROOT / ".env", extra="ignore")
 
@@ -131,6 +141,17 @@ class Settings(BaseSettings):
     speech_seconds: float = Field(default=60, gt=0)
     speech_idle_seconds: float = Field(default=15, gt=0)
 
+    # Where browsers and the voice worker reach LiveKit, and its key pair. The defaults are the
+    # public ones of `livekit-server --dev`.
+    livekit_url: str = "ws://127.0.0.1:7880"
+    livekit_api_key: str = "devkey"
+    livekit_api_secret: SecretStr = SecretStr("secret")
+    # Lets the voice worker ask for waiting sessions. Created in data_dir on the laptop.
+    voice_worker_secret: SecretStr = SecretStr("")
+    # Open voice sessions at one time, on the whole instance, and the longest one.
+    voice_sessions_max: int = Field(default=10, ge=0)
+    voice_session_minutes: int = Field(default=30, gt=0)
+
     email_backend: EmailBackend = EmailBackend.FILE
     email_from: str = "no-reply@localhost"
     smtp_host: str = ""
@@ -156,6 +177,8 @@ class Settings(BaseSettings):
                 self.database_url = f"sqlite+aiosqlite:///{path}"
             if not (self.secret_key.get_secret_value() and self.master_key.get_secret_value()):
                 self._load_local_secrets()
+            if not self.voice_worker_secret.get_secret_value():
+                self.voice_worker_secret = SecretStr(local_worker_secret(self.data_dir))
         self._check_master_keys()
         return self
 
@@ -189,6 +212,12 @@ class Settings(BaseSettings):
             problems.append(
                 "VR_SPEECH_BACKEND=provider is required: simulated speech hears nothing"
             )
+        if not self.livekit_url.startswith("wss://"):
+            problems.append("VR_LIVEKIT_URL must be a wss address")
+        if self.livekit_api_key == "devkey" or len(self.livekit_api_secret.get_secret_value()) < 32:
+            problems.append("VR_LIVEKIT_API_KEY and a VR_LIVEKIT_API_SECRET of 32+ are required")
+        if len(self.voice_worker_secret.get_secret_value()) < 32:
+            problems.append("VR_VOICE_WORKER_SECRET must have at least 32 characters")
         if self.verifier_backend is not VerifierBackend.LOCAL:
             problems.append(
                 "VR_VERIFIER_BACKEND=local is required: the simulated one checks nothing"

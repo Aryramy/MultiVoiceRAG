@@ -58,6 +58,8 @@ flowchart LR
 - PostgreSQL, Qdrant, Valkey and SeaweedFS are never exposed to the internet.
 - Voice workers use the authenticated API and hold no database credentials and no customer keys. Audio goes through the API, which calls the speech providers: one more network step, so keys stay in one place.
 - If the voice server fails, text chat keeps working.
+- **Voice session:** the member's start makes a row and a room of its own. A worker takes waiting sessions with the worker secret, and gets a token for that one session: 5 minutes, renewed while the member still belongs to the workspace, 30 minutes at most. Room tokens open one room and last 2 minutes, to join. The LiveKit secret stays in the API.
+- **Worker connection:** one WebSocket per session, described in `app/voice/protocol.py`. Browsers are refused there. Each question looks up the member's role again. A lost connection counts as an interruption and ends the session.
 
 ### LiveKit ports on the voice server
 
@@ -125,6 +127,7 @@ erDiagram
 | `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
 | `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
 | `chat_settings`, `voice_settings` | T | answer model, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
+| `voice_sessions` | T | member, conversation, language, hash of the worker's token, expiry; the row exists only while the session is open |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted |
 | `answer_reports` | T | message, reporter, reason |
 | `usage_events` | T | user, kind, quantity, latency, provider |

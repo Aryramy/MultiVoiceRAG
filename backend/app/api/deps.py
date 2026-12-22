@@ -23,6 +23,7 @@ from app.core.users import SessionStrategy, UserManager
 from app.db.models import AccessToken, AuditLog, Membership, Role, User
 from app.db.session import Database, Scope, change_scope
 from app.rag.pipeline import Pipeline
+from app.voice.sessions import VoiceSessions
 from app.voice.speech import Voices
 
 COOKIE = "vr_session"
@@ -41,6 +42,7 @@ class Services:
     embedder: Embedder
     pipeline: Pipeline
     voices: Voices
+    voice_sessions: VoiceSessions
     # One untrusted file open at a time, for uploads and the worker together, to save memory.
     check_slot: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(1))
 

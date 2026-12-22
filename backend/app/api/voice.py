@@ -1,17 +1,22 @@
-"""The admin's choice of speech models. Voice stays off until both kinds are chosen."""
+"""The admin's choice of speech models, and members' voice sessions. Voice stays off until both
+kinds of model are chosen."""
 
-from typing import Annotated
+import uuid
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 
-from app.api.deps import Access, AdminDep
+from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
 from app.core.errors import fail
 from app.db.models import Provider, ProviderKey, VoiceSettings
 from app.providers import Capability, ProviderError
 from app.providers.gate import check_outside, current_workspace
 from app.providers.speech import usable
+from app.rag.answering import ConversationNotFound, own_conversation
+from app.voice.sessions import VoiceBusy, room_token
+from app.voice.speech import chosen_voice
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/voice", tags=["voice"])
 
@@ -129,3 +134,52 @@ async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSetting
         access.audit("voice_settings.gemini_paid_tier_confirmed", chosen.id)
     await access.session.commit()
     return await read_settings(access)
+
+
+# Sessions
+
+
+class SessionIn(BaseModel):
+    conversation_id: uuid.UUID | None = None
+    # The screen's language, for a reply to a question with no letters in it.
+    language: Literal["en", "ar"] = "en"
+
+
+class SessionOut(BaseModel):
+    id: uuid.UUID
+    # Where to join, and the token for this session's room. It must be used soon.
+    url: str
+    token: str
+
+
+@router.post("/sessions", status_code=201)
+async def start_session(body: SessionIn, access: MemberDep, services: ServicesDep) -> SessionOut:
+    """Opens a room and asks for a worker. Ends the session this member had before."""
+    try:
+        await chosen_voice(access.session)
+        if body.conversation_id is not None:
+            await own_conversation(access.session, access.user_id, body.conversation_id)
+    except ProviderError as error:
+        raise fail(409, error.code) from None
+    except ConversationNotFound:
+        raise fail(404, "not_found") from None
+    # Ends the read, so SQLite lets the session be written.
+    await access.session.commit()
+    try:
+        session_id = await services.voice_sessions.start(
+            access.workspace_id, access.user_id, body.language, body.conversation_id
+        )
+    except VoiceBusy:
+        raise fail(409, "voice_busy") from None
+    return SessionOut(
+        id=session_id,
+        url=services.settings.livekit_url,
+        token=room_token(services.settings, session_id, "member"),
+    )
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def end_session(session_id: uuid.UUID, access: MemberDep, services: ServicesDep) -> None:
+    await access.session.commit()
+    if not await services.voice_sessions.end(access.workspace_id, session_id, access.user_id):
+        raise fail(404, "not_found")
