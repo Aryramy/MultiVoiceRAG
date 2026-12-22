@@ -87,7 +87,7 @@ Embedded Qdrant allows one process at a time, so the local API and worker share 
 
 ## 4. Multi-tenant schema
 
-Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: everything except `presets`, `conversations` to `citations`, `answer_reports` and `usage_events`, which arrive with their phase. Rows below a document also carry the workspace in their foreign key, so they cannot point at another workspace's parent.
+Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: everything except `presets`, which arrive in Phase 6. Rows below a document also carry the workspace in their foreign key, so they cannot point at another workspace's parent.
 
 ```mermaid
 erDiagram

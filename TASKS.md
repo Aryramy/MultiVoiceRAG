@@ -117,7 +117,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 
 **Definition of Done**
 - [x] Every pass mark of D071 is met on the held-out part, including cross-language misleading at 0.90 (D085; small samples)
-- [ ] Added memory and latency are recorded and compatible with the Phase 5 voice budget (recorded, D085; the user has not judged them against the budget)
+- [x] Added memory and latency are recorded and judged against the Phase 5 voice budget (D085; the user kept the target and accepts that the slow case may miss it, D086)
 - [x] A same-language rare-term (ID) lookup set shows the score-based fusion keeps exact matches working
 
 ## Phase 5: Voice
