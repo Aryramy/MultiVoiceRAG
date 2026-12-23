@@ -186,6 +186,27 @@ jobs:
                         f"{cell('correct_wrongly_stopped')} | {cell('misleading_not_confirmed')} | "
                         + (", ".join(s["failed"]) or "none") + " |")
               print()
+              a = r.get("any_passage")
+              if a:
+                  print("#### Wrong sentences against any passage the model is given, tuning part "
+                        "(frozen thresholds; reported, not a pass mark)")
+                  print("| dir | wrong sentences | let through by one passage | only by several together |")
+                  print("|---|---|---|---|")
+                  for dr, c in a["counts"].items():
+                      print(f"| {dr} | {c['items']} | {c['one_passage']} | {c['only_together']} |")
+                  print()
+                  print("| item | kind | dir | one passage: doc (support, entailment) | together |")
+                  print("|---|---|---|---|---|")
+                  for x in a["items"]:
+                      one = "; ".join(f"{p['doc_id']} ({p['support']}, {p['entailment']})" for p in x["one_passage"])
+                      both = "; ".join(" + ".join(docs) for docs in x["together"])
+                      print(f"| {x['id']} | {x['kind']} | {x['direction']} | {one or '–'} | {both or '–'} |")
+                  print()
+                  if "any_passage_disagreements" in r:
+                      print(f"Compared with the real pipeline on both parts: {r['any_passage_choices_compared']} "
+                            "choices of citations; items that differ: "
+                            + (", ".join(r["any_passage_disagreements"]) or "none"))
+                      print()
               for key in [k for k in r if k.endswith("_failed")]:
                   print(f"- {key}: " + (", ".join(r[key]) or "none"))
               if "simulation_matches_pipeline" in r:
