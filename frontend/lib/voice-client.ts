@@ -50,7 +50,8 @@ export class VoiceClient {
   private hearing = false;
   /** An answer is being made or played. */
   private answering = false;
-  private playing = false;
+  /** From the end of a question to the end of its answer: a sound now could throw it away. */
+  private atStake = false;
   private closing = false;
   private ended = false;
   private tail: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +122,7 @@ export class VoiceClient {
     const meter = new AudioWorkletNode(context, "level-meter");
     meter.port.onmessage = ({ data }: MessageEvent<{ level: number; at: number }>) => {
       if (this.closing || !this.workerCame || this.mode !== "hands_free") return;
-      const change = this.detector.hear(data.level, data.at, this.playing);
+      const change = this.detector.hear(data.level, data.at, this.atStake);
       if (change === "start") this.speechStarted();
       else if (change === "end") this.speechEnded();
     };
@@ -171,8 +172,9 @@ export class VoiceClient {
   }
 
   private told(message: VoiceMessage): void {
-    if (message.type === "say") this.playing = true;
-    if (["not_heard", "failed", "stopped", "done"].includes(message.type)) this.playing = false;
+    // A late `done` of an answer that was cut short can come after the next question.
+    if (message.type === "say") this.atStake = true;
+    if (["not_heard", "failed", "stopped", "done"].includes(message.type)) this.atStake = false;
     if (message.type === "not_heard" || message.type === "done") {
       this.answering = false;
       this.settled?.();
@@ -189,7 +191,7 @@ export class VoiceClient {
 
   private speechStarted(): void {
     this.hearing = true;
-    this.playing = false;
+    this.atStake = false;
     this.tell("speech_start");
     this.events.onHearing(true);
   }
@@ -197,7 +199,7 @@ export class VoiceClient {
   private speechEnded(): void {
     if (!this.hearing) return;
     this.hearing = false;
-    this.answering = true;
+    this.answering = this.atStake = true;
     this.tell("speech_end");
     this.events.onHearing(false);
   }
@@ -243,7 +245,7 @@ export class VoiceClient {
 
   /** Stops the answer without asking anything new. */
   interrupt(): void {
-    this.playing = false;
+    this.atStake = false;
     this.tell("interrupt");
   }
 

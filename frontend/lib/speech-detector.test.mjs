@@ -25,7 +25,7 @@ const speech = (at) => (at % 200 < 40 ? 0.004 : 0.08);
 test("speech starts soon enough for its first word, and ends after a pause", () => {
   const changes = play([[1000, 0.002], [2000, speech], [2000, 0.002]]);
   assert.deepEqual(changes.map(([name]) => name), ["start", "end"]);
-  // The worker keeps 500 ms from before the start. Dips delay it, but not by that much.
+  // The worker keeps 800 ms from before the start. Dips delay it, but not by that much.
   assert.ok(changes[0][1] - 1000 < 300, `started after ${changes[0][1] - 1000} ms`);
   const pause = changes[1][1] - 3000;
   assert.ok(pause >= 660 && pause <= 760, `ended after ${pause} ms`);
@@ -60,9 +60,17 @@ test("steady noise that starts suddenly becomes the background, and speech over 
 
 test("a faint echo of the answer does not interrupt it, but a voice does", () => {
   assert.deepEqual(play([[500, 0.002], [3000, 0.015]], { answering: true }), []);
-  const voice = play([[500, 0.002], [1000, 0.1]], { answering: true });
+  const voice = play([[500, 0.002], [1000, speech]], { answering: true });
   assert.equal(voice[0][0], "start");
-  assert.ok(voice[0][1] - 500 < 400, "within what the worker keeps");
+  assert.ok(voice[0][1] - 500 < 600, "well within what the worker keeps");
+});
+
+test("a cough, a breath or typing does not throw an answer away", () => {
+  assert.deepEqual(play([[500, 0.002], [340, 0.3], [2000, 0.002]], { answering: true }), []);
+  const coughs = [[500, 0.002], [300, 0.3], [200, 0.002], [300, 0.3], [2000, 0.002]];
+  assert.deepEqual(play(coughs, { answering: true }), []);
+  const typing = (at) => (at % 160 < 60 ? 0.2 : 0.004);
+  assert.deepEqual(play([[500, 0.002], [5000, typing]], { answering: true }), []);
 });
 
 test("speaking for a very long time ends before the API's limit", () => {

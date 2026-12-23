@@ -5,11 +5,14 @@
  * Loudness comes after the browser's own noise and echo filters.
  */
 
-/** The voice worker keeps the last 500 ms before it is told that speech started, so a start must
+/** The voice worker keeps the last 800 ms before it is told that speech started, so a start must
  * be reported well within that, or the first word is cut. */
 const START_MS = 120;
-/** While an answer is playing, some of it can come back through the microphone. */
-const START_OVER_ANSWER_MS = 240;
+/** From the end of a question to the end of its answer, a start throws the answer away. So a cough
+ * or a key press must not count, and speech, which has short dips, still must. */
+const START_OVER_ANSWER_MS = 400;
+const LONGEST_DIP_MS = 100;
+const LOUD_SHARE = 0.7;
 /** Silence that ends a question. Longer cuts fewer slow speakers off, and delays every answer. */
 const END_MS = 700;
 /** The API refuses more than 60 seconds. */
@@ -30,11 +33,16 @@ export class SpeechDetector {
   speaking = false;
   private recent: { at: number; level: number }[] = [];
   private loudSince: number | null = null;
+  private loudFor = 0;
+  private before = 0;
   private lastLoud = 0;
   private startedAt = 0;
 
-  /** `at` is in milliseconds and only goes up. `answering`: an answer is being played. */
+  /** `at` is in milliseconds and only goes up. `answering`: an answer is being made or
+   * played. */
   hear(level: number, at: number, answering: boolean): SpeechChange {
+    const step = at - this.before;
+    this.before = at;
     this.recent.push({ at, level });
     while (this.recent[0].at < at - BACKGROUND_MS) this.recent.shift();
     const background = this.recent.reduce((low, r) => Math.min(low, r.level), Infinity);
@@ -49,11 +57,17 @@ export class SpeechDetector {
       return "end";
     }
     if (level < needed) {
-      this.loudSince = null;
+      if (!answering || at - this.lastLoud > LONGEST_DIP_MS) this.loudSince = null;
       return null;
     }
-    this.loudSince ??= at;
-    if (at - this.loudSince < (answering ? START_OVER_ANSWER_MS : START_MS)) return null;
+    this.lastLoud = at;
+    if (this.loudSince === null) {
+      this.loudSince = at;
+      this.loudFor = 0;
+    } else this.loudFor += step;
+    const length = at - this.loudSince;
+    if (length < (answering ? START_OVER_ANSWER_MS : START_MS)) return null;
+    if (this.loudFor < length * LOUD_SHARE) return null;
     this.speaking = true;
     this.startedAt = at;
     this.lastLoud = at;

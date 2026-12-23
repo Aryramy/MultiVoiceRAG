@@ -134,13 +134,13 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [x] Voice worker connected to the voice turn through the API, with short-lived workspace tokens and one room per session
 
 **5C: Browser and real conversations**
-- [ ] Hands-free, push-to-talk and noise filtering (built and tested in a browser with test tones, D096; recorded speech with real providers works, F018; a real microphone and real noise still to be tested)
+- [x] Hands-free, push-to-talk and noise filtering (D096, D097; hands-free works with a real microphone and headphones, F022. Not tested: push-to-talk with a real voice, a noisy room, loudspeakers)
 - [x] "Beta" label on Arabic voice (settings screen and voice screen)
 - [x] Latency per stage, typical and 95th percentile, with the user's keys (F018: the target is missed)
 - [x] (F020: 78 of 80 refused, the other two were a fair answer; no extra check proposed) With a real model, test questions that are close to a document's topic but not answered by it, in English and Arabic. The app must refuse. First case: the document gives only the clinic's opening hours and parking price; the question is "Where is the Northwind clinic located?". If off-topic answers get through, propose a check that the answer fits the question
 
 **Definition of Done**
-- [ ] A full conversation works from the laptop in both languages
+- [x] A full conversation works from the laptop in both languages (F022: the user, real microphone, real Gemini)
 - [x] Latency is measured and compared with the target (F018: about 5.8 s typical against 2 s, without the real search and sentence check)
 - [x] The Phase 4 grounding tests pass through the voice path (`test_voice.py`, simulated speech and scripted models)
 - [x] Interruption stops audio and generation (tested over a real LiveKit server and in a browser, with fake speech)

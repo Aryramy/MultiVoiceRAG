@@ -382,7 +382,7 @@ async def test_sound_from_just_before_the_start_message_is_kept(stage):
     # The sound that arrives after the end message belongs to the question too.
     room.on_audio(second[:3200])
     await until(lambda: lengths)
-    assert lengths == [len(second) // 2 + 3200]
+    assert lengths == [int(len(second) * worker.BEFORE_SPEECH_SECONDS) + 3200]
 
 
 # Ends
