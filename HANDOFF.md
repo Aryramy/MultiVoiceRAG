@@ -4,12 +4,12 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-23
-- **Phase:** 5C is half done on the branch `phase-5c-browser-voice`: the voice screen is built, and the user has spoken with it in both languages (F022), committed locally. Not pushed, no pull request yet
-- **Open in 5C:** the pull request. Latency misses the target; the user accepted that for now (D098)
+- **Phase:** 6 (lean admin) is in progress on the branch `phase-6-lean-admin`. 5C is finished and merged (pull request 11, 2026-12-23, all 7 GitHub checks passed)
+- **Voice speed:** misses the target; the user accepted that for now (D098)
 - **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in 5C
 - **Rule:** `AGENTS.md`, open source only. New approved exception: FFmpeg inside the `livekit` package (D091)
 
-## Built in 5C so far
+## Built in 5C
 - `frontend/components/voice-panel.tsx`, inside the chat page: start and end, hands-free, push-to-talk, stop, Arabic "beta" label
 - `frontend/lib/voice-client.ts`: the only frontend file that uses LiveKit. `speech-detector.ts`: when speech starts and ends (D096, D097). `public/level-meter.js`: loudness, in the audio thread
 - `npm test` for the detector, with Node's own test runner, also in GitHub Actions
@@ -24,7 +24,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Laptop, browser | Before D097: in the built-in browser with test tones, a real LiveKit server and simulated answers. English and Arabic questions, refusal, speaking over an answer (silent after 341 and 355 ms, detection included), stop (65 ms), noise only, blocked and missing microphone, worker stopped, no worker, phone width. One bug found and fixed (B011) |
 | Real providers | Paid Gemini calls in a separate test workspace, invented documents. Latency per stage (F018), daily speech limit (F019), near-topic questions: 78 of 80 refused and one fair answer twice (F020) |
 | Real conversation | The user, Chrome, headphones, English and Arabic: works; hands-free stopped by itself (B012), fixed and tried again |
-| GitHub Actions | Not run on this branch |
+| GitHub Actions | All 7 checks passed on pull request 11 |
 
 ## Not tested
 - A noisy room, echo from loudspeakers and push-to-talk with a real voice; OpenAI and OpenRouter speech; latency with the real search and sentence check
@@ -32,11 +32,10 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - The worker started by hand against `var/`: tests used their own database
 
 ## Waiting on the user
-- Approval to push the branch and open the pull request
 - `var/` still needs a backup, the migration and a reindex before use. Project rules stop Claude from reading it, so the user runs the backup
 
 ## Next Exact Task
-Finish 5C on the same branch: push, open the pull request, and read GitHub Actions. The user merges. The recorded near-topic replies need no run in GitHub Actions: the model refused them itself, and the one answer it gave is fair (F020). Paid calls beyond the approved $3 need a new approval.
+Build Phase 6 as approved on 2026-12-23. Paid calls need a new approval.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
