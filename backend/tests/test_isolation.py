@@ -27,6 +27,7 @@ from app.db.models import (
     OcrSettings,
     OcrUsage,
     Page,
+    Preset,
     Provider,
     ProviderKey,
     Role,
@@ -135,6 +136,7 @@ async def two(database):
             session.add_all(
                 [
                     ChatSettings(),
+                    Preset(),
                     VoiceSettings(stt_provider=Provider.OPENAI.value, stt_model="x"),
                     VoiceSession(user_id=user_id, language="en", expires_at=now, ends_at=now),
                     UsageEvent(user_id=user_id, kind="question"),
@@ -385,6 +387,7 @@ async def test_postgres_blocks_access_without_app_filters(database, two):
         "UPDATE messages SET text = 'changed'",
         "UPDATE citations SET document_id = gen_random_uuid()",
         "UPDATE answer_reports SET reason = 'other'",
+        "UPDATE answer_reports SET note = 'x', reviewed_at = now()",
         "UPDATE usage_events SET quantity = 0",
         "DELETE FROM usage_events",
         "INSERT INTO messages (id, workspace_id, conversation_id, role, text, language, source,"

@@ -16,6 +16,8 @@ class Verifier(Protocol):
     model: str
     # None: not tuned for answering; questions are then refused.
     thresholds: VerifierThresholds | None
+    # None: strict grounding is not offered with this model.
+    strict: VerifierThresholds | None
 
     async def entailment(self, passages: list[str], sentence: str) -> list[float]:
         """For each passage, the probability that it entails the sentence."""
@@ -27,6 +29,7 @@ class SimulatedVerifier:
 
     model = "simulated"
     thresholds = VerifierThresholds(0.5, 0.5)
+    strict = VerifierThresholds(0.8, 0.8)
 
     async def entailment(self, passages: list[str], sentence: str) -> list[float]:
         return [1.0] * len(passages)
@@ -51,7 +54,7 @@ class LocalOnnxVerifier:
     ) -> None:
         self.spec = spec
         self.model = spec.name
-        self.thresholds = spec.thresholds
+        self.thresholds, self.strict = spec.thresholds, spec.strict
         self._folder = model_folder(directory, spec)
         self._threads, self._max_tokens = threads, max_tokens
         self._loaded: tuple[Any, Any, list[str], list[str]] | None = None

@@ -11,6 +11,7 @@ import {
   type CitationView,
   type Conversation,
   type ConversationWithMessages,
+  type Preset,
   reportReasons,
   streamAnswer,
 } from "@/lib/api";
@@ -45,6 +46,7 @@ export function Chat({ id }: { id: string }) {
   const [question, setQuestion] = useState("");
   const [streamError, setStreamError] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [preset, setPreset] = useState<Preset | null>(null);
   const stopper = useRef<AbortController | null>(null);
   const spoken = useRef<{ turn: number; conversation: string | null }>({
     turn: 0,
@@ -66,6 +68,12 @@ export function Chat({ id }: { id: string }) {
   useEffect(() => {
     void run(loadList);
   }, [loadList, run]);
+  useEffect(() => {
+    // Without it the chat still works, only plainer.
+    api<Preset>("GET", `/workspaces/${id}/preset`)
+      .then(setPreset)
+      .catch(() => undefined);
+  }, [id]);
   useEffect(() => () => stopper.current?.abort(), []);
 
   const ask = async (event: FormEvent) => {
@@ -184,8 +192,34 @@ export function Chat({ id }: { id: string }) {
         </ul>
       </section>
       <section>
-        <h2>{t("chat")}</h2>
+        <h2>{preset?.[`name_${locale}`] || t("chat")}</h2>
+        {preset?.[`welcome_${locale}`] && (
+          <p className="text">{preset[`welcome_${locale}`]}</p>
+        )}
         <p className="muted">{t("chatIntro")}</p>
+        {preset?.[`disclaimer_${locale}`] && (
+          <p className="disclaimer">{preset[`disclaimer_${locale}`]}</p>
+        )}
+        {!active && !live && preset && preset[`starters_${locale}`].length > 0 && (
+          <ul className="starters" aria-label={t("starters")}>
+            {preset[`starters_${locale}`].map((starter, index) => (
+              <li key={index}>
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    // Only fills the box, so a click never spends a question.
+                    setQuestion(starter);
+                    document.getElementById(questionId)?.focus();
+                  }}
+                >
+                  {starter}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <ErrorText code={error} />
         {active?.messages.map((message) => (
           <Message key={message.id} message={message} workspaceId={id} />

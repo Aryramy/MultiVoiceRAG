@@ -38,6 +38,7 @@ from app.adapters.embeddings import Embedder, build_embedder, current_space
 from app.adapters.files import FileStore, build_files
 from app.adapters.ocr import PROMPT_VERSION, OcrReaders, PageText, build_ocr
 from app.adapters.vector_store import Point, VectorStore, build_vector_store, vector_id
+from app.core import limits
 from app.core.config import Settings
 from app.core.crypto import SecretBox, build_box
 from app.core.safe_http import SafeClient
@@ -200,13 +201,20 @@ class Worker:
             await self._fail(session, lease, error.code)
             return
         seconds = self.settings.ingestion_lease_seconds
-        async with fenced(session, lease, seconds, total_pages=total):
-            await session.execute(
-                update(DocumentVersion)
-                .where(DocumentVersion.id == version.id)
-                .values(state=VersionState.PROCESSING.value, page_count=total)
-                .execution_options(synchronize_session=False)
-            )
+        try:
+            async with fenced(session, lease, seconds, total_pages=total):
+                # Checked once, when the pages are first known: a limit lowered later must not
+                # stop a file already taken in.
+                if version.page_count is None:
+                    await limits.take_turn(session)
+                    if total > await limits.page_room(session, document.id):
+                        raise ParseFailed("page_limit_reached")
+                await self._set_version(
+                    session, version.id, state=VersionState.PROCESSING.value, page_count=total
+                )
+        except ParseFailed as error:
+            await self._fail(session, lease, error.code)
+            return
 
         first, batches = lease.next_page, 0
         while first <= total:

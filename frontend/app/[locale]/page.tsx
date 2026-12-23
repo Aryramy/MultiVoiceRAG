@@ -41,6 +41,8 @@ type OperatorWorkspace = {
   allowed_providers: Provider[] | null;
   strict_local_only: boolean;
   ocr_pages_per_month: number;
+  page_limit: number;
+  member_limit: number;
 };
 
 function Limits({
@@ -62,6 +64,8 @@ function Limits({
           await api("PATCH", `/operator/workspaces/${workspace.id}`, {
             strict_local_only: "strict_local_only" in values,
             ocr_pages_per_month: Number(values.ocr_pages_per_month),
+            page_limit: Number(values.page_limit),
+            member_limit: Number(values.member_limit),
           });
           await reload();
           setDone(true);
@@ -86,6 +90,27 @@ function Limits({
           defaultValue={workspace.ocr_pages_per_month}
           code
         />
+        <Field
+          name="page_limit"
+          label={t("pageLimit")}
+          type="number"
+          min={0}
+          max={1000000}
+          step={1}
+          defaultValue={workspace.page_limit}
+          code
+        />
+        <Field
+          name="member_limit"
+          label={t("memberLimit")}
+          type="number"
+          min={1}
+          max={10000}
+          step={1}
+          defaultValue={workspace.member_limit}
+          code
+        />
+        <p className="muted">{t("limitsHint")}</p>
       </Form>
       <p role="status">{done && t("saved")}</p>
     </details>

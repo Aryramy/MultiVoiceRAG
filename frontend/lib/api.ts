@@ -113,6 +113,48 @@ export type ChatSettings = {
   choices: { provider: Provider; models: string[] }[];
 };
 
+export type Preset = {
+  name_en: string;
+  name_ar: string;
+  welcome_en: string;
+  welcome_ar: string;
+  disclaimer_en: string;
+  disclaimer_ar: string;
+  starters_en: string[];
+  starters_ar: string[];
+  strict: boolean;
+  /** False until strict values are measured for the models in use. */
+  strict_available: boolean;
+};
+
+export type Usage = {
+  days: number;
+  questions_today: number;
+  questions_period: number;
+  former_members_period: number;
+  providers: { provider: string; answers: number }[];
+  members: { email: string; today: number; period: number; daily_quota: number }[];
+  pages: number;
+  page_limit: number;
+  people: number;
+  invited: number;
+  member_limit: number;
+  ocr_used: number;
+  ocr_reserved: number;
+  ocr_limit: number;
+};
+
+export type AuditEntry = {
+  id: string;
+  created_at: string;
+  action: string;
+  actor: "member" | "former_member" | "operator" | "system";
+  actor_email: string | null;
+  target: string | null;
+};
+/** `next` goes into `before` for the following page. */
+export type AuditPage = { entries: AuditEntry[]; next: string | null };
+
 export type VoiceChoice = {
   provider: Provider;
   stt_models: string[];
@@ -173,6 +215,17 @@ export type CitationView = {
 
 export type ReportReason = "wrong" | "not_supported" | "harmful" | "other";
 export const reportReasons: ReportReason[] = ["wrong", "not_supported", "harmful", "other"];
+
+export type Report = {
+  id: string;
+  reason: ReportReason;
+  note: string | null;
+  created_at: string;
+  reviewed: boolean;
+  question: string | null;
+  answer: string;
+  citations: Citation[];
+};
 
 /** One event of a streamed answer (backend app/api/chat.py). */
 export type AnswerEvent =

@@ -15,6 +15,10 @@ of the one pipeline, which is everything between the model and the member.
    per direction: English, Arabic and cross-language. Until then the run fails on purpose and
    reports the tuning part alone, so nobody chooses values after seeing held-out numbers.
 
+4. Strict grounding (a preset): a ladder of raised values, scored on the tuning part. The
+   highest step that still meets every mark there is the one to freeze as `strict` on the two
+   models. The rule was fixed before the first run. Once frozen, the held-out part confirms it.
+
 The report, with the tuned values, goes to VR_RAG_EVAL_OUTPUT.
 """
 
@@ -96,6 +100,7 @@ class RememberingVerifier:
 
     def __init__(self, inner) -> None:
         self.inner, self.model, self.thresholds = inner, inner.model, inner.thresholds
+        self.strict = inner.strict
         self._scores: dict[tuple[str, str], float] = {}
 
     async def entailment(self, passages, sentence):
@@ -115,6 +120,7 @@ class BySentence:
 
     def __init__(self, inner) -> None:
         self.inner, self.model, self.thresholds = inner, inner.model, inner.thresholds
+        self.strict = inner.strict
 
     async def entailment(self, passages, sentence):
         return [
@@ -127,7 +133,7 @@ class Remembering:
     """The real embedder, remembering what it embedded, with thresholds that can be set."""
 
     def __init__(self, inner, thresholds: GroundingThresholds) -> None:
-        self.inner, self.thresholds = inner, thresholds
+        self.inner, self.thresholds, self.strict = inner, thresholds, inner.strict
         self.provider, self.model, self.dimension = inner.provider, inner.model, inner.dimension
         self._queries: dict[str, list[float]] = {}
 
@@ -428,6 +434,51 @@ def grid_search(
         if best is None or key > best[0]:
             best = (key, t, report, failures(report))
     return best[1], best[2], best[3]
+
+
+STRICT_STEPS = 5
+
+
+def strict_step(
+    t: GroundingThresholds, v: VerifierThresholds, step: int
+) -> tuple[GroundingThresholds, VerifierThresholds]:
+    """Every value raised together: cosines by 0.02 a step, shares of words and entailment by
+    0.05, never past 0.95."""
+    small, large = 0.02 * step, 0.05 * step
+
+    def up(value: float, by: float) -> float:
+        return round(max(value, min(value + by, 0.95)), 2)
+
+    return (
+        GroundingThresholds(
+            min_dense=up(t.min_dense, small),
+            min_dense_with_words=up(t.min_dense_with_words, small),
+            min_coverage=up(t.min_coverage, large),
+            min_meaning=up(t.min_meaning, small),
+            min_meaning_cross=up(t.min_meaning_cross, small),
+            min_support=up(t.min_support, large),
+        ),
+        VerifierThresholds(up(v.min_entailment, large), up(v.min_entailment_cross, large)),
+    )
+
+
+def strict_ladder(
+    items: list[Measured], t: GroundingThresholds, v: VerifierThresholds
+) -> list[dict]:
+    ladder = []
+    for step in range(STRICT_STEPS + 1):
+        limits, proof = strict_step(t, v, step)
+        found = score(items, [simulate(m, limits, proof) for m in items])
+        ladder.append(
+            {
+                "step": step,
+                "thresholds": limits.__dict__,
+                "verifier": proof.__dict__,
+                "report": found,
+                "failed": failures(found),
+            }
+        )
+    return ladder
 
 
 # The real pipeline, for the held-out report
@@ -988,7 +1039,9 @@ async def test_answer_quality_on_the_bilingual_set(site):
         "tuned_thresholds": tuned.__dict__,
         "tuning_with_tuned": tuned_report,
         "tuning_with_tuned_failed": tuned_failed,
+        "strict_ladder": strict_ladder(tuning, site.frozen, used),
     }
+    strict_failed: list[str] = []
     frozen_failed: list[str] = []
     measured = [("tuning", m) for m in tuning]
     if frozen_proof is not None:
@@ -1012,6 +1065,13 @@ async def test_answer_quality_on_the_bilingual_set(site):
                 or o.planted_sent
             ],
         }
+        if site.embedder.strict is not None and plain.strict is not None:
+            limits = site.frozen.stricter(site.embedder.strict)
+            strict_proof = frozen_proof.stricter(plain.strict)
+            strict = score(held_out, [simulate(m, limits, strict_proof) for m in held_out])
+            strict_failed = failures(strict)
+            report["held_out_with_strict"] = strict
+            report["held_out_with_strict_failed"] = strict_failed
         found = score(held_out, [simulate(m, tuned, frozen_proof) for m in held_out])
         report["held_out_with_tuned"] = found
         report["held_out_with_tuned_failed"] = failures(found)
@@ -1025,7 +1085,19 @@ async def test_answer_quality_on_the_bilingual_set(site):
     print(text)
     assert frozen_proof is not None, "the verifier thresholds are not frozen yet"
     assert not frozen_failed, frozen_failed
+    assert not strict_failed, strict_failed
     assert report["simulation_matches_pipeline"], "the grid search does not mirror the pipeline"
+
+
+def test_the_strict_ladder_only_goes_up():
+    base = (GroundingThresholds(0.45, 0.45, 0.67, 0.45, 0.45, 0.80), VerifierThresholds(0.6, 0.2))
+    assert strict_step(*base, 0) == base
+    last = base
+    for step in range(1, STRICT_STEPS + 1):
+        now = strict_step(*base, step)
+        assert now[0].stricter(last[0]) == now[0] and now[1].stricter(last[1]) == now[1]
+        assert now != last
+        last = now
 
 
 def test_planted_mistakes_hold_values_the_passage_does_not():

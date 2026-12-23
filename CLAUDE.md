@@ -74,7 +74,7 @@ Folders marked * arrive in a later phase.
 | Path | Contents |
 |---|---|
 | `backend/app/api/` | HTTP routes |
-| `backend/app/core/` | Settings, sign-in, encryption, key rotation, SSRF-safe client |
+| `backend/app/core/` | Settings, sign-in, workspace limits, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
 | `backend/app/adapters/` | Email and file storage now; queue, vector store and OCR later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |

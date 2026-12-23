@@ -25,7 +25,7 @@ from app.api.deps import (
     ThrottleDep,
     client_address,
 )
-from app.core import two_step
+from app.core import limits, two_step
 from app.core.errors import fail
 from app.core.invitations import consume, find_invitation, workspace_of
 from app.core.users import NewUser, PasswordSignIn, UserManager
@@ -269,6 +269,14 @@ async def accept_invitation(
     await change_scope(session, Scope(workspace_id=workspace_id))
     invitation = await find_invitation(session, body.token)
 
+    # Before an account is made for someone who then could not join.
+    if await limits.members(session) >= await limits.member_limit(session):
+        joined = current and await session.scalar(
+            select(Membership.id).where(Membership.user_id == current.user.id)
+        )
+        if not joined:
+            raise fail(409, "member_limit_reached")
+
     new_account = False
     if current and current.next_step is None and current.user.email.lower() == invitation.email:
         user = current.user
@@ -290,10 +298,17 @@ async def accept_invitation(
             raise fail(409, "sign_in_first") from None
         new_account = True
 
+    await limits.take_turn(session)
     await consume(session, invitation)
     existing = await session.scalar(select(Membership).where(Membership.user_id == user.id))
     if existing is None:
         session.add(Membership(workspace_id=workspace_id, user_id=user.id, role=invitation.role))
+        await session.flush()
+        if await limits.members(session) > await limits.member_limit(session):
+            # Someone took the last place a moment ago. The invitation stays open, and an
+            # account just made can sign in and use it when there is room.
+            await session.rollback()
+            raise fail(409, "member_limit_reached")
     session.add(
         AuditLog(
             workspace_id=workspace_id,

@@ -28,6 +28,8 @@ class Embedder(Protocol):
     dimension: int
     # None: not tuned for answering; questions are then refused.
     thresholds: GroundingThresholds | None
+    # None: strict grounding is not offered with this model.
+    strict: GroundingThresholds | None
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Passages to be searched."""
@@ -52,6 +54,14 @@ class FakeEmbedder:
         min_meaning=0.45,
         min_meaning_cross=0.45,
         min_support=0.60,
+    )
+    strict = GroundingThresholds(
+        min_dense=0.60,
+        min_dense_with_words=0.45,
+        min_coverage=0.75,
+        min_meaning=0.60,
+        min_meaning_cross=0.60,
+        min_support=0.80,
     )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -95,7 +105,7 @@ class LocalOnnxEmbedder:
         self.spec = spec
         self.model = spec.name
         self.dimension = spec.dimension
-        self.thresholds = spec.thresholds
+        self.thresholds, self.strict = spec.thresholds, spec.strict
         self._folder = model_folder(directory, spec)
         self._threads, self._batch_size, self._max_tokens = threads, batch_size, max_tokens
         self._loaded: tuple[Any, Any, list[str], list[str]] | None = None
