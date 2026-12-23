@@ -39,7 +39,7 @@ paths:
 
 ## Sign-in
 - Use the chosen library. Do not write password hashing or session handling by hand.
-- Admins must complete two-step sign-in. Limit repeated attempts. Invitation and reset links expire and work once.
+- Admins sign in with email and password only (no two-step sign-in or TOTP). Limit repeated attempts. Invitation and reset links expire and work once.
 - Removing a member or changing their role takes effect immediately.
 
 ## Logs
