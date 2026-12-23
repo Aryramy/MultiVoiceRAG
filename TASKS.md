@@ -148,7 +148,7 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 
 ## Phase 6: Lean admin
 - [x] Documents, users, roles and quotas
-- [x] One editable preset per workspace (D099; strict answers wait for measured values, D100)
+- [x] One editable preset per workspace (D099; strict answers were measured and stay off, D103)
 - [x] Basic usage and audit log
 - [x] Reported answers
 - [x] Operator screen to create workspaces and set limits (D101)

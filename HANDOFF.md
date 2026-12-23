@@ -4,8 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-23
-- **Phase:** 6 (lean admin) is built on the branch `phase-6-lean-admin`, committed on the laptop. Not pushed, no pull request yet
-- **Strict answers:** built but not available with the real models until their values are measured (D100)
+- **Phase:** 6 (lean admin) is finished in pull request 12, waiting for the user's merge. All 9 GitHub checks passed on commit `96d8216`
+- **Strict answers:** built, measured and switched off: no stricter step met every mark (D103)
 - **Voice speed:** misses the target; the user accepted that for now (D098)
 - **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in Phase 6
 - **Rule:** `AGENTS.md`, open source only. No package was added in Phase 6
@@ -24,20 +24,19 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 | Laptop, migration | SQLite: up to `0008`, down to `0007`, up again |
 | Laptop, frontend | lint, typecheck, build and 9 detector tests pass |
 | Laptop, browser | Every admin and operator page in English and Arabic (F023) |
-| GitHub Actions | Not run for Phase 6 |
+| GitHub Actions | All 9 checks passed. Backend 1018 passed, 16 skipped, with PostgreSQL. `answer quality`: the normal values still meet every mark |
 
 ## Not tested
-- Migration `0008`, its row-level security and the limits under simultaneous requests on PostgreSQL: GitHub Actions only
-- Strict answers with the real models
+- Wrong sentences against every passage the model could cite: the test tries only one (F025)
 - The client role in a browser (tests only); phone width of the chat, documents, settings, assistant and operator pages
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- Approval to push the branch and open the pull request; then the merge
+- The merge of pull request 12
 - `var/` needs a backup, the migration and a reindex before use. Do all three once, after Phase 6 is merged. Project rules stop Claude from reading `var/`, so the user runs them; give the exact commands then
 
 ## Next Exact Task
-Push `phase-6-lean-admin` after the user's approval and open the pull request. Read the strict steps from `answer quality`, and freeze values only by the rule in D100. After the merge: the `var/` commands, then plan Phase 7.
+After the merge: give the user the `var/` commands, close the test gap of F025 in its own small pull request, then plan Phase 7.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
