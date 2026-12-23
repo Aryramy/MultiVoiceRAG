@@ -1,16 +1,30 @@
 {
   "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "PowerShell(git *)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python.exe *)",
+      "PowerShell(npm.cmd --prefix frontend *)",
+      "PowerShell(robocopy *)",
+      "PowerShell(Compress-Archive *)"
+    ],
     "deny": [
       "Read(./**/.env)",
       "Read(./**/.env.local)",
       "Read(./**/.env.production)",
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
+      "Read(./var/**/*key*)",
+      "Read(./var/**/*secret*)",
+      "Read(./var/**/*token*)",
+      "Read(./var/**/*master*)",
+      "Grep(./var/**/*key*)",
+      "Grep(./var/**/*secret*)",
+      "Grep(./var/**/*master*)",
       "Read(./.venv/**)",
       "Read(./**/node_modules/**)",
       "Read(./**/.next/**)",
       "Read(./**/__pycache__/**)",
-      "Read(./var/**)",
       "Read(./**/uploads/**)",
       "Read(./**/qdrant_storage/**)",
       "Read(./**/logs/**)",
