@@ -3,7 +3,7 @@
 import uuid
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.db.models import AccessToken, User
 
@@ -20,7 +20,7 @@ async def test_invited_people_get_the_right_role(world, operator):
     client = await world.join(boss, workspace, "client")
 
     me = (await client.http.get("/api/auth/me")).json()
-    assert me["next_step"] is None
+    assert set(me) == {"email", "operator", "workspaces"}
     assert me["workspaces"] == [{"id": workspace, "name": "عيادة النور", "role": "client"}]
     members = (await boss.http.get(f"/api/workspaces/{workspace}/members")).json()
     assert {m["email"]: m["role"] for m in members} == {
@@ -85,8 +85,12 @@ async def test_removal_and_role_changes_apply_at_once(world, operator):
     assert (
         await boss.http.patch(f"{base}/members/{member_id}", json={"role": "admin"})
     ).status_code == 204
-    answer = await person.http.get(base)
-    assert (answer.status_code, answer.json()["detail"]) == (403, "two_step_setup")
+    # The same session, with no further step.
+    assert (await person.http.get(f"{base}/members")).status_code == 200
+    assert (
+        await boss.http.patch(f"{base}/members/{member_id}", json={"role": "client"})
+    ).status_code == 204
+    assert (await person.http.get(f"{base}/members")).status_code == 403
 
     assert (await boss.http.delete(f"{base}/members/{member_id}")).status_code == 204
     assert (await person.http.get(base)).status_code == 404
@@ -101,43 +105,20 @@ async def test_the_last_admin_cannot_leave(world, operator):
     assert answer.json()["detail"] == "last_admin"
 
 
-async def test_admins_must_use_two_step_sign_in(world, operator):
+async def test_admins_and_operators_sign_in_with_email_and_password(world, operator):
     workspace, boss = await world.workspace(operator)
-    fresh = world.person()
-    fresh.email = boss.email
-    assert (await fresh.login()).status_code == 204
-    answer = await fresh.http.get(f"/api/workspaces/{workspace}/members")
-    assert (answer.status_code, answer.json()["detail"]) == (403, "two_step_verify")
-    assert (await fresh.http.get("/api/auth/me")).json()["workspaces"] == []
-    # It cannot be switched off or set up again from a half-finished sign-in
-    assert (await fresh.http.post("/api/auth/two-step/setup")).status_code == 409
-
-    old_cookie = fresh.http.cookies["vr_session"]
-    code = {"code": boss.recovery_codes[0]}
-    assert (await fresh.http.post("/api/auth/two-step/verify", json=code)).status_code == 204
-    assert fresh.http.cookies["vr_session"] != old_cookie
-    assert (await fresh.http.get(f"/api/workspaces/{workspace}/members")).status_code == 200
-
-    # A recovery code works once
-    again = world.person()
-    again.email = boss.email
-    await again.login()
-    assert (await again.http.post("/api/auth/two-step/verify", json=code)).status_code == 400
-
-
-async def test_an_authenticator_code_works_once(world, operator):
-    import pyotp
-
-    again = world.person()
-    again.email = operator.email
-    await again.login()
-    used = pyotp.TOTP(operator.secret)
-    import time
-
-    now = int(time.time())
-    for moment in (now - 30, now):
-        answer = await again.http.post("/api/auth/two-step/verify", json={"code": used.at(moment)})
-        assert answer.status_code == 400
+    for person, path, listed in (
+        (boss, f"/api/workspaces/{workspace}/members", [workspace]),
+        (operator, "/api/operator/workspaces", []),
+    ):
+        fresh = world.person()
+        fresh.email = person.email
+        assert (await fresh.login("wrong-password-1")).status_code == 401
+        assert (await fresh.http.get(path)).status_code == 401
+        assert (await fresh.login()).status_code == 204
+        assert (await fresh.http.get(path)).status_code == 200
+        me = (await fresh.http.get("/api/auth/me")).json()
+        assert [w["id"] for w in me["workspaces"]] == listed
 
 
 async def test_repeated_guesses_are_blocked(world, operator):
@@ -227,15 +208,8 @@ async def test_secrets_are_not_stored_or_repeated(world, operator, database):
         tokens = (
             await session.scalars(select(AccessToken.token).where(AccessToken.user_id == user.id))
         ).all()
-        codes = (
-            await session.execute(
-                text("SELECT code_hash FROM recovery_codes WHERE user_id = :id"),
-                {"id": str(user.id) if database.engine.dialect.name == "sqlite" else user.id},
-            )
-        ).all()
-    assert operator.secret not in user.totp_secret
-    assert operator.http.cookies["vr_session"] not in tokens
-    assert len(codes) == 10 and operator.recovery_codes[0] not in str(codes)
+    assert tokens and operator.http.cookies["vr_session"] not in tokens
+    assert PASSWORD not in user.hashed_password
 
     answer = await operator.http.post(
         "/api/auth/login", json={"email": "not-an-email", "password": "my-secret-phrase"}

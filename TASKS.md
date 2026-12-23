@@ -15,7 +15,7 @@ One phase per session. Tick a box only after the check has been run. Each phase 
 - [x] Settings and adapter selection from environment variables
 - [x] Database models and migrations for SQLite and PostgreSQL
 - [x] Choose the sign-in library and record why
-- [x] Invitations, sign-in, two-step sign-in for admins, password reset
+- [x] Invitations, sign-in, password reset
 - [x] Workspaces, memberships and the three roles
 - [x] Workspace scoping in the app and row-level security in PostgreSQL
 - [x] Sign-in provider interface (no single sign-on implementation)

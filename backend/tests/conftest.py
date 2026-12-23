@@ -15,7 +15,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
-import pyotp
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -148,8 +147,6 @@ class Person:
     def __init__(self, app, email: str) -> None:
         self.app = app
         self.email = email
-        self.secret = ""
-        self.recovery_codes: list[str] = []
         self.http = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url=ORIGIN, headers={"Origin": ORIGIN}
         )
@@ -158,14 +155,6 @@ class Person:
         return await self.http.post(
             "/api/auth/login", json={"email": self.email, "password": password}
         )
-
-    async def turn_on_two_step(self) -> None:
-        self.secret = (await self.http.post("/api/auth/two-step/setup")).json()["secret"]
-        answer = await self.http.post(
-            "/api/auth/two-step/enable", json={"code": pyotp.TOTP(self.secret).now()}
-        )
-        assert answer.status_code == 200, answer.text
-        self.recovery_codes = answer.json()["recovery_codes"]
 
 
 class World:
@@ -200,7 +189,6 @@ class World:
         )
         assert answer.status_code == 204, answer.text
         assert (await person.login()).status_code == 204
-        await person.turn_on_two_step()
         return person
 
     async def workspace(self, operator: Person, name: str = "Clinic") -> tuple[str, Person]:
@@ -210,7 +198,6 @@ class World:
         )
         assert answer.status_code == 201, answer.text
         await self.accept(boss)
-        await boss.turn_on_two_step()
         return answer.json()["id"], boss
 
     async def accept(self, person: Person) -> None:

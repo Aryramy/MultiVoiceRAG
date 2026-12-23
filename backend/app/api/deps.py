@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.embeddings import Embedder
@@ -20,7 +20,7 @@ from app.core.errors import fail
 from app.core.safe_http import SafeClient
 from app.core.throttle import Throttle
 from app.core.users import SessionStrategy, UserManager
-from app.db.models import AccessToken, AuditLog, Membership, Role, User
+from app.db.models import AuditLog, Membership, Role, User
 from app.db.session import Database, Scope, change_scope
 from app.rag.pipeline import Pipeline
 from app.voice.sessions import VoiceSessions
@@ -86,16 +86,7 @@ ThrottleDep = Annotated[Throttle, Depends(get_throttle)]
 @dataclass
 class SignedIn:
     user: User
-    token: AccessToken
     raw_token: str
-    needs_two_step: bool
-
-    @property
-    def next_step(self) -> str | None:
-        """What is still missing before this session can be used."""
-        if self.user.totp_enabled:
-            return None if self.token.mfa_verified else "verify"
-        return "setup" if self.needs_two_step else None
 
 
 async def optional_sign_in(
@@ -105,33 +96,19 @@ async def optional_sign_in(
     user = await strategy.read_token(raw, manager)
     if raw is None or user is None or not user.is_active:
         return None
-    token = await strategy.database.get_by_token(raw)
-    if token is None:
-        return None
     await change_scope(session, Scope(user_id=user.id))
-    admin_of = await session.scalar(
-        select(func.count()).select_from(Membership).where(Membership.role == Role.ADMIN.value)
-    )
-    return SignedIn(user, token, raw, needs_two_step=user.is_superuser or bool(admin_of))
+    return SignedIn(user, raw)
 
 
-async def started_sign_in(
+async def signed_in(
     current: Annotated[SignedIn | None, Depends(optional_sign_in)],
 ) -> SignedIn:
-    """Password accepted; two-step sign-in may still be missing. Use only for sign-in routes."""
     if current is None:
         raise fail(401, "not_signed_in")
     return current
 
 
-async def signed_in(current: Annotated[SignedIn, Depends(started_sign_in)]) -> SignedIn:
-    if current.next_step:
-        raise fail(403, f"two_step_{current.next_step}")
-    return current
-
-
 OptionalSignInDep = Annotated[SignedIn | None, Depends(optional_sign_in)]
-StartedSignInDep = Annotated[SignedIn, Depends(started_sign_in)]
 SignedInDep = Annotated[SignedIn, Depends(signed_in)]
 
 

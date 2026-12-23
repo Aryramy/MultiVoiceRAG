@@ -266,7 +266,6 @@ async def test_only_admins_of_the_workspace_can_upload(world, clinic):
 async def test_reservation_belongs_to_the_admin_who_made_it(world, clinic):
     workspace_id, boss = clinic
     second = await world.join(boss, workspace_id, "admin")
-    await second.turn_on_two_step()
     made = await reserve(boss, workspace_id)
     assert (await second.http.put(address(workspace_id, made), content=b"x")).status_code == 404
     assert (await boss.http.put(address(workspace_id, made), content=b"hi")).status_code == 200
@@ -346,7 +345,6 @@ async def test_broken_connection_ends_the_upload(clinic, settings, monkeypatch):
 async def test_admin_who_loses_the_role_meanwhile_cannot_finish(world, clinic, settings):
     workspace_id, boss = clinic
     second = await world.join(boss, workspace_id, "admin")
-    await second.turn_on_two_step()
     made = await reserve(second, workspace_id)
     members = f"/api/workspaces/{workspace_id}/members"
     ids = {m["email"]: m["id"] for m in (await boss.http.get(members)).json()}

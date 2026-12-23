@@ -14,7 +14,7 @@ The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-sourc
 | Platform-paid | Embeddings, servers, storage | Needs hard caps per workspace |
 | Local models | Only when a deployment flag marks the instance local or self-hosted | Hosted customers cannot use laptop models |
 | Users | Invited and signed in, with per-user quotas | No public widget |
-| Sign-in | Established library, email invitation and password; two-step sign-in required for admins | No single sign-on |
+| Sign-in | Established library, email invitation, then email and password for everyone | No single sign-on; a stolen password is enough to sign in, admins and operators included |
 | Sensitive data | Identifiable patient records prohibited by terms and confirmed at upload | No automatic detection |
 | Documents | PDF, DOCX, TXT, Markdown; up to 1,000 pages or 200 MB | Other formats wait |
 | OCR | The workspace's own vision-capable provider, behind a replaceable interface; estimate and approval first; monthly page cap; cached within a workspace | Provider sees scanned pages and must be disclosed; a model can return plausible but wrong text without a confidence score |
@@ -112,8 +112,8 @@ erDiagram
 
 | Table | T | Key fields |
 |---|---|---|
-| `users` | | email, password hash, encrypted two-step secret, operator flag |
-| `access_tokens`, `recovery_codes`, `sign_in_attempts` | | hashes only; sessions, two-step recovery, attempt limits |
+| `users` | | email, password hash, operator flag |
+| `access_tokens`, `sign_in_attempts` | | hashes only; sessions, attempt limits |
 | `workspaces` | Own policy | name, allowed providers (empty means all), `strict_local_only`, limits on OCR pages per month, document pages and members; changed by the operator only |
 | `memberships` | T | user, role (`admin`, `staff`, `client`); quota in Phase 4 |
 | `invitations` | T | email, role, token hash, expiry |
@@ -161,9 +161,8 @@ erDiagram
 
 ### Sign-in
 
-- fastapi-users handles password hashing, password checks, reset links and session storage. pyotp handles authenticator codes.
+- fastapi-users handles password hashing, password checks, reset links and session storage.
 - The browser cookie is HTTP-only. The database holds only a hash of it.
-- Admins and operators cannot use a session until the second step is done. The session token is replaced at that point.
 - Membership is checked on every request, so removal and role changes apply at once.
 - Open invitations count towards the member limit, and it is checked again when one is accepted. Lowering a limit removes nothing. On PostgreSQL, additions to one workspace take turns, so two at once cannot both take the last place.
 - One-time links carry their token after `#`, so it never reaches server logs.

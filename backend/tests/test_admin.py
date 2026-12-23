@@ -78,15 +78,12 @@ OPERATOR = {
     ("patch", "/api/operator/workspaces/{workspace_id}"),
     ("put", "/api/operator/workspaces/{workspace_id}/providers"),
 }
-# Not about a workspace role: tested in test_auth.py and test_voice.py.
+# Not about a workspace role: tested in test_api.py and test_voice.py.
 OTHER = {
     ("get", "/api/health"),
     ("post", "/api/auth/login"),
     ("post", "/api/auth/logout"),
     ("get", "/api/auth/me"),
-    ("post", "/api/auth/two-step/setup"),
-    ("post", "/api/auth/two-step/enable"),
-    ("post", "/api/auth/two-step/verify"),
     ("post", "/api/auth/forgot-password"),
     ("post", "/api/auth/reset-password"),
     ("post", "/api/auth/invitation"),

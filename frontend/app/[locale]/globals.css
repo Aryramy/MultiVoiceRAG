@@ -185,16 +185,6 @@ button:disabled {
   inline-size: auto;
 }
 
-.codes {
-  columns: 2;
-  padding-inline-start: 1.25rem;
-  font-family: Consolas, monospace;
-}
-
-.qr {
-  text-align: center;
-}
-
 code {
   overflow-wrap: anywhere;
 }

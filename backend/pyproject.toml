@@ -16,7 +16,6 @@ dependencies = [
   "pydantic-settings>=2.8",
   "fastapi-users[sqlalchemy]>=14,<16",
   "cryptography>=44",
-  "pyotp>=2.9",
   "httpx>=0.28",
   "pypdfium2>=5,<6",
   "defusedxml>=0.7.1,<0.8",

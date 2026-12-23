@@ -22,7 +22,7 @@ export default function InvitationPage() {
       try {
         const found = await api<Invitation>("POST", "/auth/invitation", { token: value });
         const me = await api<Me>("GET", "/auth/me").catch(() => null);
-        setSignedIn(me?.next_step === null && me.email.toLowerCase() === found.email);
+        setSignedIn(me?.email.toLowerCase() === found.email);
         setToken(value);
         setInvitation(found);
       } catch (caught) {

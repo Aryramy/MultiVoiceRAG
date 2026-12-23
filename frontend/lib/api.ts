@@ -4,8 +4,6 @@ export const roles: Role[] = ["admin", "staff", "client"];
 export type Me = {
   email: string;
   operator: boolean;
-  two_step_enabled: boolean;
-  next_step: "verify" | "setup" | null;
   workspaces: { id: string; name: string; role: Role }[];
 };
 
