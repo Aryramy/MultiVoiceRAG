@@ -79,15 +79,9 @@ class SessionStrategy(DatabaseStrategy[User, uuid.UUID, AccessToken]):
     def __init__(self, session: AsyncSession, settings: Settings) -> None:
         super().__init__(HashedTokenDatabase(session, AccessToken), settings.session_hours * 3600)
 
-    async def write_token(self, user: User, *, mfa_verified: bool = False) -> str:
+    async def write_token(self, user: User) -> str:
         token = secrets.token_urlsafe()
-        await self.database.create(
-            {
-                "token": hash_session_token(token),
-                "user_id": user.id,
-                "mfa_verified": mfa_verified,
-            }
-        )
+        await self.database.create({"token": hash_session_token(token), "user_id": user.id})
         return token
 
 

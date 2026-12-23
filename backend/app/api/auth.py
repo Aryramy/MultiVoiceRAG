@@ -1,4 +1,4 @@
-"""Sign-in, two-step sign-in, password reset and accepting invitations."""
+"""Sign-in, password reset and accepting invitations."""
 
 from typing import Annotated
 
@@ -20,12 +20,12 @@ from app.api.deps import (
     Services,
     ServicesDep,
     SessionDep,
-    StartedSignInDep,
+    SignedInDep,
     StrategyDep,
     ThrottleDep,
     client_address,
 )
-from app.core import limits, two_step
+from app.core import limits
 from app.core.errors import fail
 from app.core.invitations import consume, find_invitation, workspace_of
 from app.core.users import NewUser, PasswordSignIn, UserManager
@@ -36,7 +36,6 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 Password = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 Token = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
-Code = Annotated[str, StringConstraints(min_length=6, max_length=40)]
 
 
 class LoginIn(BaseModel):
@@ -51,10 +50,6 @@ class EmailIn(BaseModel):
 class ResetIn(BaseModel):
     token: Token
     password: Password
-
-
-class CodeIn(BaseModel):
-    code: Code
 
 
 class InvitationTokenIn(BaseModel):
@@ -75,18 +70,7 @@ class WorkspaceOut(BaseModel):
 class MeOut(BaseModel):
     email: str
     operator: bool
-    two_step_enabled: bool
-    next_step: str | None
     workspaces: list[WorkspaceOut]
-
-
-class SetupOut(BaseModel):
-    secret: str
-    uri: str
-
-
-class RecoveryCodesOut(BaseModel):
-    recovery_codes: list[str]
 
 
 class InvitationOut(BaseModel):
@@ -125,93 +109,23 @@ async def login(
 
 
 @router.post("/logout", status_code=204)
-async def logout(current: StartedSignInDep, strategy: StrategyDep, response: Response) -> None:
+async def logout(current: SignedInDep, strategy: StrategyDep, response: Response) -> None:
     await strategy.destroy_token(current.raw_token, current.user)
     response.delete_cookie(COOKIE)
 
 
 @router.get("/me")
-async def me(current: StartedSignInDep, session: SessionDep) -> MeOut:
-    workspaces = []
-    if current.next_step is None:
-        rows = await session.execute(
-            select(Workspace.id, Workspace.name, Membership.role)
-            .join(Membership, Membership.workspace_id == Workspace.id)
-            .order_by(Workspace.name)
-        )
-        workspaces = [WorkspaceOut(id=str(r.id), name=r.name, role=r.role) for r in rows]
+async def me(current: SignedInDep, session: SessionDep) -> MeOut:
+    rows = await session.execute(
+        select(Workspace.id, Workspace.name, Membership.role)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .order_by(Workspace.name)
+    )
     return MeOut(
         email=current.user.email,
         operator=current.user.is_superuser,
-        two_step_enabled=current.user.totp_enabled,
-        next_step=current.next_step,
-        workspaces=workspaces,
+        workspaces=[WorkspaceOut(id=str(r.id), name=r.name, role=r.role) for r in rows],
     )
-
-
-@router.post("/two-step/setup")
-async def setup_two_step(
-    current: StartedSignInDep, session: SessionDep, services: ServicesDep
-) -> SetupOut:
-    if current.user.totp_enabled:
-        raise fail(409, "two_step_already_on")
-    secret, uri = await two_step.start_setup(session, services.box, current.user)
-    return SetupOut(secret=secret, uri=uri)
-
-
-@router.post("/two-step/enable")
-async def enable_two_step(
-    body: CodeIn,
-    request: Request,
-    response: Response,
-    current: StartedSignInDep,
-    session: SessionDep,
-    services: ServicesDep,
-    strategy: StrategyDep,
-    throttle: ThrottleDep,
-) -> RecoveryCodesOut:
-    user = current.user
-    if user.totp_enabled:
-        raise fail(409, "two_step_already_on")
-    await throttle.check("two-step", str(user.id), client_address(request))
-    if not await two_step.check_code(session, services.box, user, body.code):
-        raise fail(400, "wrong_code")
-    user.totp_enabled = True
-    codes = await two_step.new_recovery_codes(session, user)
-    await session.commit()
-    await _replace_session(current, response, services, strategy, throttle)
-    return RecoveryCodesOut(recovery_codes=codes)
-
-
-@router.post("/two-step/verify", status_code=204)
-async def verify_two_step(
-    body: CodeIn,
-    request: Request,
-    response: Response,
-    current: StartedSignInDep,
-    session: SessionDep,
-    services: ServicesDep,
-    strategy: StrategyDep,
-    throttle: ThrottleDep,
-) -> None:
-    user = current.user
-    if not user.totp_enabled:
-        raise fail(409, "two_step_setup")
-    await throttle.check("two-step", str(user.id), client_address(request))
-    accepted = await two_step.check_code(
-        session, services.box, user, body.code
-    ) or await two_step.use_recovery_code(session, user, body.code)
-    if not accepted:
-        raise fail(400, "wrong_code")
-    await session.commit()
-    await _replace_session(current, response, services, strategy, throttle)
-
-
-async def _replace_session(current, response, services, strategy, throttle) -> None:
-    """A new session token after the second step, so the earlier one is worthless."""
-    await strategy.destroy_token(current.raw_token, current.user)
-    set_cookie(response, services, await strategy.write_token(current.user, mfa_verified=True))
-    await throttle.clear("two-step", str(current.user.id))
 
 
 @router.post("/forgot-password", status_code=202)
@@ -278,7 +192,7 @@ async def accept_invitation(
             raise fail(409, "member_limit_reached")
 
     new_account = False
-    if current and current.next_step is None and current.user.email.lower() == invitation.email:
+    if current and current.user.email.lower() == invitation.email:
         user = current.user
     else:
         try:

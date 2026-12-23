@@ -2,11 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { TwoStepSetup, TwoStepVerify } from "@/components/two-step";
 import { Card, ErrorText, Header, useAction, useText } from "@/components/ui";
 import { api, ApiError, type Me } from "@/lib/api";
 
-/** Shows its content only after sign-in is complete. The API enforces the same rule. */
+/** Shows its content only after sign-in. The API enforces the same rule. */
 export function SignedInPage({ children }: { children: (me: Me) => ReactNode }) {
   const { locale, t } = useText();
   const router = useRouter();
@@ -33,8 +32,6 @@ export function SignedInPage({ children }: { children: (me: Me) => ReactNode }) 
       <Card title={t("appName")}>{error ? <ErrorText code={error} /> : <p>{t("loading")}</p>}</Card>
     );
   }
-  if (me.next_step === "verify") return <TwoStepVerify onDone={load} />;
-  if (me.next_step === "setup") return <TwoStepSetup onDone={load} />;
   return (
     <>
       <Header>

@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from sqlalchemy import select, update
 
 from app.core.crypto import SecretBox
-from app.core.secrets_context import provider_key_context, totp_context
-from app.db.models import ProviderKey, User, Workspace
+from app.core.secrets_context import provider_key_context
+from app.db.models import ProviderKey, Workspace
 from app.db.session import Database, Scope
 
 
@@ -23,24 +23,6 @@ class Result:
 async def rotate(database: Database, box: SecretBox) -> Result:
     result = Result()
     old = f"{box.current_prefix}%"
-
-    async with database.session() as session:
-        rows = await session.execute(
-            select(User.id, User.totp_secret).where(
-                User.totp_secret.is_not(None), User.totp_secret.not_like(old)
-            )
-        )
-        for user_id, stored in rows.all():
-            sealed = _reseal(box, stored, totp_context(user_id), result)
-            if sealed:
-                # Only if unchanged, so a secret replaced meanwhile is not overwritten.
-                changed = await session.execute(
-                    update(User)
-                    .where(User.id == user_id, User.totp_secret == stored)
-                    .values(totp_secret=sealed)
-                )
-                result.rotated += changed.rowcount
-        await session.commit()
 
     async with database.session(Scope(operator=True)) as session:
         workspaces = (await session.scalars(select(Workspace.id))).all()

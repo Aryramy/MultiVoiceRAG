@@ -116,19 +116,6 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
 
     __tablename__ = "users"
 
-    totp_secret: Mapped[str | None] = mapped_column(String(255))
-    totp_enabled: Mapped[bool] = mapped_column(default=False)
-    totp_last_step: Mapped[int | None]
-
-
-class RecoveryCode(Base):
-    __tablename__ = "recovery_codes"
-
-    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        GUID, ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
-
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
     """Sign-in session. `token` holds a hash, never the cookie value."""
@@ -138,8 +125,6 @@ class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
     @declared_attr
     def user_id(cls) -> Mapped[uuid.UUID]:
         return mapped_column(GUID, ForeignKey("users.id", ondelete="CASCADE"), index=True)
-
-    mfa_verified: Mapped[bool] = mapped_column(default=False)
 
 
 class SignInAttempt(Base):
