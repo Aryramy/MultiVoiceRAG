@@ -3,37 +3,40 @@
 Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
-- **Last updated:** 2026-12-22
-- **Phase:** 5B (LiveKit and the voice worker) is merged (#9, `27d65d2`). **5C has not started**
-- **Not usable by people yet:** there is no microphone screen. It comes in 5C
-- **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in 5B
+- **Last updated:** 2026-12-23
+- **Phase:** 5C is half done on the branch `phase-5c-browser-voice`: the voice screen is built, and the user has spoken with it in both languages (F022), committed locally. Not pushed, no pull request yet
+- **Open in 5C:** the pull request. Latency misses the target; the user accepted that for now (D098)
+- **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in 5C
 - **Rule:** `AGENTS.md`, open source only. New approved exception: FFmpeg inside the `livekit` package (D091)
 
-## Built in 5B
-- `voice/sessions.py`, migration `0007` (`voice_sessions`): one session for each member, 10 in total, 30 minutes at most; room tokens and the worker's session token
-- `api/voice.py`: `POST` and `DELETE /voice/sessions` for members. `api/voice_worker.py`: taking sessions, and the WebSocket to `VoiceTurn`
-- `voice/worker.py`: the worker process. `voice/livekit_room.py`: the only file that uses LiveKit. `voice/protocol.py`: the messages, for both sides
-- `backend/livekit-local.yaml`, and a `voice` job in GitHub Actions
-- New packages: `livekit` 1.4.0, `aiofiles`, `types-protobuf`, `websockets`. LiveKit server 1.14.1 is in `.tools/`, not committed
+## Built in 5C so far
+- `frontend/components/voice-panel.tsx`, inside the chat page: start and end, hands-free, push-to-talk, stop, Arabic "beta" label
+- `frontend/lib/voice-client.ts`: the only frontend file that uses LiveKit. `speech-detector.ts`: when speech starts and ends (D096, D097). `public/level-meter.js`: loudness, in the audio thread
+- `npm test` for the detector, with Node's own test runner, also in GitHub Actions
+- New package: `livekit-client` 2.26.3 and 16 it needs (D095). `Permissions-Policy` allows the microphone on this site only
+- Backend: the worker keeps 0.8 s of sound from before speech starts (D097). Nothing else changed
 
 ## Test results
 | Check | Result |
 |---|---|
-| Laptop, backend | ruff clean; 682 passed, 33 skipped (PostgreSQL and real models). One guard test failed in the full run, was corrected and passed on its own |
-| Laptop, real LiveKit room | Passed: question, answer and interruption. Sound stopped 78 ms after speaking over it in one run; server 56 MB, worker 91 MB |
-| Laptop, frontend | lint, typecheck and build pass; one text added in both languages |
-| GitHub Actions on `0925e89` | All 7 checks passed: backend with PostgreSQL (958 passed, 16 skipped), frontend, 1,000 pages, and a real LiveKit conversation on Linux (silent 28 ms after the interruption) |
+| Laptop, backend | ruff clean; 693 passed, 33 skipped (PostgreSQL, Linux and real models), with the real LiveKit room run on its own |
+| Laptop, frontend | lint, typecheck, build and 9 detector tests pass |
+| Laptop, browser | Before D097: in the built-in browser with test tones, a real LiveKit server and simulated answers. English and Arabic questions, refusal, speaking over an answer (silent after 341 and 355 ms, detection included), stop (65 ms), noise only, blocked and missing microphone, worker stopped, no worker, phone width. One bug found and fixed (B011) |
+| Real providers | Paid Gemini calls in a separate test workspace, invented documents. Latency per stage (F018), daily speech limit (F019), near-topic questions: 78 of 80 refused and one fair answer twice (F020) |
+| Real conversation | The user, Chrome, headphones, English and Arabic: works; hands-free stopped by itself (B012), fixed and tried again |
+| GitHub Actions | Not run on this branch |
 
 ## Not tested
-- Real speech, real providers and real latency; a browser and its microphone; noise; a restrictive network
-- More than one session at a time through real LiveKit
+- A noisy room, echo from loudspeakers and push-to-talk with a real voice; OpenAI and OpenRouter speech; latency with the real search and sentence check
+- Other browsers, real phones, a restrictive network; more than one session at a time through real LiveKit
 - The worker started by hand against `var/`: tests used their own database
 
 ## Waiting on the user
-- For 5C: approve `livekit-client` (Apache-2.0, npm; check version, size and hash then), and test calls that cost money, with the user's own keys
+- Approval to push the branch and open the pull request
+- `var/` still needs a backup, the migration and a reindex before use. Project rules stop Claude from reading it, so the user runs the backup
 
 ## Next Exact Task
-Start Phase 5C from `TASKS.md` on a new branch from `main`. The browser joins with the answer of `POST /voice/sessions`, sends `speech_start`, `speech_end` and `interrupt` on the `voice` topic, and shows what the worker tells it (`voice/protocol.py`). These codes then need texts in both languages: `voice_not_set_up`, `audio_too_long`, `voice_not_supported`, `speech_not_available`, `speech_model_unavailable`.
+Finish 5C on the same branch: push, open the pull request, and read GitHub Actions. The user merges. The recorded near-topic replies need no run in GitHub Actions: the model refused them itself, and the one answer it gave is fair (F020). Paid calls beyond the approved $3 need a new approval.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

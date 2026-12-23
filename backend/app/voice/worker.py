@@ -49,8 +49,9 @@ log = logging.getLogger(__name__)
 LOCAL_SECRET = Path(__file__).resolve().parents[3] / "var" / "voice-worker.secret"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
-# Sound from just before `speech_start` is kept, because the message can overtake the sound.
-BEFORE_SPEECH_SECONDS = 0.5
+# Sound from just before `speech_start` is kept: the client waits up to about 0.6 s, to be sure that
+# it is speech, and the message can overtake the sound.
+BEFORE_SPEECH_SECONDS = 0.8
 # For the same reason the last of the sound arrives after `speech_end`.
 AFTER_SPEECH_SECONDS = 0.2
 # From the worker to the member's ear: the network and the member's own buffer. A sentence cut
