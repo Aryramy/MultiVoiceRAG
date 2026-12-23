@@ -12,7 +12,7 @@ message. What was sent is saved, also when the browser goes away halfway.
 
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 import anyio
@@ -162,7 +162,7 @@ async def set_quota(membership_id: uuid.UUID, body: QuotaIn, access: AdminDep) -
     if membership is None:
         raise fail(404, "not_found")
     membership.daily_question_quota = body.daily_question_quota
-    access.audit("membership.quota_changed", membership.id)
+    access.audit("member.quota_changed", membership.user_id)
     await access.session.commit()
 
 
@@ -482,6 +482,7 @@ class ReportOut(BaseModel):
     reason: ReportReason
     note: str | None
     created_at: datetime
+    reviewed: bool
     question: str | None
     answer: str
     citations: list[CitationOut]
@@ -519,12 +520,17 @@ async def report_answer(message_id: uuid.UUID, body: ReportIn, access: MemberDep
 
 @router.get("/reports")
 async def list_reports(access: AdminDep) -> list[ReportOut]:
-    """Reported answers, newest first, with the question that came before each."""
+    """Reported answers with the question that came before each: those waiting for an admin
+    first, then newest first. Who reported it is not shown."""
     reports = (
         await access.session.execute(
             select(AnswerReport, Message)
             .join(Message, Message.id == AnswerReport.message_id)
-            .order_by(AnswerReport.created_at.desc(), AnswerReport.id)
+            .order_by(
+                AnswerReport.reviewed_at.is_not(None),
+                AnswerReport.created_at.desc(),
+                AnswerReport.id,
+            )
             .limit(200)
         )
     ).all()
@@ -548,12 +554,30 @@ async def list_reports(access: AdminDep) -> list[ReportOut]:
                 reason=report.reason,
                 note=report.note,
                 created_at=report.created_at,
+                reviewed=report.reviewed_at is not None,
                 question=question,
                 answer=message.text,
                 citations=shown,
             )
         )
     return result
+
+
+class ReviewIn(BaseModel):
+    reviewed: bool
+
+
+@router.put("/reports/{report_id}/review", status_code=204)
+async def review_report(report_id: uuid.UUID, body: ReviewIn, access: AdminDep) -> None:
+    report = await access.session.scalar(select(AnswerReport).where(AnswerReport.id == report_id))
+    if report is None:
+        raise fail(404, "not_found")
+    if body.reviewed == (report.reviewed_at is not None):
+        return
+    report.reviewed_at = datetime.now(UTC) if body.reviewed else None
+    report.reviewed_by = access.user_id if body.reviewed else None
+    access.audit("answer.report_reviewed" if body.reviewed else "answer.report_reopened", report.id)
+    await access.session.commit()
 
 
 async def _messages_for_report(access: Access, message: Message) -> list[CitationOut]:

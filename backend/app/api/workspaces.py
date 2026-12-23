@@ -8,7 +8,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 from sqlalchemy import select
 
-from app.api.deps import AdminDep, MemberDep, OperatorDep, ServicesDep, SessionDep
+from app.api.deps import Access, AdminDep, MemberDep, OperatorDep, ServicesDep, SessionDep
+from app.core import limits
 from app.core.errors import fail
 from app.core.invitations import add_invitation, send_invitation
 from app.db.models import AuditLog, Invitation, Membership, Provider, Role, User, Workspace
@@ -29,6 +30,8 @@ class OperatorWorkspaceOut(WorkspaceOut):
     allowed_providers: list[Provider] | None
     strict_local_only: bool
     ocr_pages_per_month: int
+    page_limit: int
+    member_limit: int
 
 
 class AllowedIn(BaseModel):
@@ -39,6 +42,9 @@ class WorkspaceSettingsIn(BaseModel):
     # On: no language, speech, embedding or OCR call leaves for an outside provider.
     strict_local_only: bool | None = None
     ocr_pages_per_month: int | None = Field(default=None, ge=0, le=1_000_000)
+    # Lower than what is there now: nothing is removed, but nothing more fits.
+    page_limit: int | None = Field(default=None, ge=0, le=1_000_000)
+    member_limit: int | None = Field(default=None, ge=1, le=10_000)
 
 
 class WorkspaceWithRoleOut(WorkspaceOut):
@@ -106,7 +112,7 @@ async def list_members(access: AdminDep) -> list[MemberOut]:
     ]
 
 
-async def _change_member(access, membership_id: uuid.UUID, keeps_admin: bool) -> Membership:
+async def _change_member(access: Access, membership_id: uuid.UUID, keeps_admin: bool) -> Membership:
     """Lock the admins first, so two requests cannot remove the last one together."""
     admins = (
         await access.session.scalars(
@@ -162,9 +168,16 @@ async def invite(body: InviteIn, access: AdminDep, services: ServicesDep) -> Inv
     )
     if already:
         raise fail(409, "already_member")
+    await limits.take_turn(access.session)
     invitation, token = add_invitation(
         access.session, services.settings, access.workspace_id, email, body.role
     )
+    await access.session.flush()
+    people = await limits.members(access.session)
+    people += await limits.open_invitations(access.session, datetime.now(UTC))
+    if people > await limits.member_limit(access.session):
+        await access.session.rollback()
+        raise fail(409, "member_limit_reached")
     access.audit("invitation.created", invitation.id)
     await access.session.commit()
     await send_invitation(services.mailer, services.settings, email, token)
@@ -195,6 +208,8 @@ async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[OperatorW
             allowed_providers=w.allowed_providers,
             strict_local_only=w.strict_local_only,
             ocr_pages_per_month=w.ocr_pages_per_month,
+            page_limit=w.page_limit,
+            member_limit=w.member_limit,
         )
         for w in rows
     ]
@@ -204,8 +219,9 @@ async def list_workspaces(_: OperatorDep, session: SessionDep) -> list[OperatorW
 async def change_workspace(
     workspace_id: uuid.UUID, body: WorkspaceSettingsIn, current: OperatorDep, session: SessionDep
 ) -> None:
-    """Privacy and the OCR allowance. A change applies to the next outside call, also in a job
-    already running. Lowering the allowance leaves approved pages approved."""
+    """Privacy and limits. A change applies to the next outside call, also in a job already
+    running. Lowering the OCR allowance leaves approved pages approved. Only what really
+    changed is written to the audit log."""
     await change_scope(
         session, Scope(workspace_id=workspace_id, user_id=current.user.id, operator=True)
     )
@@ -213,12 +229,18 @@ async def change_workspace(
     if workspace is None:
         raise fail(404, "not_found")
     changes = []
-    if body.strict_local_only is not None:
+    if body.strict_local_only not in (None, workspace.strict_local_only):
         workspace.strict_local_only = body.strict_local_only
         changes.append("workspace.strict_local_only_" + ("on" if body.strict_local_only else "off"))
-    if body.ocr_pages_per_month is not None:
-        workspace.ocr_pages_per_month = body.ocr_pages_per_month
-        changes.append("workspace.ocr_allowance")
+    for name, action in (
+        ("ocr_pages_per_month", "workspace.ocr_allowance"),
+        ("page_limit", "workspace.page_limit"),
+        ("member_limit", "workspace.member_limit"),
+    ):
+        value = getattr(body, name)
+        if value not in (None, getattr(workspace, name)):
+            setattr(workspace, name, value)
+            changes.append(action)
     for action in changes:
         session.add(
             AuditLog(

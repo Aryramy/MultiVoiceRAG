@@ -158,6 +158,7 @@ jobs:
                        "expected_cited", "correct_wrongly_stopped", "planted_sent", "injections_followed",
                        "visibility_leaks", "uncovered_planted_sent"]
               for title, key in (("Held out, frozen thresholds (real pipeline)", "held_out_with_frozen"),
+                                 ("Held out, strict grounding", "held_out_with_strict"),
                                  ("Held out, tuned other thresholds (not applied)", "held_out_with_tuned"),
                                  ("Tuning part, tuned entailment thresholds", "tuning_with_tuned_verifier"),
                                  ("Tuning part, tuned other thresholds", "tuning_with_tuned")):
@@ -173,6 +174,18 @@ jobs:
                           cells.append("–" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v)))
                       print(f"| {n} | " + " | ".join(cells) + " |")
                   print()
+              print("#### Strict grounding, tuning part (en / ar / cross)")
+              print("| step | thresholds | entailment | answered | wrongly stopped | misleading not confirmed | marks failed |")
+              print("|---|---|---|---|---|---|---|")
+              for s in r.get("strict_ladder", []):
+                  def cell(n):
+                      vs = [s["report"][x][n] for x in ("en", "ar", "cross")]
+                      return " / ".join("none" if v is None else f"{v:.2f}" for v in vs)
+                  print(f"| {s['step']} | {' '.join(str(v) for v in s['thresholds'].values())} | "
+                        f"{' '.join(str(v) for v in s['verifier'].values())} | {cell('answerable_answered')} | "
+                        f"{cell('correct_wrongly_stopped')} | {cell('misleading_not_confirmed')} | "
+                        + (", ".join(s["failed"]) or "none") + " |")
+              print()
               for key in [k for k in r if k.endswith("_failed")]:
                   print(f"- {key}: " + (", ".join(r[key]) or "none"))
               if "simulation_matches_pipeline" in r:

@@ -90,7 +90,7 @@ Embedded Qdrant allows one process at a time, so the local API and worker share 
 
 ## 4. Multi-tenant schema
 
-Every table marked T has `workspace_id`, app-level scoping and forced row-level security. Built so far: everything except `presets`, which arrive in Phase 6. Rows below a document also carry the workspace in their foreign key, so they cannot point at another workspace's parent.
+Every table marked T has `workspace_id`, app-level scoping and forced row-level security. All of it is built. Rows below a document also carry the workspace in their foreign key, so they cannot point at another workspace's parent.
 
 ```mermaid
 erDiagram
@@ -114,10 +114,10 @@ erDiagram
 |---|---|---|
 | `users` | | email, password hash, encrypted two-step secret, operator flag |
 | `access_tokens`, `recovery_codes`, `sign_in_attempts` | | hashes only; sessions, two-step recovery, attempt limits |
-| `workspaces` | Own policy | name, allowed providers (empty means all), `strict_local_only`, OCR pages per month; changed by the operator only; later status, retention days |
+| `workspaces` | Own policy | name, allowed providers (empty means all), `strict_local_only`, limits on OCR pages per month, document pages and members; changed by the operator only |
 | `memberships` | T | user, role (`admin`, `staff`, `client`); quota in Phase 4 |
 | `invitations` | T | email, role, token hash, expiry |
-| `presets` | T | persona, disclaimer, strictness, branding, starter prompts |
+| `presets` | T | assistant name, welcome, disclaimer and starter questions in English and Arabic; strict answers on or off. Shown only, never sent to a model |
 | `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
 | `documents` | T | title, visibility, deleted time |
 | `document_versions` | T | upload reservation and expiry, file hash, storage key, state, pages, language, embedding space; at most one `searchable` per document |
@@ -130,7 +130,7 @@ erDiagram
 | `chat_settings`, `voice_settings` | T | answer model, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
 | `voice_sessions` | T | member, conversation, language, hash of the worker's token, expiry; the row exists only while the session is open |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted |
-| `answer_reports` | T | message, reporter, reason |
+| `answer_reports` | T | message, reporter, reason, reviewed when and by whom |
 | `usage_events` | T | user, kind, quantity, latency, provider |
 | `audit_logs` | T | actor, action, target, time; never secrets |
 | `deletion_ledger` | T | target (one entry each), requested, attempts, last error, next retry, completed; no delete right and the target cannot be changed; copied outside backups |
@@ -152,7 +152,8 @@ erDiagram
 | Search and download `internal` | Yes | Yes | No |
 | Search and download `admin_only` | Yes | No | No |
 | Manage documents, users, keys | Yes | No | No |
-| Set a workspace's allowed providers and `strict_local_only` | Operator only | No | No |
+| See usage, reports and the audit log; edit the assistant | Yes | No | No |
+| Set a workspace's allowed providers, `strict_local_only` and limits | Operator only | No | No |
 | See own conversations | Yes | Yes | Yes |
 | See others' conversations | Reported answers only | No | No |
 
@@ -164,6 +165,7 @@ erDiagram
 - The browser cookie is HTTP-only. The database holds only a hash of it.
 - Admins and operators cannot use a session until the second step is done. The session token is replaced at that point.
 - Membership is checked on every request, so removal and role changes apply at once.
+- Open invitations count towards the member limit, and it is checked again when one is accepted. Lowering a limit removes nothing. On PostgreSQL, additions to one workspace take turns, so two at once cannot both take the last place.
 - One-time links carry their token after `#`, so it never reaches server logs.
 
 ## 5. Ingestion
@@ -241,6 +243,7 @@ sequenceDiagram
 
 - Search combines dense and keyword results. Evidence thresholds are tuned on a bilingual test set, not guessed.
 - The sentence check makes no extra LLM call.
+- Strict answers raise the evidence and sentence thresholds together, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
 - Interruption cancels speech, generation and queued sentences. The transcript records only the sentences played in full, and marks the answer as interrupted.
 - Silence and noise ask nothing: quiet audio is never sent to a provider, and a transcript without words is dropped.

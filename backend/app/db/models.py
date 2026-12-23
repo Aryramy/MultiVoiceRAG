@@ -162,6 +162,9 @@ class Workspace(Base):
     # Privacy gate for the whole workspace: language, speech, embedding and OCR calls alike.
     strict_local_only: Mapped[bool] = mapped_column(default=False, server_default=false())
     ocr_pages_per_month: Mapped[int] = mapped_column(default=2000, server_default=text("2000"))
+    # Checked in app.core.limits. Lowering one removes nothing.
+    page_limit: Mapped[int] = mapped_column(default=10_000, server_default=text("10000"))
+    member_limit: Mapped[int] = mapped_column(default=20, server_default=text("20"))
 
 
 class ProviderKey(TenantMixin, Base):
@@ -219,6 +222,7 @@ class AuditLog(TenantMixin, Base):
     """Append-only: the PostgreSQL app role may not update or delete rows."""
 
     __tablename__ = "audit_logs"
+    __table_args__ = (Index(None, "workspace_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(GUID)
@@ -462,6 +466,26 @@ class ChatSettings(TenantMixin, Base):
     daily_question_quota: Mapped[int] = mapped_column(default=200, server_default=text("200"))
 
 
+class Preset(TenantMixin, Base):
+    """What members see around the chat, in both languages, and strict grounding. The texts are
+    shown and never sent to a model."""
+
+    __tablename__ = "presets"
+    __table_args__ = (UniqueConstraint("workspace_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    name_en: Mapped[str | None] = mapped_column(String(60))
+    name_ar: Mapped[str | None] = mapped_column(String(60))
+    welcome_en: Mapped[str | None] = mapped_column(String(300))
+    welcome_ar: Mapped[str | None] = mapped_column(String(300))
+    disclaimer_en: Mapped[str | None] = mapped_column(String(500))
+    disclaimer_ar: Mapped[str | None] = mapped_column(String(500))
+    starters_en: Mapped[list[str]] = mapped_column(JSON, default=list)
+    starters_ar: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Raises the grounding thresholds. It can never lower them.
+    strict: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
 class VoiceSettings(TenantMixin, Base):
     """The models that hear and speak. Voice stays off until an admin has chosen both."""
 
@@ -579,6 +603,8 @@ class Citation(TenantMixin, Base):
 
 
 class AnswerReport(TenantMixin, Base):
+    """The PostgreSQL app role may change only the two review columns."""
+
     __tablename__ = "answer_reports"
     __table_args__ = (
         _child_of("messages", "message_id"),
@@ -592,13 +618,19 @@ class AnswerReport(TenantMixin, Base):
     reason: Mapped[str] = mapped_column(String(20))
     note: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
+    # Empty while the report waits for an admin.
+    reviewed_at: Mapped[datetime | None] = mapped_column(TIMESTAMPAware(timezone=True))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(GUID)
 
 
 class UsageEvent(TenantMixin, Base):
     """Counts and timings only, never text. Append-only for the PostgreSQL app role."""
 
     __tablename__ = "usage_events"
-    __table_args__ = (Index(None, "user_id", "kind", "created_at"),)
+    __table_args__ = (
+        Index(None, "user_id", "kind", "created_at"),
+        Index(None, "workspace_id", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID)

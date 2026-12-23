@@ -31,7 +31,7 @@ from app.adapters.embeddings import Embedder
 from app.adapters.vector_store import VectorStore
 from app.adapters.verifier_models import VerifierThresholds
 from app.adapters.verifiers import Verifier
-from app.db.models import ChatSettings, Document, Membership, Provider, Role, UsageEvent
+from app.db.models import ChatSettings, Document, Membership, Preset, Provider, Role, UsageEvent
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
@@ -135,7 +135,6 @@ class Pipeline:
         embedder: Embedder,
         answers: AnswerModels,
         verifier: Verifier,
-        stricter: GroundingThresholds | None = None,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -144,8 +143,6 @@ class Pipeline:
             answers,
         )
         self.verifier = verifier
-        # A preset may tighten the platform's thresholds, never loosen them (Phase 6).
-        self.stricter = stricter
 
     async def answer(self, asker: Asker, question: str) -> AsyncIterator[Event]:
         question = question.strip()
@@ -230,8 +227,13 @@ class Pipeline:
             limits, proof = self.embedder.thresholds, self.verifier.thresholds
             if limits is None or proof is None:
                 return self._refused("search_failed", language)
-            if self.stricter is not None:
-                limits = limits.stricter(self.stricter)
+            if await session.scalar(select(Preset.strict)):
+                # A preset may raise the platform's thresholds, never lower them. Strict values
+                # that are missing for this model mean a refusal, not the normal ones.
+                if self.embedder.strict is None or self.verifier.strict is None:
+                    return self._refused("search_failed", language)
+                limits = limits.stricter(self.embedder.strict)
+                proof = proof.stricter(self.verifier.strict)
             try:
                 provider = Provider(chosen.provider)
                 check_outside(await current_workspace(session), provider)

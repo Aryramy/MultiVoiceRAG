@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.db.models import VersionState, Visibility
+from tests.test_admin import ACTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "backend" / "app"
@@ -73,9 +74,14 @@ def sent_by_the_backend() -> set[str]:
     ]
     codes = set()
     for name in (
+        "api/activity.py",
+        "api/auth.py",
+        "api/chat.py",
         "api/documents.py",
         "api/ocr.py",
+        "api/preset.py",
         "api/voice.py",
+        "api/workspaces.py",
         "ingestion/ocr_plan.py",
         "ingestion/worker.py",
         "ingestion/uploads.py",
@@ -118,6 +124,21 @@ def test_every_code_the_document_endpoints_can_send_is_translated():
         if f"error_{code}" not in ENGLISH and f"reason_{code}" not in ENGLISH
     )
     assert missing == []
+
+
+def test_every_audit_action_is_listed_and_has_a_text():
+    groups = sorted({action.split(".")[0] for action in ACTIONS})
+    pattern = rf'"((?:{"|".join(groups)})\.[a-z_.]+)"'
+    written = set()
+    for path in (APP / "api").glob("*.py"):
+        written.update(re.findall(pattern, path.read_text(encoding="utf-8")))
+    # These two are put together from a part and a value.
+    built = ("member.role.", "workspace.strict_local_only_")
+    assert {a for a in written if a not in built and not a.endswith(".")} <= set(ACTIONS)
+    # Written before Phase 6 under another name.
+    for action in [*ACTIONS, "membership.quota_changed"]:
+        key = "audit_" + action.replace(".", "_")
+        assert ENGLISH.get(key, "").strip() and ARABIC.get(key, "").strip(), key
 
 
 def test_every_state_and_visibility_has_a_label():

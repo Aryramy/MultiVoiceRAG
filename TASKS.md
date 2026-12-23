@@ -147,16 +147,16 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [x] No audio is written to disk, database or logs (tested in the voice turn, the worker and the API connection)
 
 ## Phase 6: Lean admin
-- [ ] Documents, users, roles and quotas
-- [ ] One editable preset per workspace
-- [ ] Basic usage and audit log
-- [ ] Reported answers
-- [ ] Operator screen to create workspaces and set limits
+- [x] Documents, users, roles and quotas
+- [x] One editable preset per workspace (D099; strict answers wait for measured values, D100)
+- [x] Basic usage and audit log
+- [x] Reported answers
+- [x] Operator screen to create workspaces and set limits (D101)
 
 **Definition of Done**
-- [ ] Every admin action is tested for all three roles
-- [ ] Every change appears in the audit log without secrets
-- [ ] Every screen is checked in English and Arabic
+- [x] Every admin action is tested for all three roles (`test_admin.py`; a new route left out fails the test)
+- [x] Every change appears in the audit log without secrets
+- [x] Every screen is checked in English and Arabic (F023 says how far)
 
 ## Phase 7: Deployment
 - [ ] Choose the server vendor with the user; self-hosted SeaweedFS (or RustFS) for files and off-server backups, Valkey for the queue

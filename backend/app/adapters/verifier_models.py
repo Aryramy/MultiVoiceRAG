@@ -42,6 +42,8 @@ class VerifierSpec:
     entailment_index: int = 1
     # None: not tuned, so the model cannot be used for answering.
     thresholds: VerifierThresholds | None = None
+    # What a preset's strict grounding raises them to. None: not measured, so not offered.
+    strict: VerifierThresholds | None = None
 
     def url(self, file: RemoteFile) -> str:
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{file.path}"

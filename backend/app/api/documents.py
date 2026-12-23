@@ -24,6 +24,7 @@ from starlette.requests import ClientDisconnect
 from app.adapters.files import storage_key
 from app.adapters.vector_store import VISIBLE_TO
 from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
+from app.core import limits
 from app.core.errors import fail
 from app.db.models import (
     DeletionLedger,
@@ -378,6 +379,8 @@ async def reserve_replacement(
     )
     if busy is not None:
         raise fail(409, "replacement_in_progress")
+    if await limits.page_room(access.session, document.id) < 1:
+        raise fail(409, "page_limit_reached")
     version = DocumentVersion(
         id=uuid.uuid4(),
         document_id=document.id,
@@ -493,6 +496,9 @@ async def reserve_upload(body: UploadIn, access: AdminDep, services: ServicesDep
         raise fail(error.status, error.code) from None
 
     await expire_uploads(access.session, services.files)
+    # The exact count comes with the file; this only saves a pointless upload.
+    if await limits.page_room(access.session) < 1:
+        raise fail(409, "page_limit_reached")
     document = Document(
         id=uuid.uuid4(),
         title=title,
@@ -631,6 +637,8 @@ async def _still_admin(access: Access) -> bool:
 
 async def _finish(access: Access, version_id: uuid.UUID, **values: object) -> bool:
     """Close the reservation, unless clean-up already did."""
+    if values["state"] == VersionState.QUEUED.value:
+        await limits.take_turn(access.session)
     done = await access.session.execute(
         update(DocumentVersion)
         .where(
@@ -644,6 +652,12 @@ async def _finish(access: Access, version_id: uuid.UUID, **values: object) -> bo
         await access.session.rollback()
         return False
     if values["state"] == VersionState.QUEUED.value:
+        document_id = await access.session.scalar(
+            select(DocumentVersion.document_id).where(DocumentVersion.id == version_id)
+        )
+        # Only PDF pages are known now. The worker checks the others when it has cut them.
+        if (values["page_count"] or 1) > await limits.page_room(access.session, document_id):
+            raise UploadRejected("page_limit_reached", 409)
         access.session.add(
             IngestionJob(
                 workspace_id=access.workspace_id,

@@ -71,6 +71,8 @@ class ModelSpec:
     tokenizer_file: str = "tokenizer.json"
     # None: not tuned, so the model cannot be used for answering.
     thresholds: GroundingThresholds | None = None
+    # What a preset's strict grounding raises them to. None: not measured, so not offered.
+    strict: GroundingThresholds | None = None
 
     def url(self, file: RemoteFile) -> str:
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{file.path}"

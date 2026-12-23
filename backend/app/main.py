@@ -13,11 +13,13 @@ from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.vector_store import build_vector_store
 from app.adapters.verifiers import build_verifier
+from app.api.activity import router as activity_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.deps import Services
 from app.api.documents import router as document_router
 from app.api.ocr import router as ocr_router
+from app.api.preset import router as preset_router
 from app.api.providers import router as provider_router
 from app.api.voice import router as voice_router
 from app.api.voice_worker import router as voice_worker_router
@@ -114,6 +116,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(workspace_router)
     app.include_router(operator_router)
+    app.include_router(activity_router)
+    app.include_router(preset_router)
     app.include_router(provider_router)
     app.include_router(document_router)
     app.include_router(ocr_router)
