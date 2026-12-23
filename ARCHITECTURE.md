@@ -279,7 +279,7 @@ sequenceDiagram
 | Item | Target |
 |---|---|
 | OCR page cap | 2,000 pages per workspace per month, operator adjustable |
-| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Measured 2026-12-22: about 5.8 s and 7.7 s, so missed (`MEMORY.md` F018) |
+| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Measured 2026-12-22: about 5.8 s and 7.7 s, so missed (`MEMORY.md` F018); accepted for now (D098) |
 | Recovery | lose at most 1 hour of data, online within 4 hours |
 
 ## 9. Open choices
