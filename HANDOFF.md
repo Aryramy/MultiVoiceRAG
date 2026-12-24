@@ -5,8 +5,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 ## Current state
 - **Last updated:** 2026-12-24
 - **Phase 7 is on hold** at the user's request while they test the app on the laptop
-- **Waiting for review:** pull request 16 (`reworded-answers`: prompt `answer-3`, D106; the strict stop stays). Checked 2026-12-24: open and mergeable, not merged
-- **Built on top of it, pushed, no pull request yet:** `paragraph-cutting`, `answer quality` and `checks` passed on 2026-12-24. Pages are cut at paragraphs (D107), `reindex` cuts saved pages again (D108). No migration, no new package. `passage-cut-tests` holds the measurement and is pushed; nothing in it needs merging on its own
+- **Merged 2026-12-24:** pull request 16, prompt `answer-3` (D106). The strict stop stays
+- **Waiting for review:** pull request from `paragraph-cutting`. Pages are cut at paragraphs (D107), `reindex` cuts saved pages again (D108), live check passed (F031). No migration, no new package. It contains all of `passage-cut-tests`
 - **Phase:** 6 (lean admin) is finished and merged (pull request 12, 2026-12-23, all 9 GitHub checks passed)
 - **Merged after Phase 6 (2026-12-23):** pull requests 13, wrong sentences against every citation (D104, F028); 14, password-only sign-in (D105); and 15, notes. All GitHub checks passed on each
 - **Strict answers:** built, measured and switched off: no stricter step met every mark (D103)
@@ -46,11 +46,11 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Waiting on the user
 - Set the laptop workspace's daily question limit back to 200, any time after 03:00 Doha time on 2026-12-25 (it is 500 for testing)
-- Merge pull request 16, then approve the pull request of `paragraph-cutting`. The laptop workspace was reindexed on 2026-12-24; a backup from just before it is with the others, without the secret files
+- Review and merge the `paragraph-cutting` pull request. The laptop workspace was reindexed on 2026-12-24; a backup from just before it is with the others, without the secret files
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-After pull request 16 is merged and the user approves: open the pull request of `paragraph-cutting`. Then the cross-language check (F030, `TASKS.md`), which must be settled before production.
+After `paragraph-cutting` is merged: the cross-language check (F030, `TASKS.md`), which must be settled before production.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
