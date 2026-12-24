@@ -196,7 +196,8 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [ ] Table-aware PDF extraction: each row stays whole and repeats its section and column headers, so a value is never separated from its row name. For English (LTR) and Arabic (RTL) PDFs, also when a row or table continues on the next page
 - [ ] Verify the column order of Arabic (RTL) tables, and of rows that mix Arabic, English and digits
 - [ ] Strip the dot leaders of contents pages, so they do not become passages. Also look at page headers and footers
-- [ ] Tests with invented PDFs in both languages, then the sample questions. Saved documents need `reindex`; check whether saved page text is enough or the file must be read again
+- [ ] Generate one fully invented bilingual PDF (English and Arabic RTL) with the same layout: a table over several pages and a contents page with dot leaders. All tests and GitHub Actions use only that one. The sample PDF of F032 stays local and untracked, also with names removed.
+- [ ] Tests with the invented PDF in both languages. Saved documents need `reindex`; check whether saved page text is enough or the file must be read again
 - [ ] Plan and pass marks to the user before any code. A new package needs its licence approved
 
 ## Must be settled before production: numbers across languages (F033)
