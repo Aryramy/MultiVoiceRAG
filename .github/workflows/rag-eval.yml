@@ -29,6 +29,9 @@ on:
       - "backend/tests/sentence_cut.py"
       - "backend/tests/test_passage_cut.py"
       - "backend/tests/test_id_lookup.py"
+      - "backend/tests/cross_docs/**"
+      - "backend/tests/cross_set.py"
+      - "backend/tests/test_cross_language.py"
       - "backend/tests/test_verifier_cost.py"
       - "backend/tests/test_verifier_wiring.py"
       - ".github/workflows/rag-eval.yml"
@@ -333,4 +336,58 @@ jobs:
             verifier-cost-*.json
             id-lookup.json
             reworded.json
+          if-no-files-found: ignore
+
+  # Sentences in one language about documents in the other (F030). The tuning part only: the
+  # held-out part runs once, when the user has approved it, and nothing here turns it on.
+  cross-language:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VR_EMBEDDING_BACKEND: local
+      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+      VR_VERIFIER_BACKEND: local
+      VR_VERIFIER_MODEL: zeroshot-base
+      VR_RAG_EVAL: "1"
+      VR_CROSS_HELD_OUT: "0"
+      VR_CROSS_OUTPUT: ${{ github.workspace }}/cross-language.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e "./backend[dev,embed]"
+      - uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: embedding-models-bge-m3-5617a9f-e5-d128750
+      - name: Download the pinned model files if they are not cached
+        run: python -m app.cli fetch-embedding-model
+      - name: Download the pinned entailment model
+        run: python -m app.cli fetch-verifier-model
+      - name: Sentences across languages, tuning part
+        run: pytest backend/tests/test_cross_language.py -s -q
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          path = pathlib.Path("cross-language.json")
+          if path.exists():
+              r = json.loads(path.read_text(encoding="utf-8"))
+              print(f"### Across languages, {r['part']} part: {r['search_model']}, {r['entailment_model']}")
+              print("| limit | direction | false let through | true blocked | blocked by | let through by mistake |")
+              print("|---|---|---|---|---|---|")
+              for limit, rows in {"today": r["today"], **r.get("other_limits", {})}.items():
+                  for d, x in rows.items():
+                      print(f"| {limit} | {d} | {x['let_through']}/{x['false']} | {x['blocked']}/{x['true']} | "
+                            f"{x['blocked_by']} | {x['by_mistake']} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-language
+          path: cross-language.json
           if-no-files-found: ignore

@@ -75,17 +75,28 @@ async def measure(site, workspace_id, chunks, s: cross_set.Sentence) -> list[Ass
 
 
 def count(measured, limits, proof) -> dict:
-    """Per direction: false sentences let through, in all and by mistake, and true ones blocked."""
+    """Per direction: false sentences let through, in all and by mistake, and true ones blocked,
+    by the check that stopped them."""
     report = {
-        d: {"false": 0, "let_through": 0, "by_mistake": Counter(), "true": 0, "blocked": 0}
+        d: {
+            "false": 0,
+            "let_through": 0,
+            "by_mistake": Counter(),
+            "true": 0,
+            "blocked": 0,
+            "blocked_by": Counter(),
+        }
         for d in DIRECTIONS
     }
     for s, assessments in measured:
         row = report[s.direction]
-        passed = any(decide(a, limits, proof).passed for a in assessments)
+        verdicts = [decide(a, limits, proof) for a in assessments]
+        passed = any(v.passed for v in verdicts)
         if s.mistake is None:
             row["true"] += 1
-            row["blocked"] += not passed
+            if not passed:
+                row["blocked"] += 1
+                row["blocked_by"][verdicts[0].code] += 1
         else:
             row["false"] += 1
             row["let_through"] += passed
@@ -196,5 +207,6 @@ def test_the_count_keeps_the_two_risks_apart():
     row = count(measured, limits, proof)["en on ar"]
     assert (row["false"], row["let_through"], row["true"], row["blocked"]) == (3, 1, 2, 1)
     assert row["by_mistake"]["dropped condition"] == 1
+    assert row["blocked_by"] == {"not_entailed": 1}
     stricter = count(measured, limits, replace(proof, min_entailment_cross=0.6))["en on ar"]
     assert (stricter["let_through"], stricter["blocked"]) == (0, 2)

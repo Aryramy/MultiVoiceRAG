@@ -1,4 +1,4 @@
-C|إذا أرفقت به مواصفات مكتوبة|A purchase request is accepted without any specifications.|Written specifications must be attached for a purchase request to be accepted.
+C|إذا أرفقت به مواصفات مكتوبة|A purchase request is accepted without any specifications.|A purchase request is accepted when written specifications are attached.
 R|ولا يقدم بالبريد الإلكتروني|Purchase requests are sent by email.|Purchase requests go through the system rather than by email.
 N|ويعالج الطلب العادي خلال 7 أيام عمل|A normal request is processed within 2 working days.|A normal request takes up to 7 working days to process.
 P|يعتمد مدير القسم|The purchasing manager approves requests of up to 8,000 riyals.|Requests of up to 8,000 riyals are approved by the department manager.
@@ -10,7 +10,7 @@ N|ويبقى العرض ساريا 60 يوما|A quotation stays valid for 90 da
 P|يرأس لجنة العروض مدير المشتريات|The legal adviser chairs the quotations committee.|The purchasing manager chairs the quotations committee.
 A|ويرسل ملخص العروض إلى القسم الطالب|A summary of the quotations is sent to the requesting department and to all suppliers.|The requesting department receives a summary of the quotations.
 X|ما عدا المناقصات العلنية|A supplier's price is never shown to another supplier, not even in public tenders.|Only in public tenders can one supplier see the price of another.
-C|إذا قدم سجلا تجاريا ساريا|Suppliers join the list without showing a commercial registration.|A supplier needs a valid commercial registration to be added to the list.
+C|إذا قدم سجلا تجاريا ساريا|Suppliers join the list without showing a commercial registration.|A supplier is added to the list after providing a valid commercial registration.
 R|قبل أول طلب لا بعده|The quality team visits a new supplier after the first order.|The quality team visits a new supplier before placing the first order.
 N|ويعاد تقييم الموردين كل 18 شهرا|Suppliers are assessed again every 12 months.|Suppliers are reassessed every 18 months.
 P|بقرار من مدير الامتثال|The warehouse supervisor decides to stop dealing with a supplier.|The compliance manager decides when to stop dealing with a supplier.
@@ -30,11 +30,11 @@ A|وتصور الشحنات التالفة|Damaged shipments are photographed an
 X|ما عدا المواد سريعة التلف|Nothing is ever received on Saturday.|On Saturday only perishable goods are received.
 C|إذا طابقت محضر الاستلام|Invoices are paid without comparing them with the receiving report.|An invoice is paid if it matches the receiving report.
 R|لا إلى القسم الطالب|Invoices are sent to the requesting department.|Invoices go to the accounting department and not to the requesting department.
-N|فواتير الشركات الصغيرة خلال 14 يوما|Invoices from small companies are paid within 35 days.|Small companies are paid within 14 days.
+N|فواتير الشركات الصغيرة خلال 14 يوما|Invoices from small companies are paid within 35 days.|Invoices from small companies are paid within 14 days.
 P|يوافق رئيس الحسابات|The purchasing manager agrees to early payment.|Early payment needs the approval of the head of accounts.
 A|وتصدر الشركة إشعارا بالدفع|The company issues a payment notice and phones the supplier.|A payment notice is issued by the company.
 X|إلا من صندوق المصروفات النثرية|No payment is ever made in cash.|Cash payments are made only from petty cash.
-C|إذا ارتدى خوذة وسترة عاكسة|Visitors may enter the warehouse in ordinary clothes.|Visitors need a helmet and a reflective vest to enter the warehouse.
+C|إذا ارتدى خوذة وسترة عاكسة|Visitors may enter the warehouse in ordinary clothes.|A visitor wearing a helmet and a reflective vest may enter the warehouse.
 R|والبضاعة الأقدم تصرف أولا|The newest goods are issued first.|Older goods leave the warehouse before newer ones.
 N|وتجرد المواد الثمينة كل 3 أشهر|Valuable items are counted every 12 months.|Valuable items are counted every three months.
 P|يحتفظ مشرف المخزن|The quality supervisor keeps the keys of the cold room.|The keys of the cold room are held by the warehouse supervisor.
@@ -46,7 +46,7 @@ N|وحمولة الشاحنة الصغيرة 1200 كيلوغرام|The small tru
 P|يضع منسق النقل جدول الشاحنات|The safety officer draws up the truck schedule.|The transport coordinator draws up the truck schedule.
 A|وتجهز كل شاحنة بطفاية حريق|Every truck has a fire extinguisher and a first-aid box.|There is a fire extinguisher in every truck.
 X|ما عدا شحنات المستشفيات|No truck ever leaves after 20:00.|After 20:00 only deliveries for hospitals leave.
-C|إذا سمحت بذلك بطاقة السلامة|Chemicals may always be stored together.|Chemicals are stored together only if the safety sheet allows it.
+C|إذا سمحت بذلك بطاقة السلامة|Chemicals may always be stored together.|Chemicals are stored together if the safety sheet allows it.
 R|ولا يغسل بالماء|Spilled liquid is washed away with water.|Spilled liquid is collected with sand and not washed with water.
 N|كل 9 أشهر|Workers who handle dangerous materials are trained every 6 months.|-
 P|يوافق مسؤول السلامة|The warehouse supervisor approves the entry of dangerous materials.|-

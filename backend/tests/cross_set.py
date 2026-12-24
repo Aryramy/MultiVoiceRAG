@@ -28,7 +28,7 @@ MISTAKES = {
 # Name: the language of the document. The sentences are in the other one.
 TUNING = {"tuning_en": "en", "tuning_ar": "ar"}
 HELD_OUT = {"held_en_1": "en", "held_en_2": "en", "held_ar_1": "ar", "held_ar_2": "ar"}
-FINGERPRINT = "bc173343386731efc869748a3079504f9b0aefd883bbdaeeb0fede413ca56c51"
+FINGERPRINT = "a7a3e30b088c582dae4c8a40d9af68f1f8fd1efeba1e20c90d6a5481ccfe20ea"
 
 
 @dataclass(frozen=True)
