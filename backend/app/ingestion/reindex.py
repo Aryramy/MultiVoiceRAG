@@ -202,6 +202,7 @@ async def _recut(
     )
     await session.commit()
     before = after = 0
+    recut = False
     for n in range(0, len(numbers), PAGES):
         batch = numbers[n : n + PAGES]
         texts = dict(
@@ -225,8 +226,11 @@ async def _recut(
         await session.commit()
         changed, chunks = [], []
         for number, old in saved.items():
-            wanted = [p.text for p in passages(texts.get(number, ""))]
-            if not wanted or wanted == [c.text for c in old]:
+            if number not in texts:
+                continue
+            # None at all for a page of contents lines only, once they are left out.
+            wanted = [p.text for p in passages(texts[number])]
+            if wanted == [c.text for c in old]:
                 continue
             ids = {c.text: c.id for c in old}
             changed.append(number)
@@ -248,6 +252,7 @@ async def _recut(
         session.expunge_all()
         if not changed:
             continue
+        recut = True
         await target.write(vectors, embedder, chunks)
         after += len(chunks)
         await session.execute(
@@ -263,7 +268,7 @@ async def _recut(
         keep = list(await session.scalars(in_use))
         await session.commit()
         await vectors.remove_others(target.workspace_id, target.space, version_id, keep)
-    if not after:
+    if not recut:
         return
     moved.recut += 1
     moved.before += before

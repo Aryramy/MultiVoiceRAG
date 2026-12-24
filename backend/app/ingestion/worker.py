@@ -66,6 +66,7 @@ from app.ingestion.keywords import passage_terms
 from app.ingestion.leases import Lease, LeaseLost, claim, fenced, renew
 from app.ingestion.normalize import normalize
 from app.ingestion.ocr_plan import OcrBlocked, check_ocr_allowed, release, use_page, waiting
+from app.ingestion.parsing import ParseFailed, parse
 from app.ingestion.quality import ARABIC, Quality, assess
 from app.providers import ProviderError
 from app.rag import retention
@@ -76,12 +77,6 @@ LANGUAGE_BATCH = 50
 # Worth another try of the same page. Anything else pauses the job at once.
 PASSING = {"provider_rate_limited", "provider_unreachable", "provider_error", "ocr_bad_output"}
 PNG = b"\x89PNG\r\n\x1a\n"
-
-
-class ParseFailed(Exception):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 class PauseOcr(Exception):
@@ -250,7 +245,16 @@ class Worker:
         pages, chunks = [], []
         for item in items:
             number, text = int(item["number"]), str(item["text"])
-            quality = assess(text, bool(item["images"]))
+            if "layout_error" in item:
+                # Never the text of the page: it belongs to the workspace.
+                log.warning(
+                    "Page %s of version %s was read without its tables: %s",
+                    number,
+                    version.id,
+                    item["layout_error"],
+                )
+            # A contents page can be left with no text at all. It is still not a scan.
+            quality = assess(f"{text}\n{item.get('left_out', '')}", bool(item["images"]))
             pages.append(
                 Page(
                     version_id=version.id,
@@ -675,26 +679,7 @@ class Worker:
         return "ar" if share >= 0.8 else "en" if share <= 0.2 else "mixed"
 
     async def _parse(self, path: Path, kind: str, first: int, last: int) -> tuple[int, list]:
-        seconds, memory_mb = self.settings.file_check_seconds, self.settings.file_check_memory_mb
-        arguments = [
-            "-m",
-            "app.ingestion.parse_file",
-            str(path),
-            kind,
-            str(memory_mb),
-            str(seconds),
-            str(first),
-            str(last),
-        ]
-        try:
-            async with self.check_slot:
-                result = json.loads(await sandbox.run(arguments, seconds, memory_mb))
-        except (sandbox.SandboxFailure, ValueError) as error:
-            log.warning("Parsing stopped: %s", getattr(error, "reason", "no_answer"))
-            raise ParseFailed("file_too_complex") from None
-        if "error" in result:
-            raise ParseFailed(result["error"])
-        return int(result["pages"]), result["items"]
+        return await parse(self.settings, self.check_slot, path, kind, first, last)
 
 
 def _chunks(version_id: uuid.UUID, number: int, text: str, attempt: int) -> list[Chunk]:

@@ -8,6 +8,9 @@ Breaks, in order of preference:
 3. A sentence end, with some overlap, for a paragraph that is still too long.
 4. A line, a word, and at last a hard cut, for a sentence that is too long.
 
+Rows of a table (app.ingestion.tables) are one paragraph with the title above them, and are never
+cut, so no value is parted from its row.
+
 Sizes are in characters, set low on purpose: Arabic text needs two to three times as many tokens
 as English for the same length, and must still fit embedding models with 512-token limits.
 """
@@ -31,6 +34,7 @@ WORD = re.compile(r"\S+\s*")
 SENTENCE_ENDS = ".!?؟۔…"
 OPEN_ENDS = ":؛;,،"
 LIST_ITEM = re.compile(r"[-*•▪◦–]\s|[(]?[\d٠-٩]{1,3}[.)-]\s|[(]?\w[)]\s")
+TABLE = re.compile(r"(?:[^|\n][^\n]*\n)?(?:\|[^\n]*\|(?:\n|$))+")
 # A line drawn with signs, above or below a heading.
 RULE = re.compile(r"[=\-_*~]{3,}")
 
@@ -49,13 +53,19 @@ def passages(text: str) -> list[Passage]:
 
 
 def _cut(text: str) -> list[Span]:
-    blocks = _paragraphs(text)
+    blocks, tables = _blocks(text)
     headings = _headings(text, blocks)
     done: list[Span] = []
     current: Span | None = None
     # The passage so far may not stand alone: it is very short, or ends with a heading.
     waiting = False
     for (a, b), heading in zip(blocks, headings, strict=True):
+        if (a, b) in tables:
+            if current and b - current[0] > MAX_CHARS:
+                done.append(_with_company(text, done, current, tables) if waiting else current)
+                current = None
+            current, waiting = (current[0] if current else a, b), False
+            continue
         if current and not waiting and (heading or b - current[0] > MAX_CHARS):
             done.append(current)
             current = None
@@ -65,11 +75,25 @@ def _cut(text: str) -> list[Span]:
             done.extend(whole)
         waiting = heading or current[1] - current[0] < MIN_CHARS
     if current:
-        done.append(_with_company(text, done, current) if waiting else current)
+        done.append(_with_company(text, done, current, tables) if waiting else current)
     return done
 
 
-def _with_company(text: str, done: list[Span], last: Span) -> Span:
+def _blocks(text: str) -> tuple[list[Span], set[Span]]:
+    """The paragraphs of the page, and which of them are rows of a table."""
+    blocks: list[Span] = []
+    tables: set[Span] = set()
+    start = 0
+    for a, b in _split(text, 0, len(text), BLANK_LINE):
+        if b - a <= MAX_CHARS and TABLE.fullmatch(text, a, b):
+            blocks += _paragraphs(text, start, a)
+            blocks.append((a, b))
+            tables.add((a, b))
+            start = b
+    return blocks + _paragraphs(text, start, len(text)), tables
+
+
+def _with_company(text: str, done: list[Span], last: Span, tables: set[Span]) -> Span:
     """A short end of the page: part of the passage before it, or else repeats its last sentence."""
     if not done:
         return last
@@ -77,15 +101,18 @@ def _with_company(text: str, done: list[Span], last: Span) -> Span:
     if last[1] - before[0] <= MAX_CHARS:
         done.pop()
         return before[0], last[1]
-    start = min(_sentences(text, *before)[-1][0], last[0])
+    units = _lines if any(b == before[1] for _, b in tables) else _sentences
+    start = min(units(text, *before)[-1][0], last[0])
     return (start, last[1]) if last[1] - start <= MAX_CHARS else last
 
 
 # Paragraphs
 
 
-def _paragraphs(text: str) -> list[Span]:
-    blocks = _split(text, 0, len(text), BLANK_LINE)
+def _paragraphs(text: str, start: int, end: int) -> list[Span]:
+    blocks = _split(text, start, end, BLANK_LINE)
+    if not blocks:
+        return []
     if len(blocks) == 1:
         return _lines(text, *blocks[0])
     blocks = _unwrap(text, blocks)
@@ -155,7 +182,7 @@ def is_heading(paragraph: str) -> bool:
     return (
         len(line) <= MAX_HEADING
         and line[-1] not in SENTENCE_ENDS + OPEN_ENDS
-        and line[0] not in "-*•▪◦–"
+        and line[0] not in "-*•▪◦–|"
     )
 
 
