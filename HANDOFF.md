@@ -4,59 +4,62 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-24
-- **Phase 7 is on hold** at the user's request while they test the app on the laptop
-- **Merged 2026-12-24:** pull request 16, prompt `answer-3` (D106). The strict stop stays
-- **Waiting for review:** pull request from `paragraph-cutting`. Pages are cut at paragraphs (D107), `reindex` cuts saved pages again (D108), live check passed (F031). No migration, no new package. It contains all of `passage-cut-tests`
-- **Phase:** 6 (lean admin) is finished and merged (pull request 12, 2026-12-23, all 9 GitHub checks passed)
-- **Merged after Phase 6 (2026-12-23):** pull requests 13, wrong sentences against every citation (D104, F028); 14, password-only sign-in (D105); and 15, notes. All GitHub checks passed on each
-- **Strict answers:** built, measured and switched off: no stricter step met every mark (D103)
-- **Voice speed:** misses the target; the user accepted that for now (D098)
-- **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in Phase 6
-- **Rule:** `AGENTS.md`, open source only. No package was added in Phase 6
+- **Phases 1 to 6 are finished and merged. Phase 7 (deployment) is on hold** until the user restarts it
+- **Merged 2026-12-24:** pull request 16, prompt `answer-3` (D106); pull request 17, pages cut at paragraphs (D107) and `reindex` cutting saved pages again (D108). All GitHub checks passed on both
+- **Next:** false sentences across languages (F030). Must be settled before production
+- **The strict stop stays:** a sentence that fails the check ends the answer. The model gets six passages
+- **Frozen (D084):** `zeroshot-base` at 0.60 within a language and 0.20 across, 0.95 for reworded sentences, with the D077 evidence thresholds. No change without the user's approval
+- **Answer model on the laptop:** `gemini-3.8-flash`
+- **Sign-in** is email and password only (D105). **Strict answers** stay off (D103). **Voice speed** misses the target; accepted for now (D098)
+- **Rule:** `AGENTS.md`, open source only
 
-## Built in Phase 6
-- Migration `0008`: `presets`, page and member limits, the reviewed mark on reports, two indexes
-- Backend: `api/preset.py`, `api/activity.py` (usage and audit log), `core/limits.py`; strict answers in `rag/pipeline.py`
-- Screens: one menu for each workspace (`components/workspace-page.tsx`) with Ask, Documents, Settings, People, Assistant, Usage, Reports and Audit log; new limits on the operator's page
-- `tests/test_admin.py`: every admin route for each role; a new route left out of the list fails the test
-- `answer quality` in GitHub Actions now also prints the strict steps
+## The next problem in short
+| False sentences, all written by hand for tests | Let through |
+|---|---|
+| Within one language, new documents (`passage_set.py`) | 0 of 20 |
+| Across languages, new documents | 2 of 4 (`H23`, `R22`) |
+| Across languages, tuning part of the bilingual set | `inject-free-en` (F028) |
+| Reworded, within one language (`test_reworded.py`) | 8 of 32 |
 
-## Changed after Phase 6: password-only sign-in (D105)
-- Two-step routes, checks, screens, texts, `pyotp` and `qrcode.react` are gone; migration `0009` drops the stored data
-- `tests/test_migrations.py` runs `0009` up, down and up with an account and a session in place
+- Decided in `decide` and `by_sentence` (`backend/app/rag/check.py`); values in `verifier_models.py` and `embedding_models.py` (`backend/app/adapters/`)
+- Across languages the word check does not run. What is left: numbers, some names, closeness of meaning (0.45) and entailment (0.20)
+- A stricter limit also blocks true answers: at stricter steps too few cross-language answers got through (D103). Measure both sides
+- The samples are too small to say how large the problem is, so a larger set comes first
 
 ## Test results
 | Check | Result |
 |---|---|
-| Laptop, backend, password-only sign-in | ruff clean; 722 passed, 1 failed, 35 skipped. The failed rotation test relied on the two-step secret; it was fixed and its file passed |
-| Laptop, migration | SQLite: `0009` up, down and up |
-| Laptop, frontend | lint, typecheck, build and 9 detector tests pass |
-| Laptop, browser | Password-only sign-in: admin in English, operator in Arabic. The Phase 6 pages: F023 |
-| GitHub Actions, pull request 14 | All 8 checks passed. Backend 1025 passed, 16 skipped, with PostgreSQL and migration `0009` |
+| Laptop, backend, paragraph cutting | ruff clean; 786 passed, 37 skipped, 0 failed |
+| GitHub Actions, pull request 17 | All 8 passed: backend with PostgreSQL, frontend, voice, `rag-eval`, 1,000 pages |
+| Search on the laptop workspace after the reindex | Every needed rule for 62 of 64 questions, was 58 |
+| Live answers, `gemini-3.8-flash` | 7 of 8 right; one gives the rule without the calculation (F031) |
 
 ## Not tested
+- False sentences across languages in larger numbers, and any fix for them
+- A real PDF and a real Word file with paragraph cutting (made-up text in both styles only)
+- Arabic questions about Arabic documents with a real answer model. So far Arabic questions were asked about an English document
+- Voice with answers that give the rules first: length, time to the point, and Arabic speech
 - The client role in a browser (tests only); phone width of the chat, documents, settings, assistant and operator pages
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
-
-- Arabic questions about Arabic documents with a real answer model. So far Arabic questions were asked about an English document, where the word check does not run and the entailment limit is 0.20
-- Voice with answers that give the rules first and the deciding rule last: length, time to the point, and Arabic speech
-
-- A real PDF and a real Word file with paragraph cutting (made-up text in both styles only)
-- Full-size OpenAI models on Q7 and Q44
+- Full-size OpenAI models on the two hardest policy questions (Q7 and Q44)
 
 ## Waiting on the user
 - Set the laptop workspace's daily question limit back to 200, any time after 03:00 Doha time on 2026-12-25 (it is 500 for testing)
-- Review and merge the `paragraph-cutting` pull request. The laptop workspace was reindexed on 2026-12-24; a backup from just before it is with the others, without the secret files
+- A public or made-up PDF and Word file for the real-file check
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-After `paragraph-cutting` is merged: the cross-language check (F030, `TASKS.md`), which must be settled before production.
+Plan the cross-language work (F030; "Must be settled before production" in `TASKS.md`). Plan only: no code, threshold change or paid call. Stop for approval.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
-- `var/` holds an operator, a workspace and three saved keys. Do not delete it. It was backed up outside the project, without the secret files, and updated to `0009` on 2026-12-23; the user signed in to it afterwards. The keys in a backup need `var/dev-secrets.json` to be readable
+- To run the app with real models, start the API on 8100 with `VR_ANSWER_BACKEND`, `VR_SPEECH_BACKEND` = `provider`, `VR_OCR_BACKEND` = `vision`, `VR_EMBEDDING_BACKEND`, `VR_VERIFIER_BACKEND` = `local`, `VR_WEB_ORIGINS` = `["http://127.0.0.1:3100"]`, `VR_EMBEDDING_THREADS` = `4`. Only for Ollama also: `.tools\ollama-https\bridge.py` running, `SSL_CERT_FILE` = `.tools\ollama-https\bridge-cert.crt`, `VR_ALLOW_PRIVATE_ENDPOINTS` = `true`, `VR_ANSWER_SECONDS` = `300`, `VR_ANSWER_IDLE_SECONDS` = `180`
+- Check on GitHub that a pull request is merged before building on it
+- `var/` holds an operator, a workspace and three saved keys. Do not delete it. The last backup is from just before the reindex of 2026-12-24, outside the project and without the secret files. The keys in a backup need `var/dev-secrets.json` to be readable
+- `reindex` needs the API stopped and `VR_EMBEDDING_BACKEND=local`; without that setting it uses the simulated search model
+- `rag-eval` runs on pull requests that touch its files, or started by hand on a branch; not on a push. The entailment model and the benchmark run only in GitHub Actions. The search model alone may run on the laptop with the user's approval and the API stopped (memory)
+- Do not retune against the held-out part. The questions and false sentences of `passage_set.py` have been seen now, so a new decision needs new sentences
+- The backend suite takes about 5 minutes in four parallel parts, each with its own `--basetemp`
 - A Gemini key saved before 5A needs "Test" once, to list transcription models (D088)
 - The real room test needs `VR_LIVEKIT_SERVER` set to the server's full path, and ports 7880 and 7882 free
-- Never run the benchmark, `rag-eval` or the real models on the laptop. Do not retune against the held-out part
-- The backend suite takes about 7 minutes in three parallel parts, each with its own `--basetemp`
 - A red `benchmark` on an AMD runner is the CPU (D079): rerun the job

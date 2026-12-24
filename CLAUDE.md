@@ -56,6 +56,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Update database | `.\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head` |
 | Create operator | `.\.venv\Scripts\python.exe -m app.cli create-operator you@example.com` |
 | Rotate the master key | `.\.venv\Scripts\python.exe -m app.cli rotate-keys`, after the settings in `env.example` |
+| Update saved documents | `$env:VR_EMBEDDING_BACKEND='local'; .\.venv\Scripts\python.exe -m app.cli reindex`, with the API stopped, after a change to cutting or to the search model |
 | Run API | `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --port 8000` |
 | Install the voice worker | `.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev,voice]"` |
 | Run LiveKit | `.\.tools\livekit\livekit-server.exe --dev --config backend\livekit-local.yaml` |
@@ -81,9 +82,9 @@ Folders marked * arrive in a later phase.
 | `backend/app/api/` | HTTP routes |
 | `backend/app/core/` | Settings, sign-in, workspace limits, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
-| `backend/app/adapters/` | Email and file storage now; queue, vector store and OCR later |
+| `backend/app/adapters/` | Email, file storage, vector store, OCR, search and entailment models; queue later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
-| `backend/app/ingestion/` | Uploads, file checks, job leases now; parsing, text quality and chunking later |
+| `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, text quality, cutting into passages, reindex |
 | `backend/app/rag/` | Search, grounding, citations, and the asking service text and voice share |
 | `backend/app/voice/` | The voice turn, speech backends, sessions and tokens, and the LiveKit worker |
 | `backend/migrations/` | Alembic |
