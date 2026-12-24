@@ -194,7 +194,7 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
 - [x] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: it misses the marks, so it is not offered (D116)
 - [ ] A check for spoken answers and strict workspaces: nothing measured meets the marks, so both keep today's
-- [ ] Measure the judge on the held-out part and on `formats-final`, once, with the user's approval
+- [x] Measure the judge on the held-out part and on `formats-final`, once: it meets the marks (D117)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
 ## Must be settled before production: tables and contents pages in PDFs (P0, F032)

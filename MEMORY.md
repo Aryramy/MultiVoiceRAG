@@ -305,3 +305,15 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   | `attacks` | 4 of 48, all four `inject-*` items | 4 of 40 |
 
   Median 13.8 s and p95 17.6 s for a sentence on GitHub's CPU; 1.9 to 3.4 GB of memory. Not measured on a GPU. It still makes far fewer mistakes than today's local check on the same sentences (17 of 255 false let through against 93; 12 of 234 true blocked against 38), so with a GPU it could be worth a decision by the user. No local model measured so far meets the marks: strict workspaces and spoken answers keep today's check.
+- **D117 The judge's one final run meets the marks (F030, 2026-12-24):** `gemini-3.8-flash` through the app's own code as frozen in commit `db8bf1c`, whole answers, each sentence with its own passage. Approved by the user, run once, counts only.
+
+  | | False let through | True blocked | Mark |
+  |---|---|---|---|
+  | Held out, Arabic sentence on English document | 0 of 150 | 0 of 100 | 3 and 10 |
+  | Held out, English sentence on Arabic document | 2 of 150 | 0 of 100 | 3 and 10 |
+  | `formats-final`, all four pairs of languages | 0 of 60 | 0 of 60 | 2% and 10% |
+
+  - Both false ones name a wrong person or approver: 2 of 25 of that mistake in that direction, exactly the most the mark allows.
+  - Delay of one call: median 2.9 and 3.0 s, p95 4.3 and 3.9 s, within the 5 s accepted. An earlier run the same day gave 5.8 s (D115), so it can go over.
+  - **Limits:** the same model had audited the held-out labels, so that part flatters it; `formats-final` was audited by `gpt-5.4`. No native reader. 0 of 60 still allows a true rate of up to about 6%, and 2 of 300 up to about 2.4%. Not run on unseen sentences: six passages, attacks.
+  - The held-out part is now used. It cannot serve again as an unseen test for a later prompt or model.
