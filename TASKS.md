@@ -189,6 +189,7 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first (D109)
 - [x] Measure today's check on the tuning part, by direction, in GitHub Actions (D110: 62 of 120 false pass, 8 of 120 true blocked)
 - [x] Bring options to the user: a capable verifier instead of language rules (D112). Number-word rules were tried and dropped (D111)
+- [x] Benchmark prepared: new formats, attacks, verifier code, runners (D113)
 - [ ] Benchmark the candidates of D112. No threshold changes without approval (D084)
 - [ ] Measure the chosen fix on the held-out part, once, with the user's approval
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live

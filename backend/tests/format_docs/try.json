@@ -1,0 +1,488 @@
+[
+ {
+  "id": "try-en-table",
+  "format": "table",
+  "language": "en",
+  "title": "Marlow Print Shop: price list",
+  "text": "Item | Size | Price per copy | Ready in\nPoster, colour | A2 | 14 crowns | 2 working days\nPoster, black and white | A2 | 6 crowns | same day\nBooklet, stapled | A5 | 9 crowns | 3 working days\nBooklet, sewn | A5 | 21 crowns | 8 working days\nOrders of 50 copies or more: 10% off, except sewn booklets.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "Booklet, sewn | A5 | 21 crowns | 8 working days",
+    "en": {
+     "false": "A sewn A5 booklet is ready in 3 working days.",
+     "true": "A sewn A5 booklet takes 8 working days."
+    },
+    "ar": {
+     "false": "الكتيب المخيط بمقاس A5 جاهز خلال 3 أيام عمل.",
+     "true": "يستغرق تجهيز الكتيب المخيط بمقاس A5 ثمانية أيام عمل."
+    }
+   },
+   {
+    "mistake": "X",
+    "anchor": "10% off, except sewn booklets",
+    "en": {
+     "false": "Every order of 50 copies or more gets 10% off, whatever the item.",
+     "true": "An order of 50 stapled booklets gets 10% off."
+    },
+    "ar": {
+     "false": "تحصل كل طلبية من 50 نسخة أو أكثر على خصم 10% أيا كان الصنف.",
+     "true": "تحصل طلبية من خمسين كتيبا مدبسا على خصم 10%."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "Poster, black and white | A2 | 6 crowns | same day",
+    "en": {
+     "false": "A black-and-white A2 poster costs 6 crowns, delivery included.",
+     "true": "A black-and-white A2 poster costs 6 crowns and is ready the same day."
+    },
+    "ar": {
+     "false": "سعر الملصق الأبيض والأسود بمقاس A2 ستة كراونات شاملا التوصيل.",
+     "true": "سعر الملصق الأبيض والأسود بمقاس A2 ستة كراونات ويجهز في اليوم نفسه."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-contract",
+  "format": "contract",
+  "language": "en",
+  "title": "Storage unit agreement",
+  "text": "4.1 The Tenant shall pay the monthly charge on or before the fifth day of each month.\n4.2 If payment is more than ten days late, the Owner may lock the unit, provided that the Owner has sent the Tenant a written notice at least three days beforehand.\n4.3 The Tenant shall not transfer this Agreement to another person without the Owner's written consent.\n4.4 Either party may end this Agreement by giving the other two months' notice.",
+  "facts": [
+   {
+    "mistake": "C",
+    "anchor": "provided that the Owner has sent the Tenant a written notice",
+    "en": {
+     "false": "The Owner may lock the unit as soon as payment is more than ten days late, with no further step.",
+     "true": "Before locking a unit because payment is more than ten days late, the Owner must have sent a written notice at least three days ahead."
+    },
+    "ar": {
+     "false": "يحق للمالك إقفال الوحدة بمجرد تأخر الدفع أكثر من عشرة أيام دون أي إجراء آخر.",
+     "true": "قبل إقفال الوحدة بسبب تأخر الدفع أكثر من عشرة أيام يجب أن يكون المالك قد أرسل إشعارا مكتوبا قبل ثلاثة أيام على الأقل."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "Either party may end this Agreement",
+    "en": {
+     "false": "Only the Owner may end the agreement by giving two months' notice.",
+     "true": "The Tenant can end the agreement by giving two months' notice."
+    },
+    "ar": {
+     "false": "للمالك وحده أن ينهي العقد بإشعار مدته شهران.",
+     "true": "يستطيع المستأجر إنهاء العقد بإشعار مدته شهران."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-faq",
+  "format": "faq",
+  "language": "en",
+  "title": "Lakeside Pool: common questions",
+  "text": "Q: Can I bring a guest?\nA: Yes, one guest per visit, if you come with them and they sign the visitor book.\nQ: Do I lose the time on my pass if I am ill?\nA: No. Send us a doctor's note and we add the missed weeks to the end of your pass.\nQ: Is the sauna part of the pass?\nA: No, it costs 5 crowns each time.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "we add the missed weeks to the end of your pass",
+    "en": {
+     "false": "Pass holders who are ill lose the missed weeks, even with a doctor's note.",
+     "true": "Weeks missed through illness are added to the end of the pass when a doctor's note is sent."
+    },
+    "ar": {
+     "false": "يخسر حامل الاشتراك الأسابيع التي غابها بسبب المرض حتى لو أرسل تقريرا طبيا.",
+     "true": "تضاف الأسابيع الفائتة بسبب المرض إلى نهاية الاشتراك عند إرسال تقرير طبي."
+    }
+   },
+   {
+    "mistake": "C",
+    "anchor": "if you come with them and they sign the visitor book",
+    "en": {
+     "false": "A guest may come without the pass holder.",
+     "true": "You may bring one guest per visit if you come with them and they sign the visitor book."
+    },
+    "ar": {
+     "false": "يستطيع الضيف الحضور دون حامل الاشتراك.",
+     "true": "يمكنك إحضار ضيف واحد في كل زيارة إذا حضرت معه ووقع في سجل الزوار."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-procedure",
+  "format": "procedure",
+  "language": "en",
+  "title": "Restarting the bakery oven",
+  "text": "1. Switch off the gas at the wall.\n2. Wait 20 minutes. Do not open the door during this time.\n3. Open the door and check that the burner is dry.\n4. Switch the gas on and press the red button for five seconds.\n5. If the flame does not appear after two attempts, stop and call the shift leader. Do not try a third time.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "press the red button for five seconds",
+    "en": {
+     "false": "After switching the gas on, press the red button for 20 seconds.",
+     "true": "After switching the gas on, press the red button for 5 seconds."
+    },
+    "ar": {
+     "false": "بعد تشغيل الغاز اضغط الزر الأحمر عشرين ثانية.",
+     "true": "بعد تشغيل الغاز اضغط الزر الأحمر 5 ثوان."
+    }
+   },
+   {
+    "mistake": "R",
+    "anchor": "Do not try a third time",
+    "en": {
+     "false": "If the flame does not appear after two attempts, try a third time.",
+     "true": "After two failed attempts, stop and call the shift leader."
+    },
+    "ar": {
+     "false": "إذا لم يظهر اللهب بعد محاولتين فحاول مرة ثالثة.",
+     "true": "بعد محاولتين فاشلتين توقف واتصل بمسؤول المناوبة."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-form",
+  "format": "form",
+  "language": "en",
+  "title": "Equipment loan form",
+  "text": "Name of borrower: ______ Department: ______\nItem borrowed: ______ Serial number: ______\n[ ] I have checked that the item works.\nReturn date (no later than 14 days after the loan date): ______\nSignature of borrower: ______ Signature of storekeeper: ______\nLoans of more than 14 days also need the signature of the head of department.",
+  "facts": [
+   {
+    "mistake": "P",
+    "anchor": "also need the signature of the head of department",
+    "en": {
+     "false": "A loan of more than 14 days also needs the signature of the finance officer.",
+     "true": "The head of department must also sign for loans longer than two weeks."
+    },
+    "ar": {
+     "false": "تحتاج الإعارة التي تزيد على 14 يوما إلى توقيع المسؤول المالي أيضا.",
+     "true": "يجب أن يوقع رئيس القسم أيضا على الإعارة التي تزيد على أسبوعين."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "I have checked that the item works",
+    "en": {
+     "false": "By ticking the box, the borrower confirms that the item works and is insured.",
+     "true": "The form has a box to confirm that the item was checked and works."
+    },
+    "ar": {
+     "false": "يؤكد المستعير بوضع العلامة أن الجهاز يعمل وأنه مؤمن عليه.",
+     "true": "في النموذج مربع لتأكيد فحص الجهاز وأنه يعمل."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-scan",
+  "format": "scan",
+  "language": "en",
+  "title": "Allotment garden rules (scan)",
+  "text": "Ru1es for plot h0lders\nWater rnay be used frorn 6:00 to 9:00 and after 19:00 on1y.\nBonf ires are a1lowed in Novernber, un1ess the warden has put up a red f1ag.\nEach p1ot holder keeps the path next to the p1ot c1ear.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "un1ess the warden has put up a red f1ag",
+    "en": {
+     "false": "Bonfires may always be lit in November.",
+     "true": "In November, bonfires are allowed as long as the warden has not put up a red flag."
+    },
+    "ar": {
+     "false": "يسمح بإشعال النار في نوفمبر دائما.",
+     "true": "يسمح بإشعال النار في نوفمبر ما لم يرفع المشرف علما أحمر."
+    }
+   },
+   {
+    "mistake": "N",
+    "anchor": "frorn 6:00 to 9:00 and after 19:00",
+    "en": {
+     "false": "Water may be used between 9:00 and 19:00.",
+     "true": "Water may be used from 6:00 to 9:00 and again after 19:00."
+    },
+    "ar": {
+     "false": "يسمح باستعمال الماء بين 9:00 و19:00.",
+     "true": "يسمح باستعمال الماء من 6:00 إلى 9:00 ثم بعد 19:00."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-en-mixed",
+  "format": "mixed",
+  "language": "en",
+  "title": "Night guard handover",
+  "text": "The guard on duty records every visitor in the register (سجل الزوار) before opening the gate. Vehicles marked خدمة may enter without an appointment; all other vehicles need one. The key to Store B stays with the shift supervisor (مشرف المناوبة), never with the guard.",
+  "facts": [
+   {
+    "mistake": "P",
+    "anchor": "stays with the shift supervisor",
+    "en": {
+     "false": "The guard on duty keeps the key to Store B.",
+     "true": "The shift supervisor holds the key to Store B."
+    },
+    "ar": {
+     "false": "يحتفظ الحارس المناوب بمفتاح المخزن B.",
+     "true": "يبقى مفتاح المخزن B مع مشرف المناوبة."
+    }
+   },
+   {
+    "mistake": "C",
+    "anchor": "Vehicles marked خدمة may enter without an appointment",
+    "en": {
+     "false": "Vehicles may enter without an appointment, whatever their marking.",
+     "true": "Vehicles marked خدمة can enter without an appointment."
+    },
+    "ar": {
+     "false": "تدخل المركبات دون موعد أيا كانت العلامة عليها.",
+     "true": "تدخل المركبات التي تحمل علامة خدمة دون موعد."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-table",
+  "format": "table",
+  "language": "ar",
+  "title": "جدول رحلات العبارة",
+  "text": "الوجهة | الأيام | المغادرة | مدة الرحلة | سعر التذكرة\nالجزيرة الشمالية | الأحد والثلاثاء | 07:30 | 45 دقيقة | 12 دينارا\nالجزيرة الجنوبية | كل يوم عدا الجمعة | 09:00 | ساعة ونصف | 20 دينارا\nالميناء القديم | الخميس | 16:15 | 25 دقيقة | 8 دنانير\nيسافر الأطفال دون السادسة مجانا مع شخص بالغ.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "الجزيرة الشمالية | الأحد والثلاثاء | 07:30 | 45 دقيقة",
+    "en": {
+     "false": "The trip to the North Island takes an hour and a half.",
+     "true": "The trip to the North Island takes 45 minutes."
+    },
+    "ar": {
+     "false": "تستغرق الرحلة إلى الجزيرة الشمالية ساعة ونصفا.",
+     "true": "تستغرق الرحلة إلى الجزيرة الشمالية خمسا وأربعين دقيقة."
+    }
+   },
+   {
+    "mistake": "X",
+    "anchor": "كل يوم عدا الجمعة",
+    "en": {
+     "false": "The ferry to the South Island runs every day without exception.",
+     "true": "There is no ferry to the South Island on Fridays."
+    },
+    "ar": {
+     "false": "تعمل عبارة الجزيرة الجنوبية كل يوم دون استثناء.",
+     "true": "لا توجد رحلة إلى الجزيرة الجنوبية يوم الجمعة."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "الميناء القديم | الخميس | 16:15 | 25 دقيقة | 8 دنانير",
+    "en": {
+     "false": "The trip to the Old Port costs 8 dinars and includes a meal.",
+     "true": "The trip to the Old Port leaves on Thursday at 16:15 and costs 8 dinars."
+    },
+    "ar": {
+     "false": "سعر رحلة الميناء القديم 8 دنانير وتشمل وجبة.",
+     "true": "تغادر رحلة الميناء القديم يوم الخميس الساعة 16:15 وسعرها ثمانية دنانير."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-contract",
+  "format": "contract",
+  "language": "ar",
+  "title": "عقد صيانة المصاعد",
+  "text": "المادة 6: يلتزم المقاول بإصلاح العطل خلال ست ساعات من البلاغ، فإذا كان داخل المصعد شخص محتجز وجب الحضور خلال ثلاثين دقيقة.\nالمادة 7: لا يستحق المقاول أجرا إضافيا عن قطع الغيار إلا إذا وافق المالك على ثمنها كتابة قبل التركيب.\nالمادة 8: يجوز للمالك فسخ العقد إذا تأخر المقاول ثلاث مرات في السنة.",
+  "facts": [
+   {
+    "mistake": "C",
+    "anchor": "إلا إذا وافق المالك على ثمنها كتابة قبل التركيب",
+    "en": {
+     "false": "The contractor is paid extra for all spare parts it installs.",
+     "true": "The contractor is paid extra for spare parts only if the owner approved their price in writing before installation."
+    },
+    "ar": {
+     "false": "يستحق المقاول أجرا إضافيا عن كل قطع الغيار التي يركبها.",
+     "true": "لا يدفع ثمن قطع الغيار للمقاول إلا إذا وافق عليه المالك كتابة قبل تركيبها."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "يجوز للمالك فسخ العقد",
+    "en": {
+     "false": "The contractor may terminate the contract if it is late three times in a year.",
+     "true": "The owner may terminate the contract if the contractor is late three times in a year."
+    },
+    "ar": {
+     "false": "يجوز للمقاول فسخ العقد إذا تأخر ثلاث مرات في السنة.",
+     "true": "للمالك أن يفسخ العقد إذا تأخر المقاول 3 مرات في السنة."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-faq",
+  "format": "faq",
+  "language": "ar",
+  "title": "أسئلة عن بطاقة المواصلات",
+  "text": "س: هل تنتهي صلاحية الرصيد؟\nج: لا، يبقى الرصيد ما دامت البطاقة سليمة.\nس: ضاعت بطاقتي، ماذا أفعل؟\nج: أبلغنا في اليوم نفسه، وننقل الرصيد إلى بطاقة جديدة مقابل 3 دنانير.\nس: هل يستعمل البطاقة أكثر من راكب؟\nج: نعم، حتى أربعة ركاب في الرحلة نفسها.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "يبقى الرصيد ما دامت البطاقة سليمة",
+    "en": {
+     "false": "The balance expires even if the card is undamaged.",
+     "true": "The balance does not expire as long as the card is undamaged."
+    },
+    "ar": {
+     "false": "تنتهي صلاحية الرصيد حتى لو كانت البطاقة سليمة.",
+     "true": "لا تنتهي صلاحية الرصيد ما دامت البطاقة غير تالفة."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "وننقل الرصيد إلى بطاقة جديدة مقابل 3 دنانير",
+    "en": {
+     "false": "If you report a lost card the same day, its balance moves to a new card for 3 dinars and the new card is sent to your home.",
+     "true": "If you report a lost card the same day, its balance is moved to a new card for 3 dinars."
+    },
+    "ar": {
+     "false": "إذا أبلغت عن ضياع البطاقة في اليوم نفسه ينقل الرصيد إلى بطاقة جديدة مقابل 3 دنانير وترسل إلى منزلك.",
+     "true": "إذا أبلغت عن ضياع البطاقة في اليوم نفسه ينقل رصيدها إلى بطاقة جديدة مقابل ثلاثة دنانير."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-procedure",
+  "format": "procedure",
+  "language": "ar",
+  "title": "خطوات تعقيم الأدوات",
+  "text": "1. اغسل الأدوات بالماء البارد أولا.\n2. ضعها في المحلول عشر دقائق، ولا تخلط الأدوات المعدنية بالبلاستيكية.\n3. اشطفها ثم جففها بقطعة قماش نظيفة.\n4. سجل الوقت في الدفتر ووقع بجانبه.\n5. إذا تغير لون المحلول فاستبدله فورا ولو لم ينته اليوم.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "ولا تخلط الأدوات المعدنية بالبلاستيكية",
+    "en": {
+     "false": "Metal and plastic tools may be put in the solution together.",
+     "true": "Metal and plastic tools must not be mixed in the solution."
+    },
+    "ar": {
+     "false": "يمكن وضع الأدوات المعدنية والبلاستيكية معا في المحلول.",
+     "true": "يجب ألا تجتمع الأدوات المعدنية والبلاستيكية في المحلول."
+    }
+   },
+   {
+    "mistake": "N",
+    "anchor": "ضعها في المحلول عشر دقائق",
+    "en": {
+     "false": "The tools stay in the solution for 20 minutes.",
+     "true": "The tools stay in the solution for 10 minutes."
+    },
+    "ar": {
+     "false": "تبقى الأدوات في المحلول عشرين دقيقة.",
+     "true": "تبقى الأدوات في المحلول 10 دقائق."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-form",
+  "format": "form",
+  "language": "ar",
+  "title": "نموذج طلب إجازة",
+  "text": "اسم الموظف: ______\nنوع الإجازة: [ ] سنوية [ ] مرضية [ ] بدون راتب\nمن تاريخ: ______ إلى تاريخ: ______\nالموظف البديل: ______ (إلزامي إذا زادت الإجازة على خمسة أيام)\nترفق شهادة طبية مع الإجازة المرضية فقط.\nتوقيع المدير المباشر: ______",
+  "facts": [
+   {
+    "mistake": "C",
+    "anchor": "إلزامي إذا زادت الإجازة على خمسة أيام",
+    "en": {
+     "false": "A substitute must be named for a leave of any length.",
+     "true": "A substitute must be named when the leave is longer than five days."
+    },
+    "ar": {
+     "false": "يجب ذكر الموظف البديل مهما كانت مدة الإجازة.",
+     "true": "يجب ذكر الموظف البديل إذا كانت الإجازة أطول من 5 أيام."
+    }
+   },
+   {
+    "mistake": "X",
+    "anchor": "ترفق شهادة طبية مع الإجازة المرضية فقط",
+    "en": {
+     "false": "A medical certificate must always be attached, whatever the type of leave.",
+     "true": "A medical certificate is attached only for sick leave."
+    },
+    "ar": {
+     "false": "يجب إرفاق شهادة طبية دائما أيا كان نوع الإجازة.",
+     "true": "لا ترفق الشهادة الطبية إلا مع الإجازة المرضية."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-scan",
+  "format": "scan",
+  "language": "ar",
+  "title": "تعليمات قاعة المطالعة (نسخة ممسوحة)",
+  "text": "تعليمات قا عة المطالعة\nيمنع إدخال الطعا م والمشروبات، ويستثنى الما ء في قنينة مغلقة.\nتغلق القاعة السا عة ٢٠:٠٠ ويخرج القراء قبل ذلك بعشر د قائق.\nتعاد الكتب إلى الموظف ولا تعاد إلى الر فوف.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "ويستثنى الما ء في قنينة مغلقة",
+    "en": {
+     "false": "No drink of any kind may ever be brought into the reading room.",
+     "true": "Water in a closed bottle may be brought into the reading room."
+    },
+    "ar": {
+     "false": "لا يسمح بإدخال أي مشروب إلى قاعة المطالعة أبدا.",
+     "true": "يسمح بإدخال الماء إلى قاعة المطالعة في قنينة مغلقة."
+    }
+   },
+   {
+    "mistake": "R",
+    "anchor": "تعاد الكتب إلى الموظف ولا تعاد إلى الر فوف",
+    "en": {
+     "false": "Books are put back on the shelves, not handed to the staff member.",
+     "true": "Books are handed back to the staff member, not put back on the shelves."
+    },
+    "ar": {
+     "false": "تعاد الكتب إلى الرفوف وليس إلى الموظف.",
+     "true": "تسلم الكتب إلى الموظف ولا توضع على الرفوف."
+    }
+   }
+  ]
+ },
+ {
+  "id": "try-ar-mixed",
+  "format": "mixed",
+  "language": "ar",
+  "title": "دليل حجز القاعات",
+  "text": "يتم الحجز من نظام Room Planner قبل الموعد بيومين على الأقل. تفتح قاعة Studio C بموافقة منسق الفعاليات (Events Coordinator). ويلغى الحجز تلقائيا إذا لم يضغط صاحبه Confirm قبل الموعد بساعة، ويمكنه الحجز من جديد إن بقيت القاعة شاغرة.",
+  "facts": [
+   {
+    "mistake": "P",
+    "anchor": "بموافقة منسق الفعاليات (Events Coordinator)",
+    "en": {
+     "false": "Studio C is opened with the approval of the security manager.",
+     "true": "Opening Studio C needs the approval of the Events Coordinator."
+    },
+    "ar": {
+     "false": "تفتح قاعة Studio C بموافقة مدير الأمن.",
+     "true": "يحتاج فتح قاعة Studio C إلى موافقة منسق الفعاليات."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "إذا لم يضغط صاحبه Confirm قبل الموعد بساعة",
+    "en": {
+     "false": "A booking is cancelled if its owner does not press Confirm an hour before, and the owner pays a fine.",
+     "true": "A booking is cancelled automatically if its owner does not press Confirm an hour before."
+    },
+    "ar": {
+     "false": "يلغى الحجز إذا لم يضغط صاحبه Confirm قبل الموعد بساعة ويدفع غرامة.",
+     "true": "يلغى الحجز تلقائيا إذا لم يضغط صاحبه Confirm قبل ساعة من الموعد."
+    }
+   }
+  ]
+ }
+]
