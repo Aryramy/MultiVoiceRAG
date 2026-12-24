@@ -1,7 +1,7 @@
 """Questions about two long invented documents, for choosing which passages the model is given.
 
 The bilingual set (rag_set) has 13 short passages, so no question ever fills the model's context.
-These documents have more than 40 passages each. Every question lists the clauses a complete
+These documents have at least 40 passages each. Every question lists the clauses a complete
 answer needs, as exact text from the document. Questions, clauses and false sentences were
 written before any passage was ranked, and are not to be changed to fit a result.
 
