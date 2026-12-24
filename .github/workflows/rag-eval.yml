@@ -35,6 +35,11 @@ on:
       - "backend/tests/sentence_cut.py"
       - "backend/tests/test_passage_cut.py"
       - "backend/tests/test_id_lookup.py"
+      - "backend/app/ingestion/pdf_layout.py"
+      - "backend/app/ingestion/tables.py"
+      - "backend/tests/table_docs/**"
+      - "backend/tests/table_set.py"
+      - "backend/tests/test_table_search.py"
       - "backend/tests/cross_docs/**"
       - "backend/tests/cross_set.py"
       - "backend/tests/test_cross_language.py"
@@ -98,6 +103,9 @@ jobs:
         env:
           VR_ID_LOOKUP_OUTPUT: ${{ github.workspace }}/id-lookup.json
         run: pytest backend/tests/test_id_lookup.py -s -q
+      - name: Rows of tables
+        if: always()
+        run: pytest backend/tests/test_table_search.py -s -q
       - name: Reworded sentences, true and false
         if: always()
         env:

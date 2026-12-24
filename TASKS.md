@@ -205,8 +205,10 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Generate one fully invented bilingual PDF (English and Arabic RTL) with the same layout: a table over several pages and a contents page with dot leaders. All tests and GitHub Actions use only that one. The sample PDF of F032 stays local and untracked, also with names removed.
 - [x] Tests with the invented PDF in both languages. Saved page text is not enough: saved documents need `python -m app.cli reindex --read-files` (D119)
 - [x] Plan and pass marks approved by the user before any code. No new package
-- [ ] Merge, then run `reindex --read-files` on the laptop, with a backup first
-- [ ] Ask questions about tables with the real search and answer models, in both languages (F035)
+- [x] Merge (pull request 20)
+- [ ] Run `reindex --read-files` on the laptop, with a backup first
+- [x] Ask questions about tables with the real answer model, in both languages (F036)
+- [ ] Measure the real search on table rows in GitHub Actions (`test_table_search.py`)
 - [ ] Try a few real Arabic documents with tables, locally only
 
 ## Before removing the Arabic "beta" label
