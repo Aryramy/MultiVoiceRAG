@@ -286,3 +286,4 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **`bge-m3-zeroshot-c`:** meets the marks at none of the limits. At 0.80: `cross` 28 of 120 false passed and 11 of 120 true blocked, 13 attacks passed. p95 4.9 s on GitHub's CPU, 2.7 GB of added memory; both miss their marks.
   - **`hallucination-guard-base`:** dropped by the user, for RAGTruth in its training data.
   - **`Qwen3.5-4B`:** not tested; its Actions job is not written.
+  - **Six passages, local models:** `bge-m3-zeroshot-c` gets worse: at 0.80, 29 of 120 `cross` false passed, 29 of 48 attacks passed, p95 17.5 s, 3.4 GB of added memory. **Today's model has no six-passage result:** GitHub stopped the job at its 120-minute limit before it printed anything. Split that job before running it again.
