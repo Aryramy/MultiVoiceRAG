@@ -9,12 +9,12 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.adapters.verifier_models import VerifierThresholds
 from app.api.chat import HEARTBEAT, _answer_stream
 from app.core.secrets_context import provider_key_context
-from app.db.models import Conversation, Message, ProviderKey, Role, UsageEvent
+from app.db.models import Chunk, Conversation, Message, ProviderKey, Role, UsageEvent
 from app.db.session import Scope
 from app.ingestion.worker import build_worker
 from app.providers.base import ProviderError
@@ -550,6 +550,21 @@ async def test_a_deleted_source_is_shown_as_removed(site):
     }
     # The answer's text stays until the retention period ends.
     assert "8:00" in thread["messages"][-1]["text"]
+
+
+async def test_a_citation_opens_its_page_after_the_document_is_cut_again(site):
+    """`app.cli reindex` replaces passages. The answer still points at the right page."""
+    await ready(site, (HOURS, "internal"))
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    thread = (await site.boss.http.get(f"{site.base}/conversations/{reply.conversation}")).json()
+    path = f"{site.base}/citations/{thread['messages'][-1]['citations'][0]['id']}"
+    before = (await site.boss.http.get(path)).json()
+    async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
+        await session.execute(update(Chunk).values(id=uuid.uuid4()))
+        await session.commit()
+    after = await site.boss.http.get(path)
+    assert after.status_code == 200
+    assert after.json() == before | {"passage": before["page_text"]}
 
 
 async def test_deleting_a_conversation_removes_its_messages(site):
