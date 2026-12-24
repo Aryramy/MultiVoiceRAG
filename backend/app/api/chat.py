@@ -500,13 +500,16 @@ async def open_citation(citation_id: uuid.UUID, access: MemberDep) -> CitationVi
     chunk = await access.session.scalar(
         select(Chunk).where(Chunk.id == citation.chunk_id, Chunk.version_id == citation.version_id)
     )
-    if citation.document_id not in titles or version is None or chunk is None:
-        raise fail(404, "source_unavailable")
     page = await access.session.scalar(
         select(Page.text).where(
-            Page.version_id == version.id, Page.page_number == citation.page_start
+            Page.version_id == citation.version_id, Page.page_number == citation.page_start
         )
     )
+    # After the document was cut again (app.ingestion.reindex) the passage may be gone, but the
+    # cited page is still there.
+    passage = chunk.text if chunk else page
+    if citation.document_id not in titles or version is None or not passage:
+        raise fail(404, "source_unavailable")
     return CitationView(
         id=citation.id,
         marker=citation.marker,
@@ -514,8 +517,8 @@ async def open_citation(citation_id: uuid.UUID, access: MemberDep) -> CitationVi
         title=titles[citation.document_id],
         page_start=citation.page_start,
         page_end=citation.page_end,
-        passage=chunk.text,
-        page_text=page or chunk.text,
+        passage=passage,
+        page_text=page or passage,
         current=version.state == VersionState.SEARCHABLE.value,
     )
 

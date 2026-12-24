@@ -5,10 +5,10 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 ## Current state
 - **Last updated:** 2026-12-24
 - **Phase 7 is on hold** at the user's request while they test the app on the laptop
-- **Waiting for review:** answer refusals, pull request from `reworded-answers` to `main`; it also carries the `project-settings` commit. Two causes: the sentence check blocked true sentences (improved), and the deciding rule sometimes ranks just below the six passages the model gets (F029, not changed). Prompt `answer-3` is kept and measured (D106). The strict stop stays. Rejected after measuring: figures from the question in the number check (no gain) and joined passages (new leaks)
+- **Merged 2026-12-24:** pull request 16, prompt `answer-3` (D106). The strict stop stays
+- **Waiting for review:** pull request from `paragraph-cutting`. Pages are cut at paragraphs (D107), `reindex` cuts saved pages again (D108), live check passed (F031). No migration, no new package. It contains all of `passage-cut-tests`
 - **Phase:** 6 (lean admin) is finished and merged (pull request 12, 2026-12-23, all 9 GitHub checks passed)
 - **Merged after Phase 6 (2026-12-23):** pull requests 13, wrong sentences against every citation (D104, F028); 14, password-only sign-in (D105); and 15, notes. All GitHub checks passed on each
-- **Last branch:** `project-settings`: `CLAUDE.md`, `.claude/settings.json` and this file only. Check whether it is merged before starting a new branch
 - **Strict answers:** built, measured and switched off: no stricter step met every mark (D103)
 - **Voice speed:** misses the target; the user accepted that for now (D098)
 - **Frozen (D084):** `zeroshot-base` at 0.60 / 0.20 with the D077 evidence thresholds. Unchanged in Phase 6
@@ -41,15 +41,16 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Arabic questions about Arabic documents with a real answer model. So far Arabic questions were asked about an English document, where the word check does not run and the entailment limit is 0.20
 - Voice with answers that give the rules first and the deciding rule last: length, time to the point, and Arabic speech
 
-- `rag-eval` in GitHub Actions on this branch, and full-size OpenAI models on Q7 and Q44
+- A real PDF and a real Word file with paragraph cutting (made-up text in both styles only)
+- Full-size OpenAI models on Q7 and Q44
 
 ## Waiting on the user
 - Set the laptop workspace's daily question limit back to 200, any time after 03:00 Doha time on 2026-12-25 (it is 500 for testing)
-- The merge of `project-settings`, if it is still open
+- Review and merge the `paragraph-cutting` pull request. The laptop workspace was reindexed on 2026-12-24; a backup from just before it is with the others, without the secret files
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-The user reviews and merges the `reworded-answers` pull request; `answer-3` was the last prompt pass. Then decide on F029. F028 is a known weakness: no threshold or pass-mark change for it without approval.
+After `paragraph-cutting` is merged: the cross-language check (F030, `TASKS.md`), which must be settled before production.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

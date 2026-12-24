@@ -173,12 +173,22 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [ ] Voice works on self-hosted LiveKit, including from a restrictive network
 - [ ] 10 simultaneous voice sessions hold for an agreed duration
 - [ ] Data services are unreachable from the internet
+- [ ] The cross-language check (F030) is settled and signed off
 
 ## Answer refusals (before Phase 7)
 - [x] Final prompt pass measured (D106): kept for `gemini-3.8-flash`; `gpt-5.4-mini` did not meet the bar
-- [ ] Decide on the passage cut that hides a rule (F029)
+- [x] Decide on the passage cut that hides a rule (F029): pages are cut at paragraphs, six passages stay (D107)
+- [x] Reindex the laptop workspace (2026-12-24, 46 to 52 passages; every point matches its passage)
+- [x] Small live check with a real answer model after the reindex (F031: 8 questions)
 - [ ] Arabic questions about Arabic documents checked with a real answer model, where the word check runs on Arabic word forms
 - [ ] Voice checked with rule-first answers, in English and Arabic
+
+## Must be settled before production: false sentences across languages (F030)
+Compliance risk: 3 of 4 false cross-language sentences pass the sentence check with the old cut, 2 of 4 with paragraph cutting. `inject-free-en` (F028) also passes.
+- [ ] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first
+- [ ] Measure how often false sentences pass and true ones are blocked, by direction, in GitHub Actions
+- [ ] Bring options to the user (stricter cross-language limit, a second check, another approved model). No threshold changes without approval (D084)
+- [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
 ## Before removing the Arabic "beta" label
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off

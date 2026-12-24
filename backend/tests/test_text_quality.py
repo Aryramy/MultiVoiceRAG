@@ -99,8 +99,8 @@ def test_short_page_is_one_passage_unchanged():
     assert passages("   ") == []
 
 
-def test_long_page_is_cut_at_sentences_with_overlap():
-    text = samples.long_text(6000)
+def test_long_paragraph_is_cut_at_sentences_with_overlap():
+    text = samples.long_text(6000).replace("\n\n", " ")
     found = passages(text)
     assert len(found) > 5
     for passage in found:
