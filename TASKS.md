@@ -179,7 +179,7 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [x] Final prompt pass measured (D106): kept for `gemini-3.8-flash`; `gpt-5.4-mini` did not meet the bar
 - [x] Decide on the passage cut that hides a rule (F029): pages are cut at paragraphs, six passages stay (D107)
 - [x] Reindex the laptop workspace (2026-12-24, 46 to 52 passages; every point matches its passage)
-- [ ] Small live check with a real answer model after the reindex
+- [x] Small live check with a real answer model after the reindex (F031: 8 questions)
 - [ ] Arabic questions about Arabic documents checked with a real answer model, where the word check runs on Arabic word forms
 - [ ] Voice checked with rule-first answers, in English and Arabic
 

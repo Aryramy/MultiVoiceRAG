@@ -41,7 +41,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Arabic questions about Arabic documents with a real answer model. So far Arabic questions were asked about an English document, where the word check does not run and the entailment limit is 0.20
 - Voice with answers that give the rules first and the deciding rule last: length, time to the point, and Arabic speech
 
-- A real PDF and a real Word file with paragraph cutting (made-up text in both styles only), and answers from a real model after the change
+- A real PDF and a real Word file with paragraph cutting (made-up text in both styles only)
 - Full-size OpenAI models on Q7 and Q44
 
 ## Waiting on the user
@@ -50,7 +50,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-After pull request 16 is merged and the user approves: open the pull request of `paragraph-cutting`. Then a small live check with a real answer model, if not done yet. Then the cross-language check (F030, `TASKS.md`), which must be settled before production.
+After pull request 16 is merged and the user approves: open the pull request of `paragraph-cutting`. Then the cross-language check (F030, `TASKS.md`), which must be settled before production.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
