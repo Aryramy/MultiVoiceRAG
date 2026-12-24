@@ -248,7 +248,8 @@ async def test_every_change_is_in_the_log_without_secrets(site, providers):  # n
     missing = set(ACTIONS) - {e["action"] for e in log}
     assert missing == set()
     text = str(log)
-    assert "LEAKCANARY" not in text and secret_text not in text and "8:00" not in text
+    assert "LEAKCANARY" not in text and secret_text not in text
+    assert not samples.says(text, "8:00")
     assert site.operator.email not in text
 
     def entry(action):

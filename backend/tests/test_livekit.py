@@ -20,6 +20,7 @@ import pytest
 
 from app.voice import protocol
 from app.voice.speech import SimulatedVoice
+from tests import samples
 from tests.test_chat import HOURS, Scripted, site  # noqa: F401 (site is a fixture)
 from tests.test_voice import QUESTION, TWO, FixedVoices, saved_messages
 from tests.test_voice_worker import listening, no_rows, start, until, voice_ready
@@ -195,12 +196,15 @@ async def test_a_conversation_over_livekit(site, app, settings, server, tmp_path
             # Leaving ends the session.
             await member.leave()
             await no_rows(site)
+            # Written after the worker has left the room, which is after the row is gone.
+            await until(lambda: "Voice session over" in log.read_text("utf-8", "replace"))
         finally:
             worker.terminate()
             worker.wait(10)
     text = log.read_text(encoding="utf-8", errors="replace")
     assert "Voice session over" in text and "failed" not in text
-    for private in ("Northwind", "8:00", "Parking", opened["token"], "eyJ", "Bearer"):
+    assert not samples.says(text, "8:00")
+    for private in ("Northwind", "Parking", opened["token"], "eyJ", "Bearer"):
         assert private not in text
     # Only the two programs' own logs were written, and they are small: no sound.
     assert {p.name for p in tmp_path.glob("*.txt")} == {"worker.txt", "livekit.txt"}
