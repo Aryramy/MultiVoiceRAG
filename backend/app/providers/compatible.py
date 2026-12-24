@@ -46,8 +46,12 @@ def _address(permit: Permit, path: str) -> str:
 
 
 def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) -> vision.Request:
-    extra: dict = {"max_tokens": task.max_output_tokens}
+    # A model that cannot switch its thinking off counts it in the limit. With the normal limit
+    # its answer would be cut off in the middle.
+    limit = task.max_output_tokens
+    extra: dict = {"max_tokens": max(limit, chat.REASONING_OUTPUT_TOKENS)}
     if profile.low_effort:
+        extra["max_tokens"] = limit
         # Off, not low: on a small server the thinking can use up the whole output limit, and
         # the answer then arrives empty.
         extra["reasoning_effort"] = "none"
