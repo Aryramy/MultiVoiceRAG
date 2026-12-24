@@ -1,10 +1,11 @@
-"""The verifier under test (F030): one question to a language model instead of language rules.
+"""The answer check made by a language model (F030), instead of language rules.
 
 "Do the cited passages, and nothing else, support every part of this sentence?" The model must
 copy the words that prove it. Code then checks what holds in any language: the answer is valid
 JSON, only cited passages are quoted, and each quote is really in its passage.
 
-Benchmark code. Nothing in the app uses it yet.
+The instructions are the measured ones (D114). A change to them needs a new benchmark run and a
+new `PROMPT_VERSION`.
 """
 
 import json
@@ -109,9 +110,13 @@ def _safe(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")
 
 
+def _attribute(text: str) -> str:
+    return _safe(text).replace('"', "'")
+
+
 def user_text(claims: list[Claim], sources: list[Source], context: str = "") -> str:
     passages = "\n".join(
-        f'<passage number="{s.number}" title="{_safe(s.title)}">\n{_safe(s.text)}\n</passage>'
+        f'<passage number="{s.number}" title="{_attribute(s.title)}">\n{_safe(s.text)}\n</passage>'
         for s in sources
     )
     before = f"\n<context>{_safe(context)}</context>" if context else ""

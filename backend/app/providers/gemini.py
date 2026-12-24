@@ -15,7 +15,7 @@ import re
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers import chat, speech, vision
+from app.providers import chat, judge, speech, vision
 from app.providers.base import (
     Capability,
     Discovery,
@@ -236,6 +236,20 @@ chat.register(
         request=_chat_request,
         delta=_chat_delta,
         params={"alt": "sse"},
+        key_words=KEY_WORDS,
+    ),
+)
+
+
+# The judge is asked at Gemini's chat-completions address, because that is the request that was
+# measured. "low" is the least thinking this model accepts.
+judge.register(
+    Provider.GEMINI,
+    judge.JudgeAdapter(
+        models=frozenset({"gemini-3.8-flash"}),
+        request=lambda permit, task: judge.chat_request(
+            f"{BASE}/openai/chat/completions", permit, task, {"reasoning_effort": "low"}
+        ),
         key_words=KEY_WORDS,
     ),
 )

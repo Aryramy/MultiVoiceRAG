@@ -48,7 +48,7 @@ from app.db.models import (
     VersionState,
 )
 from app.ingestion.deletion import ledgered
-from app.providers import Capability, ProviderError
+from app.providers import Capability, ProviderError, judge
 from app.providers.gate import check_outside, current_workspace
 from app.rag.answering import ConversationNotFound, Delivery, add_question, own_conversation
 from app.rag.pipeline import (
@@ -74,6 +74,10 @@ class ChatSettingsIn(BaseModel):
     provider: Provider | None = None
     model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     paid_tier_confirmed: bool = False
+    # A language model that checks written answers. Empty: the local check.
+    check_provider: Provider | None = None
+    check_model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    check_paid_tier_confirmed: bool = False
     retention_days: int = Field(default=90, ge=1, le=3650)
     daily_question_quota: int = Field(default=200, ge=0, le=100_000)
 
@@ -90,6 +94,11 @@ class ChatSettingsOut(BaseModel):
     retention_days: int
     daily_question_quota: int
     choices: list[Choice]
+    check_provider: Provider | None
+    check_model: str | None
+    check_paid_tier_confirmed: bool
+    # Only models measured for it.
+    check_choices: list[Choice]
 
 
 class QuotaIn(BaseModel):
@@ -105,7 +114,7 @@ def _language_models(key: ProviderKey) -> list[str]:
 async def read_settings(access: AdminDep) -> ChatSettingsOut:
     chosen = await access.session.scalar(select(ChatSettings))
     workspace = await current_workspace(access.session)
-    choices = []
+    choices, check_choices = [], []
     for key in await access.session.scalars(select(ProviderKey).order_by(ProviderKey.provider)):
         provider = Provider(key.provider)
         try:
@@ -115,6 +124,9 @@ async def read_settings(access: AdminDep) -> ChatSettingsOut:
         models = _language_models(key)
         if models:
             choices.append(Choice(provider=provider, models=models))
+        judges = sorted(judge.measured(provider).intersection(models))
+        if judges:
+            check_choices.append(Choice(provider=provider, models=judges))
     return ChatSettingsOut(
         provider=chosen.provider if chosen else None,
         model=chosen.model if chosen else None,
@@ -122,27 +134,40 @@ async def read_settings(access: AdminDep) -> ChatSettingsOut:
         retention_days=chosen.retention_days if chosen else 90,
         daily_question_quota=chosen.daily_question_quota if chosen else 200,
         choices=choices,
+        check_provider=chosen.check_provider if chosen else None,
+        check_model=chosen.check_model if chosen else None,
+        check_paid_tier_confirmed=bool(chosen and chosen.check_paid_tier_confirmed),
+        check_choices=check_choices,
     )
+
+
+async def _usable(access: Access, provider: Provider | None, model: str | None, paid: bool) -> None:
+    """Raises unless this workspace may use this language model, or none is chosen."""
+    if (provider is None) != (model is None):
+        raise fail(422, "invalid_input")
+    if provider is None:
+        return
+    try:
+        check_outside(await current_workspace(access.session), provider)
+    except ProviderError as error:
+        raise fail(403, error.code) from None
+    key = await access.session.scalar(
+        select(ProviderKey).where(ProviderKey.provider == provider.value)
+    )
+    if key is None:
+        raise fail(409, "no_key")
+    if model not in _language_models(key):
+        raise fail(422, "model_not_a_language_model")
+    if provider is Provider.GEMINI and not paid:
+        raise fail(422, "gemini_paid_tier_required")
 
 
 @router.put("/settings")
 async def save_settings(body: ChatSettingsIn, access: AdminDep) -> ChatSettingsOut:
-    if (body.provider is None) != (body.model is None):
-        raise fail(422, "invalid_input")
-    if body.provider is not None:
-        try:
-            check_outside(await current_workspace(access.session), body.provider)
-        except ProviderError as error:
-            raise fail(403, error.code) from None
-        key = await access.session.scalar(
-            select(ProviderKey).where(ProviderKey.provider == body.provider.value)
-        )
-        if key is None:
-            raise fail(409, "no_key")
-        if body.model not in _language_models(key):
-            raise fail(422, "model_not_a_language_model")
-        if body.provider is Provider.GEMINI and not body.paid_tier_confirmed:
-            raise fail(422, "gemini_paid_tier_required")
+    await _usable(access, body.provider, body.model, body.paid_tier_confirmed)
+    await _usable(access, body.check_provider, body.check_model, body.check_paid_tier_confirmed)
+    if body.check_provider and body.check_model not in judge.measured(body.check_provider):
+        raise fail(422, "model_not_measured")
     chosen = await access.session.scalar(select(ChatSettings))
     if chosen is None:
         chosen = ChatSettings(workspace_id=access.workspace_id)
@@ -150,11 +175,16 @@ async def save_settings(body: ChatSettingsIn, access: AdminDep) -> ChatSettingsO
     chosen.provider = body.provider.value if body.provider else None
     chosen.model = body.model
     chosen.paid_tier_confirmed = body.provider is Provider.GEMINI and body.paid_tier_confirmed
+    chosen.check_provider = body.check_provider.value if body.check_provider else None
+    chosen.check_model = body.check_model
+    chosen.check_paid_tier_confirmed = (
+        body.check_provider is Provider.GEMINI and body.check_paid_tier_confirmed
+    )
     chosen.retention_days = body.retention_days
     chosen.daily_question_quota = body.daily_question_quota
     await access.session.flush()
     access.audit("chat_settings.saved", chosen.id)
-    if chosen.paid_tier_confirmed:
+    if chosen.paid_tier_confirmed or chosen.check_paid_tier_confirmed:
         access.audit("chat_settings.gemini_paid_tier_confirmed", chosen.id)
     await access.session.commit()
     return await read_settings(access)

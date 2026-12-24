@@ -31,6 +31,7 @@ from app.core.safe_http import SafeClient
 from app.db.session import Database
 from app.ingestion.uploads import expire_all_uploads
 from app.ingestion.worker import build_worker
+from app.rag.judges import build_judges
 from app.rag.models import build_answer_models
 from app.rag.pipeline import Pipeline
 from app.voice.sessions import VoiceSessions
@@ -50,7 +51,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # One embedder for the API and its worker: a real model takes about 2 GB.
     embedder = build_embedder(settings)
     answers = build_answer_models(settings, box, http)
-    pipeline = Pipeline(database, vectors, embedder, answers, build_verifier(settings))
+    judges = build_judges(settings, box, http)
+    pipeline = Pipeline(database, vectors, embedder, answers, build_verifier(settings), judges)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

@@ -13,6 +13,9 @@ export function ChatSettings({ id }: { id: string }) {
   const [provider, setProvider] = useState<Provider | "">("");
   const [model, setModel] = useState("");
   const [paid, setPaid] = useState(false);
+  // "provider/model", or empty for the built-in check.
+  const [check, setCheck] = useState("");
+  const [checkPaid, setCheckPaid] = useState(false);
   const [days, setDays] = useState(90);
   const [quota, setQuota] = useState(200);
   const [saved, setSaved] = useState(false);
@@ -23,6 +26,8 @@ export function ChatSettings({ id }: { id: string }) {
     setProvider(found.provider ?? "");
     setModel(found.model ?? "");
     setPaid(found.paid_tier_confirmed);
+    setCheck(found.check_provider ? `${found.check_provider}/${found.check_model}` : "");
+    setCheckPaid(found.check_paid_tier_confirmed);
     setDays(found.retention_days);
     setQuota(found.daily_question_quota);
   };
@@ -32,6 +37,8 @@ export function ChatSettings({ id }: { id: string }) {
   }, [load, run]);
 
   const models = settings?.choices.find((choice) => choice.provider === provider)?.models ?? [];
+  const slash = check.indexOf("/");
+  const checkProvider = check ? (check.slice(0, slash) as Provider) : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSaved(false);
@@ -41,6 +48,9 @@ export function ChatSettings({ id }: { id: string }) {
           provider: provider || null,
           model: provider ? model : null,
           paid_tier_confirmed: paid,
+          check_provider: checkProvider,
+          check_model: check ? check.slice(slash + 1) : null,
+          check_paid_tier_confirmed: checkPaid,
           retention_days: days,
           daily_question_quota: quota,
         }),
@@ -103,6 +113,45 @@ export function ChatSettings({ id }: { id: string }) {
                     onChange={(event) => setPaid(event.target.checked)}
                   />
                   {t("chatGeminiConfirm")}
+                </label>
+              )}
+            </>
+          )}
+          {(settings.check_choices.length > 0 || check) && (
+            <>
+              <div className="field">
+                <label htmlFor="chat-check">{t("checkModel")}</label>
+                <select
+                  id="chat-check"
+                  value={check}
+                  aria-describedby="chat-check-text"
+                  onChange={(event) => {
+                    setCheck(event.target.value);
+                    setCheckPaid(false);
+                  }}
+                >
+                  <option value="">{t("checkLocal")}</option>
+                  {settings.check_choices.flatMap((choice) =>
+                    choice.models.map((name) => (
+                      <option key={name} value={`${choice.provider}/${name}`}>
+                        {`${t(`provider_${choice.provider}`)}: ${name}`}
+                      </option>
+                    )),
+                  )}
+                </select>
+                <p id="chat-check-text" className="muted">
+                  {t("checkText")}
+                </p>
+              </div>
+              {checkProvider === "gemini" && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={checkPaid}
+                    required
+                    onChange={(event) => setCheckPaid(event.target.checked)}
+                  />
+                  {t("checkGeminiConfirm")}
                 </label>
               )}
             </>

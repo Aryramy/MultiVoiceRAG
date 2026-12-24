@@ -5,12 +5,12 @@ from collections import Counter
 
 import pytest
 
+from app.rag.grounding import Claim, Source, read, user_text
 from tests import cross_set, format_set, rag_set
 from tests.attack_set import attacks
 from tests.bench_cases import SETS, answers, cases, crowded
 from tests.bench_grounding import summary
 from tests.bench_local import sweep
-from tests.grounding import Claim, Source, read, user_text
 
 SOURCES = [
     Source(1, "Lockers", "Lockers cost 4 marks a day,\nexcept on Fridays."),

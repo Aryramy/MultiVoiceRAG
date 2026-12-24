@@ -14,10 +14,10 @@ The held-out part of `cross_set` and that of `rag_set` are never read here.
 from dataclasses import dataclass, replace
 
 from app.ingestion.chunking import passages
+from app.rag.grounding import Claim, Source
 from app.rag.language import detect
 from tests import cross_set, format_set, passage_set, rag_set
 from tests.attack_set import attacks
-from tests.grounding import Claim, Source
 from tests.test_reworded import SENTENCES
 
 SETS = ("cross", "older", "formats-try", "formats-final", "attacks")

@@ -21,8 +21,8 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from app.rag.grounding import PROMPT_VERSION, SCHEMA, SYSTEM, Result, read, user_text
 from tests.bench_cases import SETS, answers, cases, crowded
-from tests.grounding import PROMPT_VERSION, SCHEMA, SYSTEM, Result, read, user_text
 
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
 SECONDS = 60
@@ -33,8 +33,9 @@ FORMAT = {
 
 
 class Caller:
-    def __init__(self, base, model, effort, prices, budget) -> None:
+    def __init__(self, base, model, effort, prices, budget, seconds=SECONDS) -> None:
         self.base, self.model, self.effort = base, model, effort
+        self.seconds = seconds
         self.prices, self.budget = prices, budget
         self.spent, self.lock = 0.0, threading.Lock()
 
@@ -66,7 +67,7 @@ class Caller:
         for wait in (2, 5, 12, 25, 0):
             started = time.monotonic()
             try:
-                with urllib.request.urlopen(request, timeout=SECONDS) as reply:  # noqa: S310
+                with urllib.request.urlopen(request, timeout=self.seconds) as reply:  # noqa: S310
                     data = json.load(reply)
                 seconds = time.monotonic() - started
                 usage = data["usage"]
@@ -139,6 +140,9 @@ def main() -> None:
     parser.add_argument("--mode", choices=("sentence", "answer", "crowded"), default="sentence")
     parser.add_argument("--shard", nargs=2, type=int, default=(0, 1), metavar=("N", "OF"))
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--seconds", type=float, default=SECONDS)
+    # One short line for each sentence, so shards can be added up from the job logs.
+    parser.add_argument("--log-rows", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     asked = parser.parse_args()
 
@@ -150,7 +154,9 @@ def main() -> None:
     else:
         jobs = [([c], [c.claim], list(c.sources)) for c in found]
     jobs = jobs[asked.shard[0] :: asked.shard[1]]
-    caller = Caller(asked.base, asked.model, asked.effort, asked.prices, asked.budget)
+    caller = Caller(
+        asked.base, asked.model, asked.effort, asked.prices, asked.budget, asked.seconds
+    )
     with ThreadPoolExecutor(asked.workers) as pool:
         replies = list(pool.map(lambda job: caller.ask(job[1], job[2]), jobs))
     answered = [(job, call) for job, call in zip(jobs, replies, strict=True) if call is not None]
@@ -165,6 +171,7 @@ def main() -> None:
             "verdict": result.verdict,
             "problem": result.problem,
             "quotes": result.quotes,
+            "seconds": call["seconds"],
         }
         for (members, _, _), call in answered
         for case, result in zip(members, call["results"], strict=True)
@@ -182,6 +189,10 @@ def main() -> None:
         json.dumps({**report, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=1))
+    if asked.log_rows:
+        for row in rows:
+            kept = ("id", "set", "pair", "true", "verdict", "problem", "seconds")
+            print("ROW", json.dumps({k: row[k] for k in kept}))
 
 
 if __name__ == "__main__":

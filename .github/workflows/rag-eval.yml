@@ -10,10 +10,11 @@ name: answer quality
 on:
   workflow_dispatch:
     inputs:
-      verifier_benchmark:
-        description: "Only compare local verifier models (F030). Downloads up to 2.3 GB."
-        type: boolean
-        default: false
+      only:
+        description: "Run only one benchmark of local verifiers (F030), and nothing else"
+        type: choice
+        options: ["", entailment, instruct]
+        default: ""
   pull_request:
     paths:
       - "backend/app/rag/**"
@@ -46,7 +47,7 @@ permissions:
 
 jobs:
   rag-eval:
-    if: ${{ !inputs.verifier_benchmark }}
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # The frozen model. List more in VERIFIERS to compare them on one CPU.
@@ -347,7 +348,7 @@ jobs:
   # Sentences in one language about documents in the other (F030). The tuning part only: the
   # held-out part runs once, when the user has approved it, and nothing here turns it on.
   cross-language:
-    if: ${{ !inputs.verifier_benchmark }}
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -402,7 +403,7 @@ jobs:
   # Local models as the only judge of a sentence, on the benchmark of F030. Never the held-out
   # part, nor the final part of the new formats. Starts only by hand, with its box ticked.
   verifier-benchmark:
-    if: ${{ inputs.verifier_benchmark }}
+    if: ${{ inputs.only == 'entailment' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -440,3 +441,54 @@ jobs:
           name: bench-${{ matrix.model }}-${{ matrix.mode }}
           path: bench.json
           if-no-files-found: ignore
+
+  # A small instruct model on its own server as the judge, for `strict_local_only` (F030). The
+  # weights are Qwen/Qwen3.5-4B (Apache-2.0, 851bf6e8) in another publisher's GGUF copy; the
+  # server is llama.cpp (MIT). Both are pinned. Never the held-out part.
+  instruct-benchmark:
+    if: ${{ inputs.only == 'instruct' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      IMAGE: ghcr.io/ggml-org/llama.cpp@sha256:51eedc876589a6ac3f0d99b62aa37a538250801c3045e9fdf344cd3c3bdd63fe
+      WEIGHTS: https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf
+      SHA256: 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e "./backend[dev]"
+      - name: Download the pinned model
+        run: |
+          mkdir weights
+          curl -sSfL --retry 3 -o weights/model.gguf "$WEIGHTS"
+          echo "$SHA256  weights/model.gguf" | sha256sum -c
+      - name: Start the model server, thinking off
+        run: |
+          docker run -d --name judge -p 127.0.0.1:8080:8080 -v "$PWD/weights:/weights:ro" "$IMAGE" \
+            -m /weights/model.gguf --host 0.0.0.0 --port 8080 --jinja --reasoning off \
+            --temp 0 -c 8192 -np 1 -t 4
+          for _ in $(seq 60); do
+            curl -sf http://127.0.0.1:8080/health && exit 0
+            sleep 3
+          done
+          docker logs judge | tail -40
+          exit 1
+      - name: Compare
+        working-directory: backend
+        run: >
+          python -m tests.bench_grounding --base http://127.0.0.1:8080/v1 --model qwen3.5-4b
+          --budget 1 --workers 1 --seconds 300 --log-rows --shard ${{ matrix.shard }} 12
+          --sets cross older formats-try attacks --out ../bench.json
+      - name: Memory and server log
+        if: always()
+        run: |
+          docker stats --no-stream judge
+          docker logs judge 2>&1 | tail -15
