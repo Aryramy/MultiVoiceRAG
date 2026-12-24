@@ -190,8 +190,11 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Measure today's check on the tuning part, by direction, in GitHub Actions (D110: 62 of 120 false pass, 8 of 120 true blocked)
 - [x] Bring options to the user: a capable verifier instead of language rules (D112). Number-word rules were tried and dropped (D111)
 - [x] Benchmark prepared: new formats, attacks, verifier code, runners (D113)
-- [ ] Benchmark the candidates of D112. No threshold changes without approval (D084)
-- [ ] Measure the chosen fix on the held-out part, once, with the user's approval
+- [x] Benchmark the cloud and entailment candidates of D112 (D114)
+- [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
+- [ ] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: the job is written, not run. Offer it to strict workspaces only if it meets the marks
+- [ ] A check for spoken answers and strict workspaces: nothing measured meets the marks, so both keep today's
+- [ ] Measure the judge on the held-out part and on `formats-final`, once, with the user's approval
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
 ## Must be settled before production: tables and contents pages in PDFs (P0, F032)

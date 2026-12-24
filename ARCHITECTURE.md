@@ -127,7 +127,7 @@ erDiagram
 | `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
 | `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
 | `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
-| `chat_settings`, `voice_settings` | T | answer model, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
+| `chat_settings`, `voice_settings` | T | answer model, model that checks written answers, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
 | `voice_sessions` | T | member, conversation, language, hash of the worker's token, expiry; the row exists only while the session is open |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted |
 | `answer_reports` | T | message, reporter, reason, reviewed when and by whom |
@@ -242,7 +242,8 @@ sequenceDiagram
 ```
 
 - Search combines dense and keyword results. Evidence thresholds are tuned on a bilingual test set, not guessed.
-- The sentence check makes no extra LLM call.
+- The local sentence check asks no language model, and it is the only one for spoken answers and for `strict_local_only`.
+- For written answers an admin may choose a measured language model as the judge instead (D115). It gets up to four sentences and the passages they cite in one call, while the answer model writes on, and must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; the local check never takes its place.
 - Strict answers raise the evidence and sentence thresholds together, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
 - Interruption cancels speech, generation and queued sentences. The transcript records only the sentences played in full, and marks the answer as interrupted.

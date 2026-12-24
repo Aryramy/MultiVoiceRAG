@@ -22,7 +22,7 @@ paths:
 - Meaning must be close enough, including when question and document are in different languages.
 - Split sentences correctly for Arabic punctuation, decimals and abbreviations.
 - On failure, stop and say the rest could not be confirmed. Never send the failed sentence.
-- Make no extra LLM call for this check.
+- The local check makes no LLM call. Only the judge an admin chose for written answers may (D115), through the provider gate and without a fallback.
 
 ## Thresholds
 - Tune on the bilingual test set and record results in `MEMORY.md`. Do not adjust a value to make one example pass.
