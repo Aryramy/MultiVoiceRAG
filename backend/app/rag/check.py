@@ -163,7 +163,8 @@ def _canonical(token: str) -> str:
     if THOUSANDS.fullmatch(token):
         token = token.replace(",", "")
     if ":" in token:
-        return ":".join(str(int(part)) for part in token.split(":") if part)
+        # Each part on its own, because a part need not be whole: "127.0.0.1:8000", "1.5:2".
+        return ":".join(_canonical(part) for part in token.split(":") if part)
     try:
         return format(Decimal(token.replace(",", ".")).normalize(), "f")
     except InvalidOperation:

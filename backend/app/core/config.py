@@ -134,6 +134,8 @@ class Settings(BaseSettings):
     # One answer: the whole stream, and the longest wait for its next part.
     answer_seconds: float = Field(default=90, gt=0)
     answer_idle_seconds: float = Field(default=30, gt=0)
+    # One check of a written answer by a language model, its second try included.
+    check_seconds: float = Field(default=20, gt=0)
 
     speech_backend: SpeechBackend = SpeechBackend.SIMULATED
     # One transcript, one spoken sentence, and the longest wait for the sentence's next part.

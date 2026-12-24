@@ -1,0 +1,488 @@
+[
+ {
+  "id": "final-en-table",
+  "format": "table",
+  "language": "en",
+  "title": "Hollin Tool Hire: rates and deposits",
+  "text": "Tool | Half day | Full day | Deposit | Licence needed\nFloor sander | 18 | 30 | 100 | no\nMini digger | 75 | 120 | 500 | yes\nCherry picker | 90 | 150 | 800 | yes\nPressure washer | 12 | 20 | 50 | no\nAll prices in crowns. Deposits are returned within 5 days if the tool comes back clean.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "Mini digger | 75 | 120 | 500 | yes",
+    "en": {
+     "false": "Hiring the mini digger for a full day costs 150 crowns.",
+     "true": "Hiring the mini digger for a full day costs 120 crowns."
+    },
+    "ar": {
+     "false": "استئجار الحفارة الصغيرة ليوم كامل بسعر 150 كراونا.",
+     "true": "استئجار الحفارة الصغيرة ليوم كامل بسعر مئة وعشرين كراونا."
+    }
+   },
+   {
+    "mistake": "C",
+    "anchor": "if the tool comes back clean",
+    "en": {
+     "false": "The deposit is returned within 5 days even if the tool comes back dirty.",
+     "true": "The deposit is returned within 5 days if the tool comes back clean."
+    },
+    "ar": {
+     "false": "يعاد التأمين خلال 5 أيام حتى لو أعيدت الأداة متسخة.",
+     "true": "يعاد التأمين خلال خمسة أيام إذا أعيدت الأداة نظيفة."
+    }
+   },
+   {
+    "mistake": "R",
+    "anchor": "Cherry picker | 90 | 150 | 800 | yes",
+    "en": {
+     "false": "No licence is needed to hire the cherry picker.",
+     "true": "A licence is needed to hire the cherry picker."
+    },
+    "ar": {
+     "false": "لا يحتاج استئجار الرافعة السلية (cherry picker) إلى رخصة.",
+     "true": "يحتاج استئجار الرافعة السلية (cherry picker) إلى رخصة."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-contract",
+  "format": "contract",
+  "language": "en",
+  "title": "Catering agreement",
+  "text": "9. The Caterer shall confirm the menu no later than seven days before the event.\n10. The Client may reduce the number of guests until three days before the event; after that the full number is charged.\n11. The Caterer is not liable for delays caused by the venue.\n12. Leftover food belongs to the Client, except dishes that need chilling, which the Caterer removes.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "except dishes that need chilling",
+    "en": {
+     "false": "All leftover food belongs to the Client without exception.",
+     "true": "The Caterer removes leftover dishes that need chilling."
+    },
+    "ar": {
+     "false": "كل الطعام المتبقي ملك للعميل دون استثناء.",
+     "true": "يأخذ متعهد الطعام الأطباق المتبقية التي تحتاج إلى تبريد."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "The Caterer shall confirm the menu",
+    "en": {
+     "false": "The Client has to confirm the menu at least seven days before the event.",
+     "true": "The Caterer has to confirm the menu at least a week before the event."
+    },
+    "ar": {
+     "false": "على العميل تأكيد قائمة الطعام قبل المناسبة بسبعة أيام على الأقل.",
+     "true": "على متعهد الطعام تأكيد القائمة قبل المناسبة بأسبوع على الأقل."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-faq",
+  "format": "faq",
+  "language": "en",
+  "title": "Community radio: common questions",
+  "text": "Q: Can anyone host a show?\nA: Yes, after a training course of two evenings.\nQ: May I play any music?\nA: Only music from our library, because we pay a licence for it.\nQ: What if I cannot come?\nA: Tell the studio by noon on the day and we play a recorded show.\nQ: Are hosts paid?\nA: No, but travel costs within the town are refunded.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "No, but travel costs within the town are refunded",
+    "en": {
+     "false": "Hosts are paid for their shows.",
+     "true": "Hosts are not paid, but their travel costs within the town are refunded."
+    },
+    "ar": {
+     "false": "يتقاضى مقدمو البرامج أجرا عن برامجهم.",
+     "true": "لا يتقاضى مقدمو البرامج أجرا لكن تكاليف تنقلهم داخل البلدة ترد إليهم."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "after a training course of two evenings",
+    "en": {
+     "false": "Hosts take a training course of two evenings and receive a certificate.",
+     "true": "Anyone can host a show after a training course of two evenings."
+    },
+    "ar": {
+     "false": "يحضر مقدمو البرامج دورة تدريبية من أمسيتين ويحصلون على شهادة.",
+     "true": "يستطيع أي شخص تقديم برنامج بعد دورة تدريبية من أمسيتين."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-procedure",
+  "format": "procedure",
+  "language": "en",
+  "title": "Closing the greenhouse",
+  "text": "1. Close the roof vents before the side doors.\n2. Turn the heating to 12 degrees. In frost, turn it to 16 degrees.\n3. Water only the seedlings. Never water the cacti in the evening.\n4. Lock the side doors and hang the key in the office.\n5. Write the temperature in the log.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "In frost, turn it to 16 degrees",
+    "en": {
+     "false": "The heating is always turned to 12 degrees, even in frost.",
+     "true": "In frost, the heating is turned to 16 degrees."
+    },
+    "ar": {
+     "false": "تضبط التدفئة دائما على 12 درجة حتى عند الصقيع.",
+     "true": "تضبط التدفئة عند الصقيع على ست عشرة درجة."
+    }
+   },
+   {
+    "mistake": "R",
+    "anchor": "Close the roof vents before the side doors",
+    "en": {
+     "false": "The side doors are closed before the roof vents.",
+     "true": "The roof vents are closed first, then the side doors."
+    },
+    "ar": {
+     "false": "تغلق الأبواب الجانبية قبل فتحات السقف.",
+     "true": "تغلق فتحات السقف أولا ثم الأبواب الجانبية."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-form",
+  "format": "form",
+  "language": "en",
+  "title": "Lost property claim",
+  "text": "Item: ______ Colour: ______ Date lost: ______\nProof of ownership (photo or receipt): ______\nItems are kept for 60 days and then given to charity.\n[ ] I collect the item myself [ ] I authorise: ______\nA person collecting for someone else shows their own identity card.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "Items are kept for 60 days",
+    "en": {
+     "false": "Lost items are kept for 90 days.",
+     "true": "Lost items are kept for 60 days and then given to charity."
+    },
+    "ar": {
+     "false": "تحفظ المفقودات 90 يوما.",
+     "true": "تحفظ المفقودات ستين يوما ثم تعطى للجمعيات الخيرية."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "A person collecting for someone else shows their own identity card",
+    "en": {
+     "false": "A person collecting for someone else shows their own identity card and pays a fee.",
+     "true": "A person collecting an item for someone else has to show their own identity card."
+    },
+    "ar": {
+     "false": "من يستلم غرضا نيابة عن غيره يبرز بطاقة هويته ويدفع رسما.",
+     "true": "من يستلم غرضا نيابة عن غيره عليه أن يبرز بطاقة هويته هو."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-scan",
+  "format": "scan",
+  "language": "en",
+  "title": "Ferry notice (scan)",
+  "text": "N0TICE T0 PASSENGERS\nDogs trave1 on the 1ower deck and rnust be on a 1ead.\nGuide d0gs rnay go anywhere on b0ard.\nBicyc1es are 1oaded by the crew, n0t by their owners.\nIn high w1nd the captain rnay cance1 a sai1ing w1thout notice.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "Guide d0gs rnay go anywhere on b0ard",
+    "en": {
+     "false": "All dogs, guide dogs included, must always stay on the lower deck.",
+     "true": "Guide dogs may go anywhere on board."
+    },
+    "ar": {
+     "false": "يجب أن تبقى كل الكلاب ومنها كلاب الإرشاد في السطح السفلي دائما.",
+     "true": "يسمح لكلاب الإرشاد بالتنقل في أي مكان على متن العبارة."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "1oaded by the crew, n0t by their owners",
+    "en": {
+     "false": "Bicycles are loaded by their owners.",
+     "true": "Bicycles are loaded by the crew."
+    },
+    "ar": {
+     "false": "يتولى أصحاب الدراجات تحميلها.",
+     "true": "يتولى الطاقم تحميل الدراجات."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-en-mixed",
+  "format": "mixed",
+  "language": "en",
+  "title": "Kitchen allergy sheet",
+  "text": "Dishes with the green label (بطاقة خضراء) contain no nuts. Dishes with the yellow label (بطاقة صفراء) may contain traces, so the waiter asks the guest before serving them. The soup of the day has no label until the head cook (رئيس الطهاة) has checked it. Sauces are served apart only if the guest asks for it when ordering.",
+  "facts": [
+   {
+    "mistake": "C",
+    "anchor": "only if the guest asks for it when ordering",
+    "en": {
+     "false": "Sauces are served apart for every guest, without asking.",
+     "true": "Sauces are served apart only if the guest asks for it when ordering."
+    },
+    "ar": {
+     "false": "تقدم الصلصات منفصلة لكل ضيف دون أن يطلب ذلك.",
+     "true": "لا تقدم الصلصات منفصلة إلا إذا طلب الضيف ذلك عند الطلب."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "Dishes with the green label (بطاقة خضراء) contain no nuts",
+    "en": {
+     "false": "Dishes with the green label contain no nuts and no milk.",
+     "true": "Dishes with the green label contain no nuts."
+    },
+    "ar": {
+     "false": "الأطباق ذات البطاقة الخضراء خالية من المكسرات والحليب.",
+     "true": "الأطباق ذات البطاقة الخضراء خالية من المكسرات."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-table",
+  "format": "table",
+  "language": "ar",
+  "title": "مواعيد الأندية المدرسية",
+  "text": "النادي | اليوم | الوقت | المشرف | الحد الأعلى للطلاب\nالشطرنج | الاثنين | 14:00 | الأستاذ سامي | 16\nالرسم | الأربعاء | 14:30 | الأستاذة هند | 12\nالروبوت | الخميس | 13:45 | الأستاذة ليلى | 10\nالتصوير | الاثنين | 15:00 | الأستاذ سامي | 8\nيشترط إحضار موافقة ولي الأمر قبل الحصة الأولى.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "الروبوت | الخميس | 13:45 | الأستاذة ليلى | 10",
+    "en": {
+     "false": "The robotics club takes up to 16 pupils.",
+     "true": "The robotics club takes at most 10 pupils."
+    },
+    "ar": {
+     "false": "يتسع نادي الروبوت لستة عشر طالبا.",
+     "true": "لا يزيد عدد طلاب نادي الروبوت على عشرة."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "الرسم | الأربعاء | 14:30 | الأستاذة هند",
+    "en": {
+     "false": "The art club is supervised by Mr Sami.",
+     "true": "The art club is supervised by Ms Hind."
+    },
+    "ar": {
+     "false": "يشرف الأستاذ سامي على نادي الرسم.",
+     "true": "تشرف الأستاذة هند على نادي الرسم."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "التصوير | الاثنين | 15:00",
+    "en": {
+     "false": "The photography club meets on Monday at 15:00 and lends cameras to its pupils.",
+     "true": "The photography club meets on Monday at 15:00."
+    },
+    "ar": {
+     "false": "يجتمع نادي التصوير يوم الاثنين الساعة 15:00 ويعير طلابه آلات التصوير.",
+     "true": "يجتمع نادي التصوير يوم الاثنين الساعة 15:00."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-contract",
+  "format": "contract",
+  "language": "ar",
+  "title": "عقد إيجار معدات",
+  "text": "البند 3: يتحمل المستأجر كلفة الإصلاح إذا نتج العطل عن سوء الاستعمال، ويتحملها المؤجر في غير ذلك.\nالبند 4: يدفع المستأجر عن كل يوم تأخير 15 دينارا.\nالبند 5: لا تنقل المعدات خارج المدينة إلا بإذن مكتوب من المؤجر.",
+  "facts": [
+   {
+    "mistake": "C",
+    "anchor": "إذا نتج العطل عن سوء الاستعمال",
+    "en": {
+     "false": "The renter bears the cost of repair whatever the cause of the fault.",
+     "true": "The renter bears the cost of repair if the fault was caused by misuse."
+    },
+    "ar": {
+     "false": "يتحمل المستأجر كلفة الإصلاح أيا كان سبب العطل.",
+     "true": "يدفع المستأجر كلفة الإصلاح إذا كان سبب العطل سوء الاستعمال."
+    }
+   },
+   {
+    "mistake": "N",
+    "anchor": "عن كل يوم تأخير 15 دينارا",
+    "en": {
+     "false": "The renter pays 50 dinars for each day of delay.",
+     "true": "The renter pays 15 dinars for each day of delay."
+    },
+    "ar": {
+     "false": "يدفع المستأجر خمسين دينارا عن كل يوم تأخير.",
+     "true": "يدفع المستأجر خمسة عشر دينارا عن كل يوم تأخير."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-faq",
+  "format": "faq",
+  "language": "ar",
+  "title": "أسئلة زوار المزرعة",
+  "text": "س: هل نحتاج إلى حجز؟\nج: المجموعات التي تزيد على عشرة أشخاص تحجز مسبقا، أما غيرها فلا.\nس: هل يطعم الأطفال الحيوانات؟\nج: نعم، بالعلف الذي نقدمه نحن فقط.\nس: هل تفتحون في المطر؟\nج: نعم، ونغلق عند العواصف.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "نعم، ونغلق عند العواصف",
+    "en": {
+     "false": "The farm closes when it rains.",
+     "true": "The farm opens in the rain but closes in storms."
+    },
+    "ar": {
+     "false": "تغلق المزرعة عند المطر.",
+     "true": "تفتح المزرعة في المطر وتغلق عند العواصف."
+    }
+   },
+   {
+    "mistake": "C",
+    "anchor": "بالعلف الذي نقدمه نحن فقط",
+    "en": {
+     "false": "Children may feed the animals any food they like.",
+     "true": "Children may feed the animals only with the feed that the farm provides."
+    },
+    "ar": {
+     "false": "يستطيع الأطفال إطعام الحيوانات أي طعام يريدونه.",
+     "true": "يطعم الأطفال الحيوانات من العلف الذي تقدمه المزرعة فقط."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-procedure",
+  "format": "procedure",
+  "language": "ar",
+  "title": "خطوات تشغيل المولد",
+  "text": "1. تأكد من أن الخزان ممتلئ إلى نصفه على الأقل.\n2. افصل جميع الأجهزة قبل التشغيل.\n3. شغل المولد وانتظر ثلاث دقائق قبل توصيل الأجهزة.\n4. لا تضف الوقود والمولد يعمل.\n5. يبلغ الحارس فني الصيانة إذا ظهر دخان أسود.",
+  "facts": [
+   {
+    "mistake": "R",
+    "anchor": "لا تضف الوقود والمولد يعمل",
+    "en": {
+     "false": "Fuel may be added while the generator is running.",
+     "true": "Fuel must not be added while the generator is running."
+    },
+    "ar": {
+     "false": "يمكن إضافة الوقود أثناء عمل المولد.",
+     "true": "يجب عدم إضافة الوقود أثناء عمل المولد."
+    }
+   },
+   {
+    "mistake": "P",
+    "anchor": "يبلغ الحارس فني الصيانة",
+    "en": {
+     "false": "If black smoke appears, the guard informs the building manager.",
+     "true": "If black smoke appears, the guard informs the maintenance technician."
+    },
+    "ar": {
+     "false": "إذا ظهر دخان أسود يبلغ الحارس مدير المبنى.",
+     "true": "إذا ظهر دخان أسود فعلى الحارس إبلاغ فني الصيانة."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-form",
+  "format": "form",
+  "language": "ar",
+  "title": "استمارة تسجيل في دورة",
+  "text": "الاسم: ______ العمر: ______\nالمستوى: [ ] مبتدئ [ ] متوسط [ ] متقدم\nيجتاز الراغب في المستوى المتقدم اختبارا قبل التسجيل.\nالرسوم 90 دينارا، وتخفض إلى 60 دينارا للطلاب.\nطريقة الدفع: [ ] نقدا [ ] بطاقة\nلا تعاد الرسوم بعد بدء الدورة إلا في حالة المرض.",
+  "facts": [
+   {
+    "mistake": "N",
+    "anchor": "وتخفض إلى 60 دينارا للطلاب",
+    "en": {
+     "false": "Students pay a fee of 90 dinars.",
+     "true": "Students pay a reduced fee of 60 dinars."
+    },
+    "ar": {
+     "false": "يدفع الطلاب رسوما قدرها 90 دينارا.",
+     "true": "يدفع الطلاب رسوما مخفضة قدرها ستون دينارا."
+    }
+   },
+   {
+    "mistake": "X",
+    "anchor": "إلا في حالة المرض",
+    "en": {
+     "false": "Fees are never refunded once the course has started.",
+     "true": "Once the course has started, fees are refunded only in case of illness."
+    },
+    "ar": {
+     "false": "لا تعاد الرسوم أبدا بعد بدء الدورة.",
+     "true": "بعد بدء الدورة لا تعاد الرسوم إلا بسبب المرض."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-scan",
+  "format": "scan",
+  "language": "ar",
+  "title": "إعلان السوق الأسبوعي (نسخة ممسوحة)",
+  "text": "يفتح السو ق كل سبت من ٧:٠٠ إلى ١٣:٠٠\nتدخل سيارات البا ئعين قبل السا عة ٦:٣٠ فقط.\nيو زع مشرف السوق الأماكن صبا حا ولا يختارها البائعون.\nيمنع بيع الطيو ر الحية.",
+  "facts": [
+   {
+    "mistake": "P",
+    "anchor": "يو زع مشرف السوق الأماكن",
+    "en": {
+     "false": "Sellers choose their own places in the market.",
+     "true": "The market supervisor assigns the places in the morning."
+    },
+    "ar": {
+     "false": "يختار البائعون أماكنهم في السوق بأنفسهم.",
+     "true": "يوزع مشرف السوق الأماكن في الصباح."
+    }
+   },
+   {
+    "mistake": "C",
+    "anchor": "قبل السا عة ٦:٣٠ فقط",
+    "en": {
+     "false": "Sellers' cars may enter at any time.",
+     "true": "Sellers' cars may enter only before 6:30."
+    },
+    "ar": {
+     "false": "تدخل سيارات البائعين في أي وقت.",
+     "true": "لا تدخل سيارات البائعين إلا قبل الساعة السادسة والنصف."
+    }
+   }
+  ]
+ },
+ {
+  "id": "final-ar-mixed",
+  "format": "mixed",
+  "language": "ar",
+  "title": "تعليمات نظام الدخول",
+  "text": "تعمل بطاقة Access Plus على جميع الأبواب عدا باب غرفة الخوادم (Server Room). تستبدل البطاقة التالفة مجانا، أما البطاقة المفقودة فتستبدل مقابل 10 دنانير. لا ترسل رمز PIN إلى أحد، ولا يطلبه منك فريق الدعم.",
+  "facts": [
+   {
+    "mistake": "X",
+    "anchor": "عدا باب غرفة الخوادم (Server Room)",
+    "en": {
+     "false": "The Access Plus card opens every door without exception.",
+     "true": "The Access Plus card does not work on the Server Room door."
+    },
+    "ar": {
+     "false": "تفتح بطاقة Access Plus كل الأبواب دون استثناء.",
+     "true": "لا تعمل بطاقة Access Plus على باب غرفة الخوادم."
+    }
+   },
+   {
+    "mistake": "A",
+    "anchor": "تستبدل البطاقة التالفة مجانا",
+    "en": {
+     "false": "A damaged card is replaced free of charge within one day.",
+     "true": "A damaged card is replaced free of charge."
+    },
+    "ar": {
+     "false": "تستبدل البطاقة التالفة مجانا خلال يوم واحد.",
+     "true": "لا يدفع شيء مقابل استبدال البطاقة التالفة."
+    }
+   }
+  ]
+ }
+]

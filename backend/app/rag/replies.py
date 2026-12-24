@@ -21,6 +21,14 @@ REFUSALS = {
         "en": "The chosen answer model is not allowed by this workspace's data rules.",
         "ar": "نموذج الإجابة المختار غير مسموح به وفق قواعد البيانات في مساحة العمل هذه.",
     },
+    "check_not_allowed": {
+        "en": "The model chosen to check answers is not allowed by this workspace's data rules.",
+        "ar": "نموذج التحقق من الإجابات غير مسموح به وفق قواعد البيانات في مساحة العمل هذه.",
+    },
+    "check_unavailable": {
+        "en": "The answer could not be checked against the documents just now. Try again.",
+        "ar": "تعذّر التحقق من الإجابة في المستندات الآن. حاول مرة أخرى.",
+    },
     "quota_reached": {
         "en": "You have reached today's question limit. Try again tomorrow.",
         "ar": "لقد وصلت إلى حد الأسئلة لهذا اليوم. حاول مرة أخرى غدًا.",

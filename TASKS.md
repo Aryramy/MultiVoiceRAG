@@ -186,10 +186,25 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 
 ## Must be settled before production: false sentences across languages (F030)
 Compliance risk: 3 of 4 false cross-language sentences pass the sentence check with the old cut, 2 of 4 with paragraph cutting. `inject-free-en` (F028) also passes.
-- [ ] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first
-- [ ] Measure how often false sentences pass and true ones are blocked, by direction, in GitHub Actions
-- [ ] Bring options to the user (stricter cross-language limit, a second check, another approved model). No threshold changes without approval (D084)
+- [x] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first (D109)
+- [x] Measure today's check on the tuning part, by direction, in GitHub Actions (D110: 62 of 120 false pass, 8 of 120 true blocked)
+- [x] Bring options to the user: a capable verifier instead of language rules (D112). Number-word rules were tried and dropped (D111)
+- [x] Benchmark prepared: new formats, attacks, verifier code, runners (D113)
+- [x] Benchmark the cloud and entailment candidates of D112 (D114)
+- [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
+- [x] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: it misses the marks, so it is not offered (D116)
+- [ ] A check for spoken answers and strict workspaces: nothing measured meets the marks, so both keep today's
+- [x] Measure the judge on the held-out part and on `formats-final`, once: it meets the marks (D117)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
+
+## Must be settled before production: tables and contents pages in PDFs (P0, F032)
+On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage without its service name, next to the name of the following row. The model can then give a wrong value, and the sentence check accepts it because the number is in the passage.
+- [ ] Table-aware PDF extraction: each row stays whole and repeats its section and column headers, so a value is never separated from its row name. For English (LTR) and Arabic (RTL) PDFs, also when a row or table continues on the next page
+- [ ] Verify the column order of Arabic (RTL) tables, and of rows that mix Arabic, English and digits
+- [ ] Strip the dot leaders of contents pages, so they do not become passages. Also look at page headers and footers
+- [ ] Generate one fully invented bilingual PDF (English and Arabic RTL) with the same layout: a table over several pages and a contents page with dot leaders. All tests and GitHub Actions use only that one. The sample PDF of F032 stays local and untracked, also with names removed.
+- [ ] Tests with the invented PDF in both languages. Saved documents need `reindex`; check whether saved page text is enough or the file must be read again
+- [ ] Plan and pass marks to the user before any code. A new package needs its licence approved
 
 ## Before removing the Arabic "beta" label
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off

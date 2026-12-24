@@ -16,6 +16,7 @@ from app.rag.check import (
     forms,
     names,
     numbers,
+    passage_numbers,
     word_support,
 )
 from app.rag.greetings import greeting_kind
@@ -79,6 +80,13 @@ def test_citations_and_numbers_are_read_in_both_scripts():
     assert numbers("يفتح الساعة ٨:٣٠ ويكلف ١٬٢٠٠") >= {"8:30", "1200"}
     assert numbers("costs 1,200 or three") >= {"1200", "3"}
     assert numbers("costs 3.50") == numbers("costs 3.5")
+
+
+def test_an_address_with_a_port_does_not_break_the_number_check():
+    assert passage_numbers("Open http://127.0.0.1:8000 at 08:30.") >= {"127.0.0.1:8000", "8:30"}
+    assert numbers("a ratio of 1.5:2") == {"1.5:2"}
+    # Times still compare as before.
+    assert numbers("08:00") == numbers("٨:٠٠") != numbers("8:05")
 
 
 def test_names_are_capitalised_words_after_the_first():

@@ -6,7 +6,8 @@ Order, with no step that a setting can skip:
 3. search: dense and keyword, limited to what this member may open;
 4. evidence check: no passage close enough means a refusal, before any model is asked;
 5. generation by the workspace's model, from the passages only;
-6. sentence check of every sentence as it completes;
+6. sentence check of every sentence as it completes. For a written answer the workspace may have
+   chosen a language model as the judge instead: it then checks up to four sentences at a time;
 7. output of the sentences that passed. The first that fails stops the answer.
 
 Any error in search, checking or generation refuses, or stops after what was already sent. The
@@ -15,6 +16,7 @@ model's own knowledge is never used: a sentence must be backed by a passage of t
 The caller saves what it delivered. Voice saves only what was played.
 """
 
+import asyncio
 import logging
 import time
 import uuid
@@ -36,8 +38,11 @@ from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
 from app.rag import evidence, replies
-from app.rag.check import Passage, check_sentence
+from app.rag.check import WORD, Passage, Verdict, check_sentence, citations, without_marks
 from app.rag.greetings import greeting_kind
+from app.rag.grounding import Claim
+from app.rag.grounding import Source as Proof
+from app.rag.judges import JUDGED_TOGETHER, Judge, Judges
 from app.rag.language import detect
 from app.rag.models import AnswerModel, AnswerModels, AnswerRequest
 from app.rag.prompt import MAX_SENTENCES, NO_ANSWER, Source, system_text, user_text
@@ -50,6 +55,8 @@ MAX_QUESTION_CHARS = 2000
 DEFAULT_DAILY_QUOTA = 200
 # The gate's refusals are about the workspace's rules, not about the provider.
 RULE_CODES = {"strict_local_only", "provider_not_allowed"}
+# The judge could not be asked, or gave no usable answer.
+JUDGE_FAILED = "judge_failed"
 
 
 @dataclass(frozen=True)
@@ -125,6 +132,8 @@ class _Ready:
     cited: dict[int, CitedPassage]
     limits: GroundingThresholds
     proof: VerifierThresholds
+    # Checks a written answer in place of the local check, when the workspace chose one.
+    judge: Judge | None = None
 
 
 class Pipeline:
@@ -135,6 +144,7 @@ class Pipeline:
         embedder: Embedder,
         answers: AnswerModels,
         verifier: Verifier,
+        judges: Judges | None = None,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -142,7 +152,7 @@ class Pipeline:
             embedder,
             answers,
         )
-        self.verifier = verifier
+        self.verifier, self.judges = verifier, judges
 
     async def answer(self, asker: Asker, question: str) -> AsyncIterator[Event]:
         question = question.strip()
@@ -165,28 +175,16 @@ class Pipeline:
 
         yield Searched()
         sent, outcome = 0, "answered"
-        stream = self._sentences(prepared)
+        stream = self._one_by_one(prepared) if prepared.judge is None else self._judged(prepared)
         try:
-            async for sentence in stream:
-                if NO_ANSWER in sentence:
+            async for sentence, verdict in stream:
+                if verdict.code == NO_ANSWER:
                     if not sent:
                         outcome = "model_found_no_answer"
                         yield self._refused("no_evidence", language)
                     return
-                try:
-                    verdict = await check_sentence(
-                        sentence,
-                        prepared.passages,
-                        self.embedder,
-                        prepared.limits,
-                        self.verifier,
-                        prepared.proof,
-                    )
-                except Exception as error:
-                    log.error("Sentence check failed: %s", type(error).__name__)
-                    verdict = None
-                if verdict is None or not verdict.passed:
-                    outcome = verdict.code if verdict else "check_failed"
+                if not verdict.passed:
+                    outcome = verdict.code
                     yield self._stopped(outcome, language, sent)
                     return
                 sent += 1
@@ -210,6 +208,8 @@ class Pipeline:
                 elapsed,
             )
             await self._record(asker, "answer", elapsed, prepared.model.provider)
+            if prepared.judge is not None:
+                await self._record(asker, "check", None, prepared.judge.provider)
 
     # Steps
 
@@ -241,6 +241,15 @@ class Pipeline:
                     raise ProviderError("gemini_paid_tier_required")
             except ProviderError:
                 return self._refused("model_not_allowed", language)
+            judged = asker.source == "text" and chosen.check_provider is not None
+            if judged:
+                try:
+                    provider = Provider(chosen.check_provider)
+                    check_outside(await current_workspace(session), provider)
+                    if provider is Provider.GEMINI and not chosen.check_paid_tier_confirmed:
+                        raise ProviderError("gemini_paid_tier_required")
+                except (ProviderError, ValueError):
+                    return self._refused("check_not_allowed", language)
 
             try:
                 hits = await find(
@@ -287,12 +296,138 @@ class Pipeline:
             except ProviderError as error:
                 code = "model_not_allowed" if error.code in RULE_CODES else "generation_failed"
                 return self._refused(code, language)
+            judge = None
+            if judged:
+                # Never the local check instead: the admin chose this one.
+                try:
+                    if self.judges is None:
+                        raise ProviderError("check_not_available")
+                    judge = await self.judges.judge(session, chosen)
+                except ProviderError as error:
+                    ruled = error.code in RULE_CODES
+                    return self._refused(
+                        "check_not_allowed" if ruled else "check_unavailable", language
+                    )
             # No transaction stays open while the model writes.
             await session.commit()
         request = AnswerRequest(
             system_text(language), user_text(question, sources), question, language, tuple(sources)
         )
-        return _Ready(model, request, passages, cited, limits, proof)
+        return _Ready(model, request, passages, cited, limits, proof, judge)
+
+    async def _one_by_one(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
+        """Each sentence with the local check's verdict, as it completes."""
+        stream = self._sentences(prepared)
+        try:
+            async for sentence in stream:
+                if NO_ANSWER in sentence:
+                    yield sentence, Verdict(False, NO_ANSWER)
+                    return
+                try:
+                    verdict = await check_sentence(
+                        sentence,
+                        prepared.passages,
+                        self.embedder,
+                        prepared.limits,
+                        self.verifier,
+                        prepared.proof,
+                    )
+                except Exception as error:
+                    log.error("Sentence check failed: %s", type(error).__name__)
+                    verdict = Verdict(False, "check_failed")
+                yield sentence, verdict
+        finally:
+            await stream.aclose()
+
+    async def _judged(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
+        """Each sentence with the judge's verdict, in order. A group is judged while the model
+        writes the next one, and the last group is what is left when it stops."""
+        groups: asyncio.Queue[asyncio.Task | Verdict | Exception | None] = asyncio.Queue()
+        judging: list[asyncio.Task] = []
+
+        async def write() -> None:
+            done: list[str] = []
+            group: list[str] = []
+            end: Verdict | Exception | None = None
+
+            def hand_in() -> None:
+                if group:
+                    asked = self._judge_group(prepared, list(group), " ".join(done))
+                    judging.append(asyncio.create_task(asked))
+                    groups.put_nowait(judging[-1])
+                    done.extend(without_marks(s) for s in group)
+                    group.clear()
+
+            stream = self._sentences(prepared)
+            try:
+                async for sentence in stream:
+                    if NO_ANSWER in sentence:
+                        end = Verdict(False, NO_ANSWER)
+                        break
+                    group.append(sentence)
+                    if len(group) == JUDGED_TOGETHER:
+                        hand_in()
+                    if len(done) + len(group) >= MAX_SENTENCES:
+                        break
+            except Exception as error:
+                # What was written before it is still judged and sent.
+                end = error
+            finally:
+                await stream.aclose()
+            hand_in()
+            groups.put_nowait(end)
+
+        writer = asyncio.create_task(write())
+        try:
+            while isinstance(group := await groups.get(), asyncio.Task):
+                for checked in await group:
+                    yield checked
+            if isinstance(group, Exception):
+                raise group
+            if group is not None:
+                yield "", group
+        finally:
+            for task in (writer, *judging):
+                task.cancel()
+            await asyncio.gather(writer, *judging, return_exceptions=True)
+
+    async def _judge_group(
+        self, prepared: _Ready, sentences: list[str], before: str
+    ) -> list[tuple[str, Verdict]]:
+        """The sentences up to the first that fails, that one included."""
+        claims, end = [], []
+        for sentence in sentences:
+            cited, text = tuple(citations(sentence)), without_marks(sentence)
+            code = None
+            if not cited:
+                code = "no_citation"
+            elif any(n not in prepared.passages for n in cited):
+                code = "unknown_citation"
+            elif not WORD.search(text):
+                code = "empty_sentence"
+            if code is not None:
+                end = [(sentence, Verdict(False, code, cited))]
+                break
+            claims.append(Claim(text, cited))
+        if not claims:
+            return end
+        needed = {n for claim in claims for n in claim.cited}
+        sources = [
+            Proof(s.number, s.title, s.text) for s in prepared.request.sources if s.number in needed
+        ]
+        try:
+            results = await prepared.judge.judge(claims, sources, before)
+        except Exception as error:
+            code = error.code if isinstance(error, ProviderError) else type(error).__name__
+            log.error("Judge failed: %s", code)
+            return [(sentences[0], Verdict(False, JUDGE_FAILED))]
+        found = []
+        for sentence, claim, result in zip(sentences, claims, results, strict=False):
+            code = None if result.passed else f"judge_{result.problem}"
+            found.append((sentence, Verdict(result.passed, code, claim.cited)))
+            if not result.passed:
+                return found
+        return found + end
 
     async def _sentences(self, prepared: _Ready) -> AsyncIterator[str]:
         buffer = SentenceBuffer()
@@ -360,6 +495,8 @@ class Pipeline:
     def _stopped(code: str, language: str, sent: int, provider: bool = False) -> Event:
         if sent:
             return Stopped(code, replies.STOPPED[language])
+        if code == JUDGE_FAILED:
+            return Pipeline._refused("check_unavailable", language)
         return Pipeline._refused(
             "generation_failed" if provider else "answer_unconfirmed", language
         )
