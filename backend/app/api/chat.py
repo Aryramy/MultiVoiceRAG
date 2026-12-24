@@ -7,11 +7,16 @@ is opened, so an old answer never opens a document the member can no longer see.
 
 Answers stream as server-sent events: `conversation`, `started`, then `sentence` for each
 checked sentence, then `refusal` or `stopped` when it applies, and `done` with the saved
-message. What was sent is saved, also when the browser goes away halfway.
+message. What was sent is saved, also when the browser goes away halfway. While nothing is ready,
+a comment line is sent every few seconds: a proxy on the way closes a connection that stays
+silent, and a self-hosted model can take longer than that to load.
 """
 
+import asyncio
+import contextlib
 import json
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -49,6 +54,7 @@ from app.rag.answering import ConversationNotFound, Delivery, add_question, own_
 from app.rag.pipeline import (
     Asker,
     CitedPassage,
+    Event,
     Refused,
     Searched,
     SentenceOut,
@@ -335,6 +341,49 @@ def _sse(kind: str, data: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+# The frontend's proxy gives up after 30 seconds of silence.
+HEARTBEAT_SECONDS = 10.0
+# A comment in the event stream: readers skip it.
+HEARTBEAT = ": waiting\n\n"
+
+
+async def _with_waits(events: AsyncIterator[Event]) -> AsyncIterator[Event | None]:
+    """The events, with None each time nothing has come for HEARTBEAT_SECONDS.
+
+    One task runs the whole pipeline, because its time limits must start and end in the same
+    task. Closing this stops that task and waits until it has cleaned up."""
+    queue: asyncio.Queue[Event | None] = asyncio.Queue()
+
+    async def run() -> None:
+        try:
+            async for event in events:
+                queue.put_nowait(event)
+        finally:
+            await events.aclose()
+            queue.put_nowait(None)
+
+    task = asyncio.create_task(run())
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+            except TimeoutError:
+                yield None
+                continue
+            if event is None:
+                await task  # Raises what the pipeline raised.
+                return
+            yield event
+    finally:
+        task.cancel()
+        # Shielded: the browser may have gone away, and the pipeline still has to clean up.
+        with (
+            anyio.CancelScope(shield=True),
+            contextlib.suppress(asyncio.CancelledError, Exception),
+        ):
+            await task
+
+
 def _cited(passage: CitedPassage) -> dict:
     return {
         "marker": passage.number,
@@ -365,10 +414,13 @@ async def ask(body: AskIn, access: MemberDep, services: ServicesDep) -> Streamin
 async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, question: str):
     delivery = Delivery(asker, conversation_id)
     saved = False
-    events = services.pipeline.answer(asker, question)
+    events = _with_waits(services.pipeline.answer(asker, question))
     try:
         yield _sse("conversation", {"id": str(conversation_id)})
         async for event in events:
+            if event is None:
+                yield HEARTBEAT
+                continue
             if isinstance(event, Started):
                 yield _sse("started", {"language": event.language})
                 continue

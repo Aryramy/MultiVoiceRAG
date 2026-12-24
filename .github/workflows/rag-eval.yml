@@ -23,6 +23,7 @@ on:
       - "backend/app/ingestion/chunking.py"
       - "backend/tests/rag_set.py"
       - "backend/tests/test_rag_eval.py"
+      - "backend/tests/test_reworded.py"
       - "backend/tests/test_id_lookup.py"
       - "backend/tests/test_verifier_cost.py"
       - "backend/tests/test_verifier_wiring.py"
@@ -83,6 +84,12 @@ jobs:
         env:
           VR_ID_LOOKUP_OUTPUT: ${{ github.workspace }}/id-lookup.json
         run: pytest backend/tests/test_id_lookup.py -s -q
+      - name: Reworded sentences, true and false
+        if: always()
+        env:
+          VR_VERIFIER_MODEL: zeroshot-base
+          VR_REWORDED_OUTPUT: ${{ github.workspace }}/reworded.json
+        run: pytest backend/tests/test_reworded.py -s -q
       - name: Evaluate
         if: always()
         run: |
@@ -310,4 +317,5 @@ jobs:
             verifier-wiring-*.json
             verifier-cost-*.json
             id-lookup.json
+            reworded.json
           if-no-files-found: ignore

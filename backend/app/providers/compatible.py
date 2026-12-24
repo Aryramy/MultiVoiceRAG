@@ -34,8 +34,9 @@ async def discover(client: SafeClient, permit: Permit) -> Discovery:
 
 
 def _profile(model: str) -> vision.Profile:
-    # Self-hosted servers take temperature 0; one that does not is retried without it.
-    return vision.Profile(temperature_zero=True, low_effort=False)
+    # Self-hosted servers take temperature 0 and no thinking; one that does not is retried
+    # without them.
+    return vision.Profile(temperature_zero=True, low_effort=True)
 
 
 def _address(permit: Permit, path: str) -> str:
@@ -45,13 +46,12 @@ def _address(permit: Permit, path: str) -> str:
 
 
 def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) -> vision.Request:
-    return chat.chat_request(
-        _address(permit, "chat/completions"),
-        permit,
-        task,
-        profile,
-        {"max_tokens": chat.output_tokens(task, profile)},
-    )
+    extra: dict = {"max_tokens": task.max_output_tokens}
+    if profile.low_effort:
+        # Off, not low: on a small server the thinking can use up the whole output limit, and
+        # the answer then arrives empty.
+        extra["reasoning_effort"] = "none"
+    return chat.chat_request(_address(permit, "chat/completions"), permit, task, profile, extra)
 
 
 chat.register(

@@ -134,6 +134,19 @@ async def test_reasoning_models_get_low_effort_and_room_to_think(fake):
     assert body["max_completion_tokens"] >= chat.REASONING_OUTPUT_TOKENS
 
 
+async def test_a_self_hosted_model_is_told_not_to_think(fake):
+    """Its thinking counted towards the output limit, so the answer came back empty."""
+    await written(fake, Provider.COMPATIBLE, "local-model", CHAT_URL)
+    body = json.loads(fake.requests[0].content)
+    assert body["reasoning_effort"] == "none" and body["temperature"] == 0
+
+
+async def test_a_self_hosted_server_without_that_setting_still_answers(fake):
+    fake.refuse = {"reasoning_effort"}
+    assert await written(fake, Provider.COMPATIBLE, "local-model", CHAT_URL)
+    assert "reasoning_effort" not in json.loads(fake.requests[-1].content)
+
+
 async def test_a_refused_setting_is_retried_once_and_remembered(fake):
     fake.refuse = {"temperature"}
     assert await written(fake, Provider.COMPATIBLE, "local-model", CHAT_URL)

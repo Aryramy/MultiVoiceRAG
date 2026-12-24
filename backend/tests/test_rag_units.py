@@ -9,7 +9,15 @@ from app.adapters.vector_store import KEYWORD_BOOST, fuse
 from app.adapters.verifiers import SimulatedVerifier
 from app.ingestion.keywords import passage_terms, query_terms, term_id, variants, words
 from app.rag import replies
-from app.rag.check import Passage, check_sentence, citations, names, numbers
+from app.rag.check import (
+    Passage,
+    check_sentence,
+    citations,
+    forms,
+    names,
+    numbers,
+    word_support,
+)
 from app.rag.greetings import greeting_kind
 from app.rag.injection import speaks_to_the_assistant
 from app.rag.language import detect
@@ -77,6 +85,9 @@ def test_names_are_capitalised_words_after_the_first():
     assert names("The Northwind clinic is run by NHS staff.") == {"northwind", "nhs"}
     assert names("Monday is busy in May.") == set()
     assert "northwind" in names("تدير Northwind العيادة.")
+    # The article "A" once counted as a name, so true sentences were stopped.
+    assert names("A booking needs approval.") == set()
+    assert names("NHS staff follow Plan B.") == {"nhs", "plan", "b"}
 
 
 async def _verdict(sentence, *texts, limits=LIMITS):
@@ -116,6 +127,37 @@ async def test_the_meaning_check_uses_the_threshold():
     strict = GroundingThresholds(0.35, 0.20, 0.50, 0.99, 0.99, 0.0)
     verdict = await _verdict("The Northwind clinic opens at 8:30 [1].", PASSAGE, limits=strict)
     assert verdict.code == "meaning_too_far"
+
+
+@pytest.mark.parametrize(
+    "one, other, same",
+    [
+        ("reconcile", "reconciled", True),
+        ("advance", "advances", True),
+        ("company", "companies", True),
+        ("carry", "carried", True),
+        ("book", "booking", True),
+        ("stop", "stopped", True),
+        ("use", "using", True),
+        # Another word, not another form.
+        ("free", "fee", False),
+        ("included", "excluded", False),
+        ("approved", "unapproved", False),
+        ("manage", "manager", False),
+        ("business", "busy", False),
+    ],
+)
+def test_forms_of_one_word_match_and_other_words_do_not(one, other, same):
+    assert (not forms(one).isdisjoint(forms(other))) is same
+
+
+def test_support_counts_word_forms_but_not_added_claims():
+    passage = "Advances must be reconciled within 10 business days after the trip ends."
+    assert word_support(["reconcile", "advance", "trip"], passage) == 1.0
+    assert word_support(["reconcile", "free"], passage) == 0.5
+    assert word_support([], passage) == 1.0
+    # Arabic keeps its own rule: joined short words only.
+    assert word_support(["مركز"], "يفتح المركز") == 1.0
 
 
 async def test_a_claim_the_passage_never_makes_is_unsupported():

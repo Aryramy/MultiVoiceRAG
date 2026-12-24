@@ -11,7 +11,10 @@ A sentence passes only if:
    passage only the meaning check covers it);
 5. when a cited passage is in the sentence's language, enough of the sentence's content words
    appear in it (`min_support`), so a sentence cannot slip in a claim such as "free" that its
-   passage never makes;
+   passage never makes. Forms of one word count as the same word ("reconcile",
+   "reconciled"). If the entailment model has a value for reworded sentences
+   (`min_entailment_reworded`, off by default), a passage in the sentence's language that
+   reaches that much higher value makes up for the missing words;
 6. one cited passage is both close enough in meaning (the cosine of the two vectors reaches the
    floor) and entails it (an entailment model's probability reaches its threshold), each for the
    same language or for two languages. The same passage must pass both. A passage is scored
@@ -35,8 +38,9 @@ from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder
 from app.adapters.verifier_models import VerifierThresholds
 from app.adapters.verifiers import Verifier
+from app.ingestion.keywords import MIN_STEM, variants, words
 from app.ingestion.normalize import normalize
-from app.rag.evidence import content_words, coverage
+from app.rag.evidence import content_words
 from app.rag.language import ARABIC, LATIN, detect
 from app.rag.sentences import split
 
@@ -44,6 +48,7 @@ MARK = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
 WORD = re.compile(r"\w+")
+ENGLISH_WORD = re.compile(r"[a-z]{4,}")
 NAME = re.compile(r"\b(?:[A-Z][\w’'-]*|[A-Z]{2,})\b")
 LEADING = re.compile(r"^[\s\-*•·\d.)(\"'“‘«]+")
 # A name check needs a passage in Latin letters; below this share it is in another script.
@@ -211,7 +216,8 @@ def names(sentence: str) -> set[str]:
         start = match.start()
         before = text[:start].rstrip()
         first = not before or before[-1] in '.!?:;\n"“('
-        if word in ("I",) or (first and not word.isupper()):
+        # A single capital that opens a sentence is the article "A", not an all-caps name.
+        if word in ("I",) or (first and (len(word) == 1 or not word.isupper())):
             continue
         lowered = word.lower()
         if lowered in ENGLISH_MONTHS or lowered in ENGLISH_DAYS:
@@ -226,6 +232,38 @@ def names(sentence: str) -> set[str]:
 def latin_share(text: str) -> float:
     latin, arabic = len(LATIN.findall(text)), len(ARABIC.findall(text))
     return latin / (latin + arabic) if latin + arabic else 0.0
+
+
+def forms(word: str) -> set[str]:
+    """The word, its search variants, and for English its likely forms without a plural, "-ed" or
+    "-ing" ending. Two words are one word in two forms when these overlap. Endings that make
+    another word ("-er", "-ly", "-ment") and beginnings ("un-") are kept."""
+    found = set(variants(word))
+    if not ENGLISH_WORD.fullmatch(word):
+        return found
+    stems: set[str] = set()
+    for ending in ("ies", "ied"):
+        if word.endswith(ending):
+            stems.add(word[:-3] + "y")
+    if word.endswith("s") and not word.endswith("ss"):
+        stems.add(word[:-1])
+        if word.endswith("es"):
+            stems.add(word[:-2])
+    for ending in ("ed", "ing"):
+        if word.endswith(ending):
+            bare = word[: -len(ending)]
+            stems |= {bare, bare + "e"}
+            if len(bare) > MIN_STEM and bare[-1] == bare[-2]:
+                stems.add(bare[:-1])
+    return found | {s for s in stems if len(s) >= MIN_STEM}
+
+
+def word_support(claim_words: list[str], passage: str) -> float:
+    """The share of the claim's content words the passage holds, in any of their forms."""
+    if not claim_words:
+        return 1.0
+    held = {f for w in words(passage) for f in forms(w)}
+    return sum(1 for w in claim_words if not forms(w).isdisjoint(held)) / len(claim_words)
 
 
 def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
@@ -283,7 +321,7 @@ async def assess(
     support = None
     if own:
         asked = [w for w in content_words(claim) if w not in ANSWER_WORDS]
-        support = coverage(asked, "\n".join(own)) if asked else 1.0
+        support = word_support(asked, "\n".join(own))
     entailment = tuple(await verifier.entailment([s.text for s in sources], claim))
     return Assessment(cited, None, meaning, support, entailment)
 
@@ -293,12 +331,17 @@ def decide(
 ) -> Verdict:
     if assessment.code is not None:
         return Verdict(False, assessment.code)
-    if assessment.support is not None and assessment.support < limits.min_support:
+    reworded = assessment.support is not None and assessment.support < limits.min_support
+    if reworded and proof.min_entailment_reworded is None:
         return Verdict(False, "words_unsupported")
-    code = "meaning_too_far"
+    code = "words_unsupported" if reworded else "meaning_too_far"
     # strict: a passage without an entailment score is an error, never a pass.
     for (cosine, same), entailed in zip(assessment.meaning, assessment.entailment, strict=True):
         if cosine < (limits.min_meaning if same else limits.min_meaning_cross):
+            continue
+        if reworded:
+            if same and entailed >= max(proof.min_entailment, proof.min_entailment_reworded):
+                return Verdict(True, None, assessment.cited)
             continue
         if entailed >= (proof.min_entailment if same else proof.min_entailment_cross):
             return Verdict(True, None, assessment.cited)
@@ -337,7 +380,9 @@ async def check_sentence(
 ) -> Verdict:
     assessment = await assess(sentence, passages, embedder, verifier)
     verdict = decide(assessment, limits, proof)
-    if verdict.code == "not_entailed":
+    if verdict.code == "not_entailed" or (
+        verdict.code == "words_unsupported" and proof.min_entailment_reworded is not None
+    ):
         finer = await by_sentence(assessment, sentence, passages, limits, verifier)
         verdict = decide(finer, limits, proof)
     return verdict

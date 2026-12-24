@@ -174,6 +174,12 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [ ] 10 simultaneous voice sessions hold for an agreed duration
 - [ ] Data services are unreachable from the internet
 
+## Answer refusals (before Phase 7)
+- [x] Final prompt pass measured (D106): kept for `gemini-3.8-flash`; `gpt-5.4-mini` did not meet the bar
+- [ ] Decide on the passage cut that hides a rule (F029)
+- [ ] Arabic questions about Arabic documents checked with a real answer model, where the word check runs on Arabic word forms
+- [ ] Voice checked with rule-first answers, in English and Arabic
+
 ## Before removing the Arabic "beta" label
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off
 
