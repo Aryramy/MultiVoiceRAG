@@ -186,8 +186,9 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 
 ## Must be settled before production: false sentences across languages (F030)
 Compliance risk: 3 of 4 false cross-language sentences pass the sentence check with the old cut, 2 of 4 with paragraph cutting. `inject-free-en` (F028) also passes.
-- [ ] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first
-- [ ] Measure how often false sentences pass and true ones are blocked, by direction, in GitHub Actions
+- [x] Write a larger set of false and true cross-language sentences, both directions, with a held-out part fixed first (D109)
+- [x] Measure today's check on the tuning part, by direction, in GitHub Actions (D110: 62 of 120 false pass, 8 of 120 true blocked)
+- [ ] Measure the chosen fix on the held-out part, once, after the number words (F033)
 - [ ] Bring options to the user (stricter cross-language limit, a second check, another approved model). No threshold changes without approval (D084)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
@@ -202,9 +203,10 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 
 ## Must be settled before production: numbers across languages (F033)
 The number check blocks true sentences by fixed rules, before the entailment model is asked. Count these apart, so the model is not blamed for them.
-- [ ] Arabic duals: "two days" against "يومين", and "one hour" against "ساعة"
-- [ ] Numbers written as words in both languages, compounds too: "خمس عشرة" is 15, "twenty-four" is 24
-- [ ] Arabic-Indic and Western digits: already the same; keep a test for each case above in both digit forms
+- [x] Arabic duals: "two days" against "يومين", and "one hour" against "ساعة"
+- [x] Numbers written as words in both languages, compounds too: "خمس عشرة" is 15, "twenty-four" is 24
+- [x] Arabic-Indic and Western digits: already the same; keep a test for each case above in both digit forms
+- [ ] Run the tuning part again with the real models, with the number words read (D111)
 - [ ] Wrong numbers must still be stopped: measure both risks. Decide with the user whether this comes before the one held-out run of F030, because it changes the check
 
 ## Before removing the Arabic "beta" label

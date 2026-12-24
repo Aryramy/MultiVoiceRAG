@@ -4,7 +4,7 @@ A sentence passes only if:
 1. it cites at least one passage, as [n], and every n is a passage given in this request (all
    of them already filtered to what this user may open);
 2. every number in it appears in a cited passage. Arabic-Indic and Western digits are the same,
-   and small number words count as their digits ("three", "ثلاثة", 3);
+   and numbers in words count as their digits ("three", "ثلاثة", 3; see app.rag.numerals);
 3. every month and weekday it names appears in a cited passage, in either language;
 4. every name written in Latin letters appears in a cited passage, when that passage itself is
    written mostly in Latin letters (a name cannot be compared across scripts, so for an Arabic
@@ -32,7 +32,6 @@ import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder
@@ -42,60 +41,16 @@ from app.ingestion.keywords import MIN_STEM, variants, words
 from app.ingestion.normalize import normalize
 from app.rag.evidence import content_words
 from app.rag.language import ARABIC, LATIN, detect
+from app.rag.numerals import numbers, passage_numbers
 from app.rag.sentences import split
 
 MARK = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
-NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
-THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
 WORD = re.compile(r"\w+")
 ENGLISH_WORD = re.compile(r"[a-z]{4,}")
 NAME = re.compile(r"\b(?:[A-Z][\w’'-]*|[A-Z]{2,})\b")
 LEADING = re.compile(r"^[\s\-*•·\d.)(\"'“‘«]+")
 # A name check needs a passage in Latin letters; below this share it is in another script.
 LATIN_SHARE = 0.2
-
-NUMBER_WORDS = {
-    **{
-        w: n
-        for n, w in enumerate(
-            "zero one two three four five six seven eight nine ten eleven twelve".split()
-        )
-    },
-    "twenty": 20,
-    "thirty": 30,
-    "forty": 40,
-    "fifty": 50,
-    "hundred": 100,
-    "thousand": 1000,
-    # Arabic, as `normalize` leaves them. Words with other common meanings are left out.
-    "واحد": 1,
-    "واحدة": 1,
-    "اثنان": 2,
-    "اثنين": 2,
-    "اثنتان": 2,
-    "اثنتين": 2,
-    "ثلاث": 3,
-    "ثلاثة": 3,
-    "اربع": 4,
-    "اربعة": 4,
-    "خمس": 5,
-    "خمسة": 5,
-    "ستة": 6,
-    "سبع": 7,
-    "سبعة": 7,
-    "ثماني": 8,
-    "ثمانية": 8,
-    "تسع": 9,
-    "تسعة": 9,
-    "عشرة": 10,
-    "عشرون": 20,
-    "عشرين": 20,
-    "ثلاثون": 30,
-    "ثلاثين": 30,
-    "مائة": 100,
-    "مئة": 100,
-    "الف": 1000,
-}
 
 # Words an answer adds around its facts, as `normalize` leaves them. Not counted as support.
 ANSWER_WORDS = set(
@@ -157,33 +112,6 @@ def citations(sentence: str) -> list[int]:
 
 def without_marks(sentence: str) -> str:
     return re.sub(r"\s+([.!?؟۔…,،])", r"\1", MARK.sub("", sentence)).strip()
-
-
-def _canonical(token: str) -> str:
-    if THOUSANDS.fullmatch(token):
-        token = token.replace(",", "")
-    if ":" in token:
-        return ":".join(str(int(part)) for part in token.split(":") if part)
-    try:
-        return format(Decimal(token.replace(",", ".")).normalize(), "f")
-    except InvalidOperation:
-        return token
-
-
-def numbers(text: str) -> set[str]:
-    normalised = normalize(text)
-    found = {_canonical(t) for t in NUMBER.findall(normalised)}
-    for word in WORD.findall(normalised):
-        if word in NUMBER_WORDS:
-            found.add(str(NUMBER_WORDS[word]))
-    return found
-
-
-def passage_numbers(text: str) -> set[str]:
-    found = numbers(text)
-    # "8:00" also stands for "8".
-    found |= {n.split(":")[0] for n in found if ":" in n}
-    return found
 
 
 def _calendar(text: str) -> tuple[set[int], set[int]]:
