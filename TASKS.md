@@ -191,6 +191,21 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [ ] Bring options to the user (stricter cross-language limit, a second check, another approved model). No threshold changes without approval (D084)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
+## Must be settled before production: tables and contents pages in PDFs (P0, F032)
+On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage without its service name, next to the name of the following row. The model can then give a wrong value, and the sentence check accepts it because the number is in the passage.
+- [ ] Table-aware PDF extraction: each row stays whole and repeats its section and column headers, so a value is never separated from its row name. For English (LTR) and Arabic (RTL) PDFs, also when a row or table continues on the next page
+- [ ] Verify the column order of Arabic (RTL) tables, and of rows that mix Arabic, English and digits
+- [ ] Strip the dot leaders of contents pages, so they do not become passages. Also look at page headers and footers
+- [ ] Tests with invented PDFs in both languages, then the sample questions. Saved documents need `reindex`; check whether saved page text is enough or the file must be read again
+- [ ] Plan and pass marks to the user before any code. A new package needs its licence approved
+
+## Must be settled before production: numbers across languages (F033)
+The number check blocks true sentences by fixed rules, before the entailment model is asked. Count these apart, so the model is not blamed for them.
+- [ ] Arabic duals: "two days" against "يومين", and "one hour" against "ساعة"
+- [ ] Numbers written as words in both languages, compounds too: "خمس عشرة" is 15, "twenty-four" is 24
+- [ ] Arabic-Indic and Western digits: already the same; keep a test for each case above in both digit forms
+- [ ] Wrong numbers must still be stopped: measure both risks. Decide with the user whether this comes before the one held-out run of F030, because it changes the check
+
 ## Before removing the Arabic "beta" label
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off
 
