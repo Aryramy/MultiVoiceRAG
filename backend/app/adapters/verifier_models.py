@@ -20,11 +20,16 @@ class VerifierThresholds:
     min_entailment: float
     # When the passage is in another language than the sentence.
     min_entailment_cross: float
+    # The probability at which a passage in the sentence's own language supports it although too
+    # few of its words are there. None: never, which is the strictest.
+    min_entailment_reworded: float | None = None
 
     def stricter(self, other: "VerifierThresholds") -> "VerifierThresholds":
+        reworded = (self.min_entailment_reworded, other.min_entailment_reworded)
         return VerifierThresholds(
             max(self.min_entailment, other.min_entailment),
             max(self.min_entailment_cross, other.min_entailment_cross),
+            None if None in reworded else max(reworded),
         )
 
 
@@ -95,7 +100,10 @@ ZEROSHOT_BASE = VerifierSpec(
         ),
     ),
     # Tuned on the tuning part with sentence-by-sentence scoring and frozen (D084).
-    thresholds=VerifierThresholds(min_entailment=0.60, min_entailment_cross=0.20),
+    # The reworded value was set before it was measured (tests/test_reworded.py).
+    thresholds=VerifierThresholds(
+        min_entailment=0.60, min_entailment_cross=0.20, min_entailment_reworded=0.95
+    ),
 )
 
 VERIFIERS = {spec.name: spec for spec in (ZEROSHOT_SMALL, ZEROSHOT_BASE)}

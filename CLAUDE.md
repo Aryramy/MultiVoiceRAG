@@ -20,6 +20,11 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 - `Dockerfile`s and `docker-compose.prod.yml` are for the cloud only. No local command or test may depend on them.
 - RAM is tight (16 GB, about 2 GB free when checked). One worker, small files, fake embeddings by default.
 
+### Autonomous local maintenance
+- Execute routine local workspace tasks (backups, branch updates, migrations, and reindexing) directly via inline PowerShell commands or `.\.venv\Scripts\python.exe`. Do not hand these commands back to the user to run manually.
+- Never inspect, read, print, or log secret or key files inside `var/`. You ARE authorized to run blind operational commands that back up, update, or reindex the local workspace without reading key contents.
+- Exclude master keys, `.env*`, `.key`, and `.pem` files from any workspace backup (per `byok-and-security.md`), and report only exit codes, backup paths, timings, and document/chunk counts.
+
 ### Security
 - Every tenant query is scoped by workspace. PostgreSQL row-level security is the second layer, never the only one.
 - All vector access goes through the single vector-store module. Never call the Qdrant client elsewhere.
@@ -86,7 +91,7 @@ Folders marked * arrive in a later phase.
 | `frontend/` | Next.js app; all text is in `lib/i18n.ts` |
 | `infra/` * | Cloud-only container and server files |
 | `.tools/` | The LiveKit server program, never committed |
-| `var/` | Local data, never committed or read |
+| `var/` | Local data, never committed; secret/key files never read (blind backup, update, and reindex allowed) |
 
 ## Where things are written down
 

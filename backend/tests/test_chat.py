@@ -3,6 +3,7 @@ settings. Answers come from the simulated writer, or from a scripted model that 
 purpose. No provider is called. Runs on both databases.
 """
 
+import asyncio
 import json
 import uuid
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from app.adapters.verifier_models import VerifierThresholds
-from app.api.chat import _answer_stream
+from app.api.chat import HEARTBEAT, _answer_stream
 from app.core.secrets_context import provider_key_context
 from app.db.models import Conversation, Message, ProviderKey, Role, UsageEvent
 from app.db.session import Scope
@@ -372,6 +373,63 @@ async def test_a_closed_stream_still_saves_what_was_sent(site):
         after = (await session.scalars(select(Message).order_by(Message.created_at))).all()
     assert len(after) == before + 1
     assert "8:00" in after[-1].text and after[-1].role == "assistant"
+
+
+class Slow(Scripted):
+    """A model that is silent for a while first, as a self-hosted one is while it loads."""
+
+    def __init__(self, pieces, seconds: float) -> None:
+        super().__init__(pieces)
+        self.seconds, self.closed = seconds, False
+
+    async def stream(self, request):
+        try:
+            await asyncio.sleep(self.seconds)
+            for piece in self.pieces:
+                yield piece
+        finally:
+            self.closed = True
+
+
+async def test_a_slow_model_keeps_the_connection_alive(site, monkeypatch):
+    """Without this, the frontend's proxy cut the answer after 30 silent seconds."""
+    monkeypatch.setattr("app.api.chat.HEARTBEAT_SECONDS", 0.05)
+    await ready(site, (HOURS, "internal"))
+    site.services.pipeline.answers = Slow(
+        ["The Northwind clinic opens at 8:00 on Sunday [1]."], 0.5
+    )
+    answer = await site.boss.http.post(
+        f"{site.base}/messages",
+        json={"question": "When does the Northwind clinic open on Sunday?", "language": "en"},
+    )
+    blocks = answer.text.strip().split("\n\n")
+    assert blocks.count(HEARTBEAT.strip()) >= 2
+    events = read_events("\n\n".join(b for b in blocks if b != HEARTBEAT.strip()))
+    assert [kind for kind, _ in events] == ["conversation", "started", "sentence", "done"]
+
+
+async def test_leaving_while_the_model_is_silent_stops_it(site, monkeypatch):
+    await ready(site, (HOURS, "internal"))
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    monkeypatch.setattr("app.api.chat.HEARTBEAT_SECONDS", 0.05)
+    workspace_id = uuid.UUID(site.workspace_id)
+    async with site.services.database.session(Scope(workspace_id)) as session:
+        owner = await session.scalar(select(Conversation.user_id))
+    model = site.services.pipeline.answers = Slow(["Never sent [1]."], 60)
+    stream = _answer_stream(
+        site.services,
+        Asker(workspace_id, owner, Role.ADMIN),
+        uuid.UUID(reply.conversation),
+        "When does the Northwind clinic open on Sunday?",
+    )
+    waits = 0
+    async for chunk in stream:
+        waits += chunk == HEARTBEAT
+        # Several, so the search is over and the model has been asked.
+        if waits >= 10:
+            break
+    await stream.aclose()
+    assert model.closed
 
 
 # Rules and quotas

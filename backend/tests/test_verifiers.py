@@ -99,6 +99,34 @@ def test_presets_can_only_tighten():
     assert PROOF.stricter(VerifierThresholds(0.1, 0.9)) == VerifierThresholds(0.60, 0.9)
 
 
+REWORDED = VerifierThresholds(0.60, 0.30, 0.95)
+HALF_THE_WORDS = GroundingThresholds(0.35, 0.20, 0.50, 0.50, 0.40, 0.80)
+
+
+@pytest.mark.parametrize(
+    ("proof", "meaning", "entailment", "passes"),
+    [
+        (PROOF, ((0.9, True),), (0.99,), False),  # Off unless a value is set.
+        (REWORDED, ((0.9, True),), (0.95,), True),
+        (REWORDED, ((0.9, True),), (0.94,), False),
+        (REWORDED, ((0.4, True),), (0.99,), False),
+        # A passage in another language cannot make up for the missing words.
+        (REWORDED, ((0.9, True), (0.9, False)), (0.1, 0.99), False),
+    ],
+)
+def test_reworded_sentences_need_much_stronger_proof(proof, meaning, entailment, passes):
+    verdict = decide(assessed(meaning, entailment, support=0.5), HALF_THE_WORDS, proof)
+    assert verdict.passed is passes
+    assert passes or verdict.code == "words_unsupported"
+
+
+def test_presets_can_only_tighten_the_reworded_value():
+    assert REWORDED.stricter(PROOF).min_entailment_reworded is None
+    assert PROOF.stricter(REWORDED).min_entailment_reworded is None
+    higher = VerifierThresholds(0.1, 0.1, 0.99)
+    assert REWORDED.stricter(higher).min_entailment_reworded == 0.99
+
+
 class OnlyAlone:
     """Entails a passage only when it is the fact sentence by itself."""
 
