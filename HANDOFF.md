@@ -5,7 +5,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 ## Current state
 - **Last updated:** 2026-12-24
 - **Phases 1 to 6 are finished and merged. Phase 7 (deployment) is on hold** until the user restarts it
-- **Branch `cross-language-test-set`, no pull request yet:** false sentences across languages (F030). Read D109 to D115 in `MEMORY.md`
+- **Branch `cross-language-test-set`, no pull request yet:** false sentences across languages (F030). Read D109 to D116 in `MEMORY.md`
 - **New:** an admin may choose `gemini-3.8-flash` to check written answers (D115). Off until chosen. Needs migration 0010
 - **Unchanged:** the local check with its frozen values (D084) for spoken answers, strict workspaces and everyone who chooses nothing. The strict stop, six passages, prompt `answer-3`
 - **Sign-in** is email and password only (D105). **Strict answers** stay off (D103). **Voice speed** misses the target; accepted for now (D098)
@@ -21,7 +21,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Not tested
 - The judge on the held-out part (500 sentences) and on `formats-final` (120): one run, waiting for the user
-- `Qwen3.5-4B` for strict workspaces: its Actions job is written, not run
+- `Qwen3.5-4B` on a GPU. On a CPU it misses the marks (D116), so strict workspaces have no better check yet
 - No native Arabic reader has checked the labels, or the new Arabic texts on the settings screen
 - A live question in one language about a document in the other, with the real search model and the judge
 - A real PDF and a real Word file with paragraph cutting; voice with answers that give the rules first
@@ -34,7 +34,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-Run the `instruct` benchmark in GitHub Actions (`rag-eval.yml`, input `only` = `instruct`) and the one final run of the judge. Record both, then ask for the pull request. After that, tables in PDFs (F032) on a branch of its own.
+Make the one final run of the judge, record it, then ask for the pull request. After that, tables in PDFs (F032) on a branch of its own.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

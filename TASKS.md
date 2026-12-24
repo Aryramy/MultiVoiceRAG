@@ -192,7 +192,7 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Benchmark prepared: new formats, attacks, verifier code, runners (D113)
 - [x] Benchmark the cloud and entailment candidates of D112 (D114)
 - [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
-- [ ] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: the job is written, not run. Offer it to strict workspaces only if it meets the marks
+- [x] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: it misses the marks, so it is not offered (D116)
 - [ ] A check for spoken answers and strict workspaces: nothing measured meets the marks, so both keep today's
 - [ ] Measure the judge on the held-out part and on `formats-final`, once, with the user's approval
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live

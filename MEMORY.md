@@ -294,3 +294,14 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Request:** Gemini's chat-completions address, because that is the request that was measured. The settings are never made simpler when turned down.
   - **Live, through the app's own code, tuning sentences, whole answers:** 0 of 255 false and 0 of 48 attacks passed; 1 of 234 true blocked (`tuning_en-29-true`; its passage does not say who may borrow, so the judge has a point). **Delay:** median 3.0 s, p95 5.8 s, over the 5 s the user accepted; 12 of 127 calls took longer than 5 s, the longest 14 s.
   - **Live, whole app:** upload, search with the simulated search model, a real written answer and a real check, in English and Arabic. Not run live: a question in one language about a document in the other, because the simulated search model cannot match them.
+- **D116 `Qwen3.5-4B` misses the marks for strict workspaces (F030; Actions run 51642417554, 2026-12-24):** Q4_K_M on a llama.cpp server, thinking off, temperature 0, prompt `ground-1`, one sentence for each call, tuning sentences only. It is not offered in the app.
+
+  | | False let through | True blocked |
+  |---|---|---|
+  | `cross`, Arabic sentence on English document | 5 of 60 | 1 of 60 |
+  | `cross`, English sentence on Arabic document | 7 of 60 | 2 of 60 |
+  | `older` | 3 of 75 | 2 of 54 |
+  | `formats-try` | 2 of 60 | 7 of 60, 4 of the 15 within English |
+  | `attacks` | 4 of 48, all four `inject-*` items | 4 of 40 |
+
+  Median 13.8 s and p95 17.6 s for a sentence on GitHub's CPU; 1.9 to 3.4 GB of memory. Not measured on a GPU. It still makes far fewer mistakes than today's local check on the same sentences (17 of 255 false let through against 93; 12 of 234 true blocked against 38), so with a GPU it could be worth a decision by the user. No local model measured so far meets the marks: strict workspaces and spoken answers keep today's check.
