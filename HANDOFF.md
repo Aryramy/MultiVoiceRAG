@@ -46,11 +46,11 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Waiting on the user
 - Set the laptop workspace's daily question limit back to 200, any time after 03:00 Doha time on 2026-12-25 (it is 500 for testing)
-- Merge pull request 16, then approve the pull request of `paragraph-cutting`, and the reindex of the laptop workspace (stop the API first; back up `var/` first)
+- Merge pull request 16, then approve the pull request of `paragraph-cutting`. The laptop workspace was reindexed on 2026-12-24; a backup from just before it is with the others, without the secret files
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-After pull request 16 is merged and the user approves: open the pull request of `paragraph-cutting`. Then the reindex and a small live check. Then the cross-language check (F030, `TASKS.md`), which must be settled before production.
+After pull request 16 is merged and the user approves: open the pull request of `paragraph-cutting`. Then a small live check with a real answer model, if not done yet. Then the cross-language check (F030, `TASKS.md`), which must be settled before production.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
