@@ -5,7 +5,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 ## Current state
 - **Last updated:** 2026-12-24
 - **Phase 7 is on hold** at the user's request while they test the app on the laptop
-- **In progress, not committed:** answer refusals, on branch `reworded-answers`. Two causes: the sentence check blocked true sentences (improved), and the deciding rule sometimes ranks just below the six passages the model gets (F029, not changed). Prompt `answer-3` is kept and measured (D106). The strict stop stays. Rejected after measuring: figures from the question in the number check (no gain) and joined passages (new leaks)
+- **Waiting for review:** answer refusals, pull request from `reworded-answers` to `main`; it also carries the `project-settings` commit. Two causes: the sentence check blocked true sentences (improved), and the deciding rule sometimes ranks just below the six passages the model gets (F029, not changed). Prompt `answer-3` is kept and measured (D106). The strict stop stays. Rejected after measuring: figures from the question in the number check (no gain) and joined passages (new leaks)
 - **Phase:** 6 (lean admin) is finished and merged (pull request 12, 2026-12-23, all 9 GitHub checks passed)
 - **Merged after Phase 6 (2026-12-23):** pull requests 13, wrong sentences against every citation (D104, F028); 14, password-only sign-in (D105); and 15, notes. All GitHub checks passed on each
 - **Last branch:** `project-settings`: `CLAUDE.md`, `.claude/settings.json` and this file only. Check whether it is merged before starting a new branch
@@ -49,7 +49,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-Ask for approval to commit and push `reworded-answers`; `answer-3` was the last prompt pass. Then decide on F029. F028 is a known weakness: no threshold or pass-mark change for it without approval.
+The user reviews and merges the `reworded-answers` pull request; `answer-3` was the last prompt pass. Then decide on F029. F028 is a known weakness: no threshold or pass-mark change for it without approval.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
