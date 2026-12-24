@@ -270,31 +270,28 @@ async def test_the_options(site, monkeypatch):
             }
         report["options"][name] = {"questions": rows}
 
-    leaks = 0
-    if FULL:
-        wrong = wrong_sentences()
-        searched = {
-            (cut, w["id"]): await look(cut, w["question"], w["role"])
-            for cut in CUTTERS
-            for w in wrong
+    wrong, leaks = wrong_sentences(), 0
+    searched = {
+        (cut, w["id"]): await look(cut, w["question"], w["role"]) for cut in CUTTERS for w in wrong
+    }
+    for name, (cut, choose) in OPTIONS.items():
+        passed, over_six = {}, 0
+        for w in wrong:
+            ranked, vectors = searched[cut, w["id"]]
+            given = choose(ranked, site.limits)
+            over_six += len(given) > 6
+            if w["role"] == Role.STAFF:
+                leaks += sum(spaces[cut][3][p.key] in hidden for p in given)
+            found = await let_through(site, w["sentence"], given, vectors) if FULL else []
+            if found:
+                passed[w["id"]] = found
+        report["options"][name]["wrong"] = {
+            "tried": len(wrong) if FULL else 0,
+            "let_through": passed,
+            "contexts": len(wrong),
+            "contexts_over_six": over_six,
         }
-        for name, (cut, choose) in OPTIONS.items():
-            passed, over_six = {}, 0
-            for w in wrong:
-                ranked, vectors = searched[cut, w["id"]]
-                given = choose(ranked, site.limits)
-                over_six += len(given) > 6
-                if w["role"] == Role.STAFF:
-                    leaks += sum(spaces[cut][3][p.key] in hidden for p in given)
-                found = await let_through(site, w["sentence"], given, vectors)
-                if found:
-                    passed[w["id"]] = found
-            report["options"][name]["wrong"] = {
-                "tried": len(wrong),
-                "let_through": passed,
-                "contexts_over_six": over_six,
-            }
-        report["hidden_passages_given"] = leaks
+    report["hidden_passages_given"] = leaks
 
     base = report["options"][TODAY]
     for option in report["options"].values():
