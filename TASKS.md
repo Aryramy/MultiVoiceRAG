@@ -182,6 +182,7 @@ Three parts, each with its own session, branch and pull request (approved 2026-1
 - [x] Small live check with a real answer model after the reindex (F031: 8 questions)
 - [ ] Arabic questions about Arabic documents checked with a real answer model, where the word check runs on Arabic word forms
 - [ ] Voice checked with rule-first answers, in English and Arabic
+- [ ] Paragraph cutting checked on a real PDF and a real Word file, public or made up
 
 ## Must be settled before production: false sentences across languages (F030)
 Compliance risk: 3 of 4 false cross-language sentences pass the sentence check with the old cut, 2 of 4 with paragraph cutting. `inject-free-en` (F028) also passes.
