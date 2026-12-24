@@ -1,6 +1,7 @@
 """Good and hostile files, built while the tests run. Nothing here is a real document."""
 
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -70,9 +71,13 @@ def _text_lines(text: str | list[str]) -> list[tuple[float, float, str]]:
     return [(72, 780 - 18 * index, line) for index, line in enumerate(text)]
 
 
-def text_pdf(pages: list[list[tuple[float, float, str]]], visual_arabic: bool = True) -> bytes:
-    """Pages of (x, y, text). The font has no glyphs, only a map from codes to characters,
-    which is all text extraction reads.
+def text_pdf(
+    pages: list[list[tuple[float, float, str]]],
+    visual_arabic: bool = True,
+    rules: list[tuple[float, float, float, float]] = [],  # noqa: B006 - never changed
+) -> bytes:
+    """Pages of (x, y, text), with the same drawn lines on each: from x, y to x, y. The font has
+    no glyphs, only a map from codes to characters, which is all text extraction reads.
 
     Real PDFs store Arabic in visual order, right to left as drawn. `visual_arabic=False` stores
     it in reading order instead, which is what a broken PDF looks like when extracted.
@@ -122,6 +127,7 @@ def text_pdf(pages: list[list[tuple[float, float, str]]], visual_arabic: bool = 
             f"BT /F1 12 Tf {x} {y} Td <{''.join(f'{cid[c]:04X}' for c in drawn(s))}> Tj ET"
             for x, y, s in page
         )
+        operations += "".join(f"\n{a} {b} m {c} {d} l S" for a, b, c, d in rules)
         content = add(stream(operations.encode()))
         kids.append(
             add(
@@ -305,6 +311,12 @@ def _zip(parts: dict[str, bytes]) -> bytes:
         for name, body in parts.items():
             archive.writestr(name, body)
     return target.getvalue()
+
+
+def says(text: str, hour: str) -> bool:
+    """Whether an hour like 8:00 stands in the text by itself, and not within the clock time of a
+    log line, like 18:00:12."""
+    return re.search(rf"(?<![\d:]){re.escape(hour)}(?![\d:])", text) is not None
 
 
 def write(folder: Path, content: bytes) -> Path:

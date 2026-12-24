@@ -17,12 +17,14 @@ from app.db.models import (
     User,
 )
 from app.db.session import Scope
+from app.ingestion import parsing
 from app.ingestion import worker as ingestion_worker
 from app.ingestion.chunking import passages
 from app.ingestion.reindex import reindex
+from app.ingestion.reread import reread
 from app.rag import retention
 from app.rag.search import find
-from tests import passage_set, sentence_cut
+from tests import passage_set, sentence_cut, table_set
 from tests.ingestion_support import new_workspace, queue_file
 from tests.test_worker import ENGLISH_PAGE, run_all
 
@@ -217,6 +219,64 @@ async def test_reindex_gives_what_a_new_upload_gives(ingestion, monkeypatch):
             ]
         )
     assert texts[0] == texts[1]
+
+
+@pytest.mark.parametrize("kind", ["pdf", "docx"])
+async def test_files_read_again_give_what_a_new_upload_gives(ingestion, monkeypatch, kind):
+    """Documents saved before tables were read row by row."""
+    database, vectors, embedder = ingestion.database, ingestion.vectors, ingestion.worker.embedder
+    content = (table_set.PDF if kind == "pdf" else table_set.DOCX).read_bytes()
+
+    async def old_way(settings, slot, path, kind, first, last):
+        total, items = await parsing.parse(settings, slot, path, kind, first, last)
+        for item in items:
+            # As before: no rows, and the contents lines on their page.
+            item["text"] = f"{item['text']}\n{item.pop('left_out', '')}".replace("|", " ")
+        return total, items
+
+    workspace_id, fresh_id = await new_workspace(database), await new_workspace(database)
+    with monkeypatch.context() as patch:
+        patch.setattr(ingestion_worker, "parse", old_way)
+        _, version_id = await queue_file(database, ingestion.files, workspace_id, content, kind)
+        await run_all(ingestion, workspace_id)
+    _, fresh = await queue_file(database, ingestion.files, fresh_id, content, kind)
+    await run_all(ingestion, fresh_id)
+    wanted = [(c.page_start, c.ordinal, c.text) for c in await saved(database, fresh_id, fresh)]
+    before = [c.text for c in await saved(database, workspace_id, version_id)]
+    assert before != [text for _, _, text in wanted]
+
+    # Without the files, the saved text is all there is.
+    await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    assert before == [c.text for c in await saved(database, workspace_id, version_id)]
+
+    settings = ingestion.worker.settings
+    read = await reread(database, ingestion.files, settings, workspace_id)
+    assert (read.versions, read.left) == (1, 0) and read.pages > 1
+    await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    after = await saved(database, workspace_id, version_id)
+    assert [(c.page_start, c.ordinal, c.text) for c in after] == wanted
+    async with database.session(Scope(workspace_id)) as session:
+        space = await current_space(session, embedder)
+    points = await vectors.point_ids(workspace_id, space, version_id)
+    assert sorted(points) == sorted(c.vector_id for c in after)
+
+    again = await reread(database, ingestion.files, settings, workspace_id)
+    assert (again.versions, again.pages, again.left) == (0, 0, 0)
+
+
+async def test_a_file_whose_pages_no_longer_fit_is_left_as_it_is(ingestion):
+    database = ingestion.database
+    workspace_id = await new_workspace(database)
+    _, version_id = await queue_file(
+        database, ingestion.files, workspace_id, table_set.DOCX.read_bytes(), "docx"
+    )
+    await run_all(ingestion, workspace_id)
+    async with database.session(Scope(workspace_id)) as session:
+        version = await session.get(DocumentVersion, version_id)
+        version.page_count += 1
+        await session.commit()
+    read = await reread(database, ingestion.files, ingestion.worker.settings, workspace_id)
+    assert (read.versions, read.pages, read.left) == (0, 0, 1)
 
 
 async def test_retention_removes_old_messages_and_empty_conversations(ingestion):

@@ -317,3 +317,21 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - Delay of one call: median 2.9 and 3.0 s, p95 4.3 and 3.9 s, within the 5 s accepted. An earlier run the same day gave 5.8 s (D115), so it can go over.
   - **Limits:** the same model had audited the held-out labels, so that part flatters it; `formats-final` was audited by `gpt-5.4`. No native reader. 0 of 60 still allows a true rate of up to about 6%, and 2 of 300 up to about 2.4%. Not run on unseen sentences: six passages, attacks.
   - The held-out part is now used. It cannot serve again as an unseen test for a later prompt or model.
+
+## 2026-12-24: Tables in PDF and Word files (F032)
+- **D118 Tables are read row by row:** each row becomes one line, `| Header: value | Header: value |`, under the title of its section, and is never cut. Found from drawn lines, background colours, or columns that line up; no new package, only `pypdfium2`. Rules are about layout, never about words.
+  - Column headers count as certain only if they look different (bold, colour, fill) or Word marks them. Otherwise the first row is repeated at the top of each passage instead of guessing.
+  - A table that goes on over pages keeps its headers, and a row split by a page break is joined again. Arabic tables are read from the right.
+  - Contents lines, and headers and footers that repeat, are left out of the passages. A header stays on its first page. A number in a header may differ only if it counts the pages, so invoice numbers stay.
+  - A page that cannot be laid out keeps its plain text as before, and the log says so without quoting it.
+  - Code: `app/ingestion/pdf_layout.py` (PDF), `tables.py` (rows), `parse_file.py` (Word).
+- **D119 `reindex --read-files` for saved documents:** the saved page text has no table structure, so the stored PDF and Word files are read again. Without OCR and without paid calls. Word files whose text now fills another number of pages are left as they are and counted; those must be uploaded again.
+- **F034 PDFium gives Arabic wrong in several ways:** the letters of a joined shape are swapped (لا becomes ال, on every page we checked with such a shape), numbers and Latin words within Arabic change places (B12 becomes 12B), and in files printed by Chromium whole words are back to front or broken apart. All are put right from the position of each letter. This also changes plain Arabic text, not only tables.
+- **F035 What was measured (2026-12-24):**
+  - Invented agreement in English and Arabic, 8 tables, PDF and Word: every row with the right headers and values, and no other row.
+  - 20 invented tables printed by Chromium, with and without lines, in both languages: 46 of 46 rows right in each. The first run crashed the parser on one and gave wrong Arabic in most; the code was then changed on them, so they are not unseen files. Four are in the tests.
+  - The 55-page sample (local only): 321 passages became 226, none with contents dots, no cut row.
+  - 1,215 PDFs from the public test collections of pdf.js and pdfplumber, first 8 pages: no page lost more than 1% of its Latin letters and digits (first 6 pages compared; Arabic and Chinese letters were not compared). PDFium itself cannot open pages of 2 files. False tables were judged by eye on the first rows only; forms and invoices with odd frames can still give a strange row.
+  - About 0.02 to 0.04 s a page, also in a file of 1,000 pages.
+- **Not tested:** real Arabic business documents with tables, the effect on search and answers with the real models, tables in scanned pages (OCR text has no table structure), and Word files made by programs other than our own generator and the few in the tests.
+- **B013 Two unreliable tests fixed:** The audit-log test took the clock time 18:00:12 for the answer "8:00". The LiveKit room test stopped the worker before it had written its last log line.

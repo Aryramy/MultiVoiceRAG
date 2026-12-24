@@ -81,7 +81,7 @@ def run(text: str) -> str:
             f"<w:tc><w:p>{run('cell')}</w:p><w:p>{run('more')}</w:p></w:tc>"
             f"<w:tc><w:p>{run('next')}</w:p></w:tc>"
             f"</w:tr><w:tr><w:tc><w:p>{run('row')}</w:p></w:tc></w:tr></w:tbl>",
-            "cell more \tnext \t\nrow \t\n",
+            "\n| cell more | next |\n| row |  |\n\n",
         ),
         # Field codes and deleted text are not part of what the reader sees.
         (

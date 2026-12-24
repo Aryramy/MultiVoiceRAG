@@ -10,9 +10,11 @@ python -m app.cli replay-deletions
 python -m app.cli fetch-embedding-model
     Downloads the embedding model's files from their pinned revision, checking each hash. Not
     needed on the laptop, which uses fake embeddings.
-python -m app.cli reindex
+python -m app.cli reindex [--read-files]
     Moves saved passages into the current embedding space and collection layout, with no
     parsing or OCR. Needed once after upgrading to Phase 4. Stop the API first.
+    With --read-files the stored PDF and Word files are read again before, without OCR. Needed
+    once for documents saved before tables were read row by row.
 """
 
 import argparse
@@ -37,6 +39,7 @@ from app.db.models import Workspace
 from app.db.session import Database, Scope
 from app.ingestion.deletion import Deleter
 from app.ingestion.reindex import Moved, reindex
+from app.ingestion.reread import Reread, reread
 
 
 async def create_operator(settings: Settings, email: str) -> bool:
@@ -82,11 +85,12 @@ async def replay_deletions(settings: Settings) -> int:
         await database.close()
 
 
-async def reindex_passages(settings: Settings) -> Moved:
+async def reindex_passages(settings: Settings, read_files: bool) -> tuple[Reread | None, Moved]:
     database = Database(settings.database_url)
     vectors = build_vector_store(settings)
     try:
-        return await reindex(database, vectors, build_embedder(settings))
+        read = await reread(database, build_files(settings), settings) if read_files else None
+        return read, await reindex(database, vectors, build_embedder(settings))
     finally:
         await vectors.close()
         await database.close()
@@ -96,8 +100,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-operator").add_argument("email")
-    commands.add_parser(
+    again = commands.add_parser(
         "reindex", help="Cut saved pages again and move passages into the current search layout"
+    )
+    again.add_argument(
+        "--read-files", action="store_true", help="Read the stored PDF and Word files again before"
     )
     commands.add_parser("rotate-keys", help="Re-encrypt secrets with the current master key")
     commands.add_parser("replay-deletions", help="Repeat every deletion after a restore")
@@ -122,7 +129,11 @@ def main() -> None:
         print(f"Model files are in {fetch_model(directory, spec, print)}.")
         return
     if args.command == "reindex":
-        moved = asyncio.run(reindex_passages(settings))
+        read, moved = asyncio.run(reindex_passages(settings, args.read_files))
+        if read:
+            print(f"Files with changed text: {read.versions}. Pages: {read.pages}.")
+            if read.left:
+                print(f"Files to upload again, because they could not be read again: {read.left}.")
         print(f"Versions moved: {moved.versions}. Passages: {moved.passages}.")
         print(f"Versions cut again: {moved.recut}. Passages: {moved.before} to {moved.after}.")
         return
