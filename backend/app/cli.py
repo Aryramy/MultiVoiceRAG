@@ -96,7 +96,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-operator").add_argument("email")
-    commands.add_parser("reindex", help="Move saved passages into the current search layout")
+    commands.add_parser(
+        "reindex", help="Cut saved pages again and move passages into the current search layout"
+    )
     commands.add_parser("rotate-keys", help="Re-encrypt secrets with the current master key")
     commands.add_parser("replay-deletions", help="Repeat every deletion after a restore")
     commands.add_parser(
@@ -122,6 +124,7 @@ def main() -> None:
     if args.command == "reindex":
         moved = asyncio.run(reindex_passages(settings))
         print(f"Versions moved: {moved.versions}. Passages: {moved.passages}.")
+        print(f"Versions cut again: {moved.recut}. Passages: {moved.before} to {moved.after}.")
         return
     if args.command == "replay-deletions":
         print(f"Deletions repeated: {asyncio.run(replay_deletions(settings))}.")

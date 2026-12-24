@@ -7,11 +7,22 @@ import pytest
 from sqlalchemy import select
 
 from app.adapters.embeddings import FakeEmbedder, current_space
-from app.db.models import ChatSettings, Conversation, DocumentVersion, Message, Role, User
+from app.db.models import (
+    ChatSettings,
+    Chunk,
+    Conversation,
+    DocumentVersion,
+    Message,
+    Role,
+    User,
+)
 from app.db.session import Scope
+from app.ingestion import worker as ingestion_worker
+from app.ingestion.chunking import passages
 from app.ingestion.reindex import reindex
 from app.rag import retention
 from app.rag.search import find
+from tests import passage_set, sentence_cut
 from tests.ingestion_support import new_workspace, queue_file
 from tests.test_worker import ENGLISH_PAGE, run_all
 
@@ -108,6 +119,104 @@ async def test_global_reindex_moves_every_workspace_once(db_kind, ingestion):
 
     again = await reindex(database, vectors, embedder)
     assert (again.versions, again.passages) == (0, 0)
+
+
+async def saved(database, workspace_id, version_id) -> list[Chunk]:
+    async with database.session(Scope(workspace_id)) as session:
+        return list(
+            await session.scalars(
+                select(Chunk)
+                .where(Chunk.version_id == version_id)
+                .order_by(Chunk.page_start, Chunk.ordinal)
+            )
+        )
+
+
+async def test_reindex_cuts_saved_pages_again(ingestion, monkeypatch):
+    """Documents taken in before paragraph cutting, without reading their files again."""
+    database, vectors = ingestion.database, ingestion.vectors
+    embedder = ingestion.worker.embedder
+    monkeypatch.setattr(ingestion_worker, "passages", sentence_cut.passages)
+    workspace_id, other_id = await new_workspace(database), await new_workspace(database)
+    text = passage_set.text("hire")
+    versions = {}
+    for owner in (workspace_id, other_id):
+        _, versions[owner] = await queue_file(
+            database, ingestion.files, owner, text.encode(), "txt"
+        )
+        await run_all(ingestion, owner)
+    version_id = versions[workspace_id]
+    before = await saved(database, workspace_id, version_id)
+    others = await saved(database, other_id, versions[other_id])
+    async with database.session(Scope(workspace_id)) as session:
+        space = await current_space(session, embedder)
+
+    # Stopped after the new points were written: the old passages are all still in place.
+    def stop_now():
+        raise RuntimeError("stopped")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.ingestion.reindex.delete", lambda *_: stop_now())
+        with pytest.raises(RuntimeError):
+            await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    kept = await saved(database, workspace_id, version_id)
+    assert [(c.id, c.vector_id, c.text) for c in kept] == [
+        (c.id, c.vector_id, c.text) for c in before
+    ]
+    assert {c.vector_id for c in before} < set(
+        await vectors.point_ids(workspace_id, space, version_id)
+    )
+
+    moved = await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    after = await saved(database, workspace_id, version_id)
+    assert (moved.versions, moved.recut) == (0, 1)
+    assert (moved.before, moved.after) == (len(before), len(after))
+    pages = {c.page_start for c in before}
+    assert {c.page_start for c in after} == pages
+    joined = "".join("".join(c.text for c in after).split())
+    assert joined == "".join(text.split())
+    # Only the points of the new passages are left, also after the run that stopped.
+    points = await vectors.point_ids(workspace_id, space, version_id)
+    assert sorted(points) == sorted(c.vector_id for c in after)
+    # A passage that kept its text kept its id, so citations of it still open it.
+    ids = {c.text: c.id for c in before}
+    assert all(ids.get(c.text, c.id) == c.id for c in after)
+    async with database.session(Scope(workspace_id)) as session:
+        hits = await find(
+            session,
+            vectors,
+            embedder,
+            workspace_id=workspace_id,
+            role=Role.ADMIN,
+            question=after[3].text,
+        )
+    assert hits[0].chunk.id == after[3].id
+
+    again = await reindex(database, vectors, embedder, workspace_id=workspace_id)
+    assert (again.versions, again.recut) == (0, 0)
+    untouched = await saved(database, other_id, versions[other_id])
+    assert [(c.id, c.vector_id) for c in untouched] == [(c.id, c.vector_id) for c in others]
+
+
+async def test_reindex_gives_what_a_new_upload_gives(ingestion, monkeypatch):
+    database = ingestion.database
+    content = passage_set.text("residence").encode()
+    texts = []
+    for cutter in (sentence_cut.passages, passages):
+        monkeypatch.setattr(ingestion_worker, "passages", cutter)
+        workspace_id = await new_workspace(database)
+        _, version_id = await queue_file(database, ingestion.files, workspace_id, content, "md")
+        await run_all(ingestion, workspace_id)
+        await reindex(
+            database, ingestion.vectors, ingestion.worker.embedder, workspace_id=workspace_id
+        )
+        texts.append(
+            [
+                (c.page_start, c.ordinal, c.text)
+                for c in await saved(database, workspace_id, version_id)
+            ]
+        )
+    assert texts[0] == texts[1]
 
 
 async def test_retention_removes_old_messages_and_empty_conversations(ingestion):

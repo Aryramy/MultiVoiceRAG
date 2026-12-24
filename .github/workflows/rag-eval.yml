@@ -26,8 +26,8 @@ on:
       - "backend/tests/test_reworded.py"
       - "backend/tests/passage_docs/**"
       - "backend/tests/passage_set.py"
-      - "backend/tests/passage_options.py"
-      - "backend/tests/test_passage_options.py"
+      - "backend/tests/sentence_cut.py"
+      - "backend/tests/test_passage_cut.py"
       - "backend/tests/test_id_lookup.py"
       - "backend/tests/test_verifier_cost.py"
       - "backend/tests/test_verifier_wiring.py"
@@ -103,14 +103,14 @@ jobs:
               pytest backend/tests/test_rag_eval.py -s -q || status=1
           done
           exit $status
-      - name: Which passages the model is given
+      - name: Cutting at paragraphs against cutting at sentences
         if: always()
         timeout-minutes: 30
         run: |
           status=0
           for m in $VERIFIERS; do
             VR_VERIFIER_MODEL=$m VR_PASSAGE_OUTPUT=$PWD/passages-$m.json \
-              pytest backend/tests/test_passage_options.py -s -q || status=1
+              pytest backend/tests/test_passage_cut.py -s -q || status=1
           done
           exit $status
       - name: Summary

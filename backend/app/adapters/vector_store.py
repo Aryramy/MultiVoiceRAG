@@ -281,6 +281,28 @@ class VectorStore:
             [_match("workspace_id", str(workspace_id)), _match("version_id", str(version_id))],
         )
 
+    async def remove_others(
+        self,
+        workspace_id: uuid.UUID,
+        space: EmbeddingSpace,
+        version_id: uuid.UUID,
+        keep: Sequence[uuid.UUID],
+    ) -> None:
+        """After a version was cut again: its points that no passage uses any more."""
+        _require(workspace_id=workspace_id, space=space, version_id=version_id, keep=keep or None)
+        kept = set(keep)
+        unused = [p for p in await self.point_ids(workspace_id, space, version_id) if p not in kept]
+        if unused:
+            await self._delete(
+                space,
+                workspace_id,
+                [
+                    _match("workspace_id", str(workspace_id)),
+                    _match("version_id", str(version_id)),
+                    models.HasIdCondition(has_id=[str(p) for p in unused]),
+                ],
+            )
+
     async def _delete(
         self, space: EmbeddingSpace, workspace_id: uuid.UUID, conditions: list
     ) -> None:
