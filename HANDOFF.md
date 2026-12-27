@@ -3,10 +3,10 @@
 Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
-- **Last updated:** 2026-12-24
+- **Last updated:** 2026-12-27
 - **Phases 1 to 6 are finished and merged. Phase 7 (deployment) is on hold** until the user restarts it
-- **Tables in PDF and Word files are merged** (pull request 20, F032). Read D118 to F036 in `MEMORY.md`
-- **Branch `table-search`, not pushed:** the search test for table rows, and the fix for cut-off answers (B014)
+- **Tables in PDF and Word files are merged** (pull request 20, F032). Read D118 to F037 in `MEMORY.md`
+- **The search test for table rows and the fix for cut-off answers (B014) are merged** (pull request 21). The right row was found for all 135 questions, on one invented document (F037)
 - **F030 is merged** (pull request 19): false sentences across languages, D109 to D117
 - **New:** an admin may choose `gemini-3.8-flash` to check written answers (D115). Off until chosen. Needs migration 0010
 - **Unchanged:** the local check with its frozen values (D084) for spoken answers, strict workspaces and everyone who chooses nothing. The strict stop, six passages, prompt `answer-3`
@@ -27,7 +27,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - `Qwen3.5-4B` on a GPU. On a CPU it misses the marks (D116), so strict workspaces have no better check yet
 - No native Arabic reader has checked the labels, or the new Arabic texts on the settings screen
 - A live question in one language about a document in the other, with the real search model and the judge
-- Finding table rows with the real search model; real Arabic documents with tables; tables in scanned pages
+- Questions about tables with the real search and answer models together (each was measured alone: F036, F037); finding a row among many documents; real Arabic documents with tables; tables in scanned pages
 - A real Word file with paragraph cutting; voice with answers that give the rules first
 - The client role in a browser (tests only); phone width of the chat, documents, assistant and operator pages
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
@@ -38,7 +38,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-Push `table-search` once the user approves, open the pull request and read what `rag-eval` says about table rows. On the laptop: back up, then `reindex --read-files`.
+On the laptop: back up, then `reindex --read-files`, so that saved documents get the new table rows.
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

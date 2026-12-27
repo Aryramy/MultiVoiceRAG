@@ -340,3 +340,7 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - The writer used Google's OpenAI-style address with the app's own Gemini settings, because the saved test key works only there.
   - Answers often begin with general rules nobody asked for, such as when the time starts to count.
 - **B014 Cut-off answers from "compatible" servers:** a model that cannot switch its thinking off was retried without that setting, but with room for 700 tokens, thinking included. Its answers stopped in the middle and were then refused. Now it gets 4,000. The direct Gemini connection was not affected.
+
+## 2026-12-27: Table search result
+- **F037 Search finds the rows of tables (measured 2026-12-24, GitHub Actions run 51667223509, pull request 21):** `bge-m3`, 135 questions about the invented agreement, read from its PDF. The passage with the right row came first, and was among those the answer model would be given, for all 135: 71 of 71 English, 23 of 23 Arabic, 41 of 41 Arabic questions about English tables. D071's marks (0.90 within a language, 0.80 across) are met. This closes the gap F036 left.
+  - **Limits:** one invented document, alone in its workspace, so no other document competed. Most questions come from a few fixed sentence forms and use the row's own name. Tables with merged cells were left out. Only search was measured; no answer was written. Real documents, scanned pages and Word files were not part of it.
