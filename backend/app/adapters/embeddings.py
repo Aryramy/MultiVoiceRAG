@@ -17,9 +17,10 @@ from app.core.config import EmbeddingBackend, Settings
 from app.db.models import EmbeddingSpace
 from app.ingestion.normalize import normalize
 
-# 2: one collection per workspace, with keyword vectors (app.adapters.vector_store). Version 1
-# spaces are emptied by `python -m app.cli reindex`.
-COLLECTION_VERSION = 2
+# 2: one collection per workspace, with keyword vectors (app.adapters.vector_store). 3: table rows
+# by themselves, below the title of their document (app.ingestion.index). Older spaces are emptied
+# by `python -m app.cli reindex`.
+COLLECTION_VERSION = 3
 
 
 class Embedder(Protocol):

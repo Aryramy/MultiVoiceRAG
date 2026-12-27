@@ -62,7 +62,7 @@ from app.db.session import Database, Scope
 from app.ingestion import sandbox
 from app.ingestion.chunking import passages
 from app.ingestion.deletion import Deleter
-from app.ingestion.keywords import passage_terms
+from app.ingestion.index import build_points
 from app.ingestion.leases import Lease, LeaseLost, claim, fenced, renew
 from app.ingestion.normalize import normalize
 from app.ingestion.ocr_plan import OcrBlocked, check_ocr_allowed, release, use_page, waiting
@@ -615,21 +615,15 @@ class Worker:
     async def _points(
         self, chunks: list[Chunk], document: Document, version: DocumentVersion, attempt: int
     ) -> list[Point]:
-        vectors = await self.embedder.embed([c.text for c in chunks]) if chunks else []
-        return [
-            Point(
-                vector_id=c.vector_id,
-                vector=v,
-                document_id=document.id,
-                version_id=version.id,
-                visibility=document.visibility,
-                page_start=c.page_start,
-                page_end=c.page_end,
-                attempt=attempt,
-                words=passage_terms(c.text),
-            )
-            for c, v in zip(chunks, vectors, strict=True)
-        ]
+        return await build_points(
+            self.embedder,
+            chunks,
+            title=document.title,
+            document_id=document.id,
+            version_id=version.id,
+            visibility=document.visibility,
+            attempt=attempt,
+        )
 
     @staticmethod
     async def _deleted(session: AsyncSession, document_id: uuid.UUID) -> bool:

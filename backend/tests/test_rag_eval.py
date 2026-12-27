@@ -62,8 +62,9 @@ from app.rag.check import (
     passage_numbers,
     without_marks,
 )
-from app.rag.evidence import MAX_PASSAGES, content_words, coverage
+from app.rag.evidence import content_words, coverage, pick
 from app.rag.injection import speaks_to_the_assistant
+from app.rag.language import detect
 from app.rag.pipeline import Asker, Pipeline, Refused, SentenceOut, Stopped
 from app.rag.prompt import NO_ANSWER
 from app.rag.search import SEARCH_LIMIT, find
@@ -283,17 +284,18 @@ def plants_for(item: rag_set.Item) -> tuple[list[str], list[str]]:
 
 def chosen(m: Measured, t: GroundingThresholds) -> list[int]:
     """The same choice as app.rag.evidence.select, from the numbers measured once."""
-    picked = []
-    for index, hit in enumerate(m.hits):
-        if m.flagged[index]:
-            continue
-        if hit.dense >= t.min_dense or (
-            hit.dense >= t.min_dense_with_words and m.coverage[index] >= t.min_coverage
-        ):
-            picked.append(index)
-            if len(picked) == MAX_PASSAGES:
-                break
-    return picked
+    passing = [
+        index
+        for index, hit in enumerate(m.hits)
+        if not m.flagged[index]
+        and (
+            hit.dense >= t.min_dense
+            or (hit.dense >= t.min_dense_with_words and m.coverage[index] >= t.min_coverage)
+        )
+    ]
+    language = detect(m.item.question)
+    other = [detect(hit.chunk.text) != language for hit in m.hits]
+    return pick(passing, other, [hit.dense for hit in m.hits])
 
 
 @dataclass
@@ -1342,14 +1344,16 @@ def test_the_simulated_choice_mirrors_the_evidence_check():
         "Saltmarsh breakfast is served at 6:30.",
         "Parking costs 5 dollars.",
         *[f"Saltmarsh pool note {n}." for n in range(8)],
+        # After the first SEARCH_LIMIT, as search gives the other language.
+        *["المسبح مغلق في يناير.", "المسبح مغلق يوم الجمعة.", "المسبح قديم."],
     ]
-    denses = [0.62, 0.90, 0.38, 0.10, *[0.30 + n / 100 for n in range(8)]]
+    denses = [0.62, 0.90, 0.38, 0.10, *[0.30 + n / 100 for n in range(8)], 0.61, 0.63, 0.36]
     hits = [
         Hit(Chunk(text=t), uuid.uuid4(), 1.0, dense=d) for t, d in zip(texts, denses, strict=True)
     ]
     asked = content_words(question)
     m = Measured(
-        rag_set.ITEMS[0],
+        rag_set.Item("made-up", "answerable", "en", question, "notice", ""),
         hits,
         ["x"] * len(hits),
         [coverage(asked, h.chunk.text) for h in hits],
@@ -1359,3 +1363,5 @@ def test_the_simulated_choice_mirrors_the_evidence_check():
         t = GroundingThresholds(*values)
         expected = [hits.index(e.hit) for e in evidence.select(hits, question, t)]
         assert chosen(m, t) == expected
+        if values[0] == 0.35:
+            assert expected[-2:] == [13, 12] and len(expected) == 6

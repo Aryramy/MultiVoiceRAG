@@ -382,7 +382,7 @@ async def test_a_collection_with_another_dimension_is_refused(ingestion, tmp_pat
         embedding_provider="fake",
         embedding_model="x",
         embedding_dim=4,
-        collection_version=2,
+        collection_version=3,
     )
     workspace_id = uuid.uuid4()
     store = VectorStore(path=tmp_path / "own-qdrant")
@@ -397,7 +397,7 @@ async def test_a_collection_with_another_dimension_is_refused(ingestion, tmp_pat
             embedding_provider="fake",
             embedding_model="x",
             embedding_dim=8,
-            collection_version=2,
+            collection_version=3,
         )
         with pytest.raises(DimensionMismatch):
             await store.prepare(changed, workspace_id)
@@ -406,7 +406,7 @@ async def test_a_collection_with_another_dimension_is_refused(ingestion, tmp_pat
             embedding_provider="fake",
             embedding_model="x",
             embedding_dim=4,
-            collection_version=1,
+            collection_version=2,
         )
         fits = Point(uuid.uuid4(), [1.0, 0, 0, 0], uuid.uuid4(), uuid.uuid4(), "public", 1, 1, 1)
         with pytest.raises(VectorAccessError):

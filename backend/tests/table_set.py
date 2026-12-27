@@ -327,7 +327,8 @@ def _part(rtl: bool) -> str:
     return "".join(out)
 
 
-def docx() -> bytes:
+def docx(header: str = HEADER, body: str = "") -> bytes:
+    """The agreement below, or another document with the same styles, page and footer."""
     field = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>'
     page = f"<w:p><w:r><w:t xml:space='preserve'>Page </w:t></w:r>{field}</w:p>"
     borders = "".join(
@@ -376,10 +377,11 @@ def docx() -> bytes:
             f'<Relationship Id="rId3" Type="{office}/styles" Target="styles.xml"/></Relationships>'
         ),
         "word/styles.xml": defaults,
-        "word/header1.xml": f"<w:hdr {word}>{_paragraph(_run(HEADER, False), False)}</w:hdr>",
+        "word/header1.xml": f"<w:hdr {word}>{_paragraph(_run(header, False), False)}</w:hdr>",
         "word/footer1.xml": f"<w:ftr {word}>{footer}</w:ftr>",
         "word/document.xml": (
-            f"<w:document {word}><w:body>{_part(False)}{_part(True)}{section}</w:body></w:document>"
+            f"<w:document {word}><w:body>{body or _part(False) + _part(True)}{section}"
+            "</w:body></w:document>"
         ),
     }
     return samples._zip({name: body.encode() for name, body in parts.items()})

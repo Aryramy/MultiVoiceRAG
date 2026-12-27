@@ -6,8 +6,12 @@ test run skips it; `VR_SCALE_PAGES=40` makes a small run there to check the test
 The limit is enforced and measured in two ways. On Linux the worker, and the file parser it
 starts, each run with the kernel limit RLIMIT_DATA at 512 MB, so a process that tries to hold
 more fails. Afterwards the test adds the highest memory the worker held to the highest the
-parser held (the kernel's own high-water marks) and requires the total to stay under 512 MB. On
+parser held by itself (the kernel's own high-water marks) and requires the total to stay under
+512 MB. `children_mark_mb` is printed only: it repeats the worker's memory (scale_worker.py). On
 Windows the kernel limit does not exist, so only the measurement applies.
+
+The workflow keeps the vectors in a Qdrant server, as production does (VR_VECTOR_STORE_URL).
+Embedded Qdrant holds them in the worker, which a file with 20,000 table rows takes past the limit.
 """
 
 import asyncio
@@ -22,7 +26,7 @@ from sqlalchemy import func, select
 
 from app.adapters.embeddings import build_embedder, current_space
 from app.adapters.files import build_files
-from app.adapters.vector_store import VectorStore
+from app.adapters.vector_store import build_vector_store
 from app.core.crypto import build_box
 from app.db.models import Chunk, DocumentVersion, Page
 from app.db.session import Database, Scope
@@ -53,7 +57,7 @@ def run_worker(settings: Settings, workspace_id) -> dict:
         "VR_DATABASE_URL": settings.database_url,
         "VR_MASTER_KEY": MASTER_KEY,
         "VR_SECRET_KEY": "test-secret-key-for-reset-links-only",
-        "VR_VECTOR_STORE_URL": "",
+        "VR_VECTOR_STORE_URL": settings.vector_store_url,
         "VR_EMBEDDING_BACKEND": "fake",
         "VR_OCR_BACKEND": "simulated",
     }
@@ -141,14 +145,17 @@ async def test_a_thousand_page_file_with_simulated_ocr_stays_within_the_memory_l
     assert version.state == "searchable", version.state
     assert by_source == {"text": PAGES - len(scans), "ocr": len(scans)}
 
-    # Every passage has exactly one vector. Qdrant is opened here only after the workers ended.
-    vectors = VectorStore(path=settings.data_dir / "qdrant")
+    # No passage is missing in the index, and none is left over. Embedded Qdrant is opened here
+    # only after the workers ended.
+    vectors = build_vector_store(settings)
     try:
         points = await vectors.point_ids(workspace_id, space, version_id)
     finally:
         await vectors.close()
     assert sorted(points) == sorted(chunks)
 
+    if sys.platform == "linux":
+        assert min(run["parser_readings"] for run in (reading, scanning)) > 0
     assert total_mb(reading) <= MEMORY_LIMIT_MB, reading
     assert total_mb(scanning) <= MEMORY_LIMIT_MB, scanning
 

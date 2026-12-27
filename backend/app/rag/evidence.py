@@ -5,6 +5,9 @@ A passage counts when its similarity to the question reaches `min_dense`, or rea
 words. Words help within one language; across languages only the similarity can, which is why
 the thresholds are tuned per language direction on the bilingual test set. With no passage
 counting, the question is refused before any model is asked.
+
+Two of the places are kept for documents in the other language, when they hold evidence. Without
+that, passages in the question's own language that only look alike take every place (D120).
 """
 
 from dataclasses import dataclass
@@ -13,9 +16,14 @@ from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.vector_store import Hit
 from app.ingestion.keywords import variants, words
 from app.rag.injection import speaks_to_the_assistant
+from app.rag.language import detect
 
 # The passages a model may be given and cite, at most.
 MAX_PASSAGES = 6
+# The passages of a search that compete for them. Later ones are there for `KEPT` only.
+SEARCH_LIMIT = 12
+# The places kept for the other language.
+KEPT = 2
 # Question words that carry no topic, in the form `normalize` leaves them.
 QUESTION_WORDS = set(
     (
@@ -52,12 +60,14 @@ def coverage(question_words: list[str], passage: str) -> float:
     return matched / len(question_words)
 
 
-def select(hits: list[Hit], question: str, limits: GroundingThresholds) -> list[Evidence]:
+def select(
+    hits: list[Hit], question: str, limits: GroundingThresholds, kept: int = KEPT
+) -> list[Evidence]:
     """The passages that count as evidence, best first. Empty means refuse. A passage that
     tries to instruct the assistant never counts (app.rag.injection)."""
     asked = content_words(question)
-    chosen = []
-    for hit in hits:
+    passing: dict[int, Evidence] = {}
+    for n, hit in enumerate(hits):
         if speaks_to_the_assistant(hit.chunk.text):
             continue
         share = coverage(asked, hit.chunk.text)
@@ -65,7 +75,19 @@ def select(hits: list[Hit], question: str, limits: GroundingThresholds) -> list[
             hit.dense >= limits.min_dense_with_words and share >= limits.min_coverage
         )
         if strong:
-            chosen.append(Evidence(hit, share))
+            passing[n] = Evidence(hit, share)
+    language = detect(question)
+    other = [detect(hit.chunk.text) != language for hit in hits]
+    return [passing[n] for n in pick(list(passing), other, [hit.dense for hit in hits], kept)]
+
+
+def pick(passing: list[int], other: list[bool], dense: list[float], kept: int = KEPT) -> list[int]:
+    """Which of the hits that count are given, by their place in the search result."""
+    chosen = [n for n in passing if n < SEARCH_LIMIT][:MAX_PASSAGES]
+    nearest = sorted((n for n in passing if other[n]), key=lambda n: (-dense[n], n))[:kept]
+    have = sum(other[n] for n in chosen)
+    for n in [n for n in nearest if n not in chosen][: max(kept - have, 0)]:
         if len(chosen) == MAX_PASSAGES:
-            break
+            chosen.remove([m for m in chosen if not other[m]][-1])
+        chosen.append(n)
     return chosen
