@@ -6,7 +6,8 @@ test run skips it; `VR_SCALE_PAGES=40` makes a small run there to check the test
 The limit is enforced and measured in two ways. On Linux the worker, and the file parser it
 starts, each run with the kernel limit RLIMIT_DATA at 512 MB, so a process that tries to hold
 more fails. Afterwards the test adds the highest memory the worker held to the highest the
-parser held (the kernel's own high-water marks) and requires the total to stay under 512 MB. On
+parser held by itself (the kernel's own high-water marks) and requires the total to stay under
+512 MB. `children_mark_mb` is printed only: it repeats the worker's memory (scale_worker.py). On
 Windows the kernel limit does not exist, so only the measurement applies.
 """
 
@@ -149,6 +150,8 @@ async def test_a_thousand_page_file_with_simulated_ocr_stays_within_the_memory_l
         await vectors.close()
     assert sorted(points) == sorted(chunks)
 
+    if sys.platform == "linux":
+        assert min(run["parser_readings"] for run in (reading, scanning)) > 0
     assert total_mb(reading) <= MEMORY_LIMIT_MB, reading
     assert total_mb(scanning) <= MEMORY_LIMIT_MB, scanning
 
