@@ -9,7 +9,7 @@ from app.adapters.vector_store import Hit
 from app.db.models import Chunk, Document, Role
 from app.db.session import Scope
 from app.ingestion.index import build_points, split_rows
-from app.ingestion.keywords import passage_terms
+from app.ingestion.keywords import passage_terms, words
 from app.ingestion.reindex import reindex
 from app.rag import evidence
 from app.rag.search import find
@@ -202,6 +202,17 @@ async def test_the_app_searches_as_it_was_measured(own_database, tmp_path):
     vectors = bench_search.Vectors(library.embedder)
     index = bench_search.Index(bench_search.WAYS[bench_search.BUILT], library.embedder.thresholds)
     await index.fill(bench_search.read(docs), vectors)
+
+    def marks(question, vector) -> dict[str, tuple[float, float]]:
+        kept = " ".join(w for w in words(question) if w not in evidence.QUESTION_WORDS)
+        by_words = index.keywords.scores(kept)
+        found: dict[str, tuple[float, float]] = {}
+        for n, known in index.vectors:
+            text = index.passages[n].text
+            cosine = max(found.get(text, (-1.0,))[0], round(bench_search.dot(vector, known), 6))
+            found[text] = (cosine, round(by_words.get(n, 0.0), 6))
+        return found
+
     same = asked = 0
     different = []
     for agreement in agreements:
@@ -218,8 +229,11 @@ async def test_the_app_searches_as_it_was_measured(own_database, tmp_path):
             chosen = evidence.select(hits, question, library.embedder.thresholds)
             vector = (await vectors.of([question], questions=True))[0]
             expected = [index.passages[n].text for n in index.given(question, vector)]
+            chosen = [e.hit.chunk.text for e in chosen]
+            scores = marks(question, vector)
             asked += 1
-            if sorted(e.hit.chunk.text for e in chosen) == sorted(expected):
+            # Passages with the very same marks tie, and ids that differ in each run decide.
+            if sorted(scores[x] for x in chosen) == sorted(scores[x] for x in expected):
                 same += 1
             else:
                 different.append((question, len(chosen), len(expected)))

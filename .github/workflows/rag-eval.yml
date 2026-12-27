@@ -24,6 +24,7 @@ on:
       - "backend/app/adapters/verifier_models.py"
       - "backend/app/adapters/model_files.py"
       - "backend/app/adapters/vector_store.py"
+      - "backend/app/ingestion/index.py"
       - "backend/app/ingestion/keywords.py"
       - "backend/app/ingestion/normalize.py"
       - "backend/app/ingestion/chunking.py"

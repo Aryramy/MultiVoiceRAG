@@ -198,6 +198,7 @@ flowchart TD
 - **Pages:** PDF pages are real. DOCX, TXT and Markdown text is cut into pages of about 4,000 characters at line or word breaks, larger where needed to stay within 1,000.
 - **Tables:** in PDF and Word files each row becomes one line, `| Header: value |`, under its section title. Found by layout alone: drawn lines, background colours, columns that line up. Contents lines and repeated headers and footers of a PDF are left out. Arabic letters are put in order by their position on the page. A page that cannot be laid out keeps its plain text (D118).
 - **Passages:** whole paragraphs of a page, up to 700 characters; a heading stays with its text. Longer paragraphs are cut at line breaks, then sentence ends, then anywhere. Wrapped lines (PDF) are joined first (D107). `python -m app.cli reindex`, with the API stopped, brings saved documents up to date with a new way of cutting or a new embedding model (D108). With `--read-files` it reads the stored PDF and Word files again first (D119). A table row is never cut; one too long for a passage is written on several lines that repeat the cells naming it.
+- **Search index:** a passage has one point of its own, and one for each table row in it, all naming the passage. Row points, and the keywords of every point, are read below the document's title (D120). Collection version 3; `python -m app.cli reindex` moves saved documents from older ones. Until then those documents are not found.
 - **Quality:** judged on the raw text before any normalising. Unusable pages are kept without passages; if any remain at the end, the job pauses and the version waits for OCR, unsearchable.
 - **Attempts:** each claim counts, crashes included. Past the limit the job fails with `too_many_attempts`.
 - The old version stays searchable until the replacement is complete. v1 offers no rollback.
@@ -242,7 +243,8 @@ sequenceDiagram
   end
 ```
 
-- Search combines dense and keyword results. Evidence thresholds are tuned on a bilingual test set, not guessed.
+- Search combines dense and keyword results. A passage counts as its best table row, and question words are no keywords. Evidence thresholds are tuned on a bilingual test set, not guessed.
+- Of the six passages a model may get, two places are kept for documents in the other language, when they hold evidence. Every query, this one too, filters by workspace, version and visibility (D120).
 - The local sentence check asks no language model, and it is the only one for spoken answers and for `strict_local_only`.
 - For written answers an admin may choose a measured language model as the judge instead (D115). It gets up to four sentences and the passages they cite in one call, while the answer model writes on, and must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; the local check never takes its place.
 - Strict answers raise the evidence and sentence thresholds together, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
