@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only one benchmark of local verifiers (F030), and nothing else"
+        description: "Run only one benchmark: local verifiers (F030), or ways to search"
         type: choice
-        options: ["", entailment, instruct]
+        options: ["", entailment, instruct, search]
         default: ""
   pull_request:
     paths:
@@ -407,6 +407,44 @@ jobs:
         with:
           name: cross-language
           path: cross-language.json
+          if-no-files-found: ignore
+
+  # Ways to find the row of a table among many documents that look alike, compared in memory. No
+  # language model is called. Starts only by hand.
+  search-benchmark:
+    if: ${{ inputs.only == 'search' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VR_EMBEDDING_BACKEND: local
+      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e "./backend[dev,embed]"
+      - uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: embedding-models-bge-m3-5617a9f-e5-d128750
+      - name: Download the pinned model files if they are not cached
+        run: python -m app.cli fetch-embedding-model
+      - name: Compare
+        working-directory: backend
+        run: |
+          set -o pipefail
+          python -m tests.bench_search --out ../search-options.json | tee ../search-options.md
+      - name: Summary
+        if: always()
+        run: grep '^|' search-options.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-options
+          path: search-options.json
           if-no-files-found: ignore
 
   # Local models as the only judge of a sentence, on the benchmark of F030. Never the held-out
