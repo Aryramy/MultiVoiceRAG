@@ -129,7 +129,7 @@ erDiagram
 | `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
 | `chat_settings`, `voice_settings` | T | answer model, model that checks written answers, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
 | `voice_sessions` | T | member, conversation, language, hash of the worker's token, expiry; the row exists only while the session is open |
-| `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted |
+| `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted, the complete question a follow-up was answered as |
 | `answer_reports` | T | message, reporter, reason, reviewed when and by whom |
 | `usage_events` | T | user, kind, quantity, latency, provider |
 | `audit_logs` | T | actor, action, target, time; never secrets |
@@ -249,6 +249,7 @@ sequenceDiagram
 - For written answers an admin may choose a measured language model as the judge instead (D115). It gets up to four sentences and the passages they cite in one call, while the answer model writes on, and must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; the local check never takes its place.
 - Strict answers raise the evidence and sentence thresholds together, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
+- From the second question of a conversation on, the workspace's answer model first makes the question complete, from the member's own last three questions and never from earlier answers (D121). A reply that adds a number, date or name, an error, or more than `VR_REWRITE_SECONDS`: the question is used as asked. The chat shows "Understood as".
 - Interruption cancels speech, generation and queued sentences. The transcript records only the sentences played in full, and marks the answer as interrupted.
 - Silence and noise ask nothing: quiet audio is never sent to a provider, and a transcript without words is dropped.
 - If no sentence is ready about 1.5 s after the question, a fixed phrase says the documents are being checked. It is timed on its own and never counts as first audio.

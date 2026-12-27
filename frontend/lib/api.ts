@@ -195,6 +195,8 @@ export type ChatMessage = {
   stopped: boolean;
   /** A spoken answer that ended early. The text is what was played. */
   interrupted: boolean;
+  /** On an answer to a follow-up question: the complete question it was made from. */
+  understood_as: string | null;
   reported: boolean;
   created_at: string;
   citations: Citation[];
@@ -225,6 +227,7 @@ export type Report = {
   created_at: string;
   reviewed: boolean;
   question: string | null;
+  understood_as: string | null;
   answer: string;
   citations: Citation[];
 };
@@ -233,6 +236,7 @@ export type Report = {
 export type AnswerEvent =
   | { kind: "conversation"; id: string }
   | { kind: "started"; language: string }
+  | { kind: "understood"; text: string }
   | { kind: "sentence"; text: string }
   | { kind: "refusal"; code: string; text: string }
   | { kind: "stopped"; text: string }

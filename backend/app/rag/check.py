@@ -187,7 +187,7 @@ def passage_numbers(text: str) -> set[str]:
     return found
 
 
-def _calendar(text: str) -> tuple[set[int], set[int]]:
+def calendar(text: str) -> tuple[set[int], set[int]]:
     """Months and weekdays named in the text. English names count only when capitalised, so
     "you may book" names no month."""
     months, days = set(), set()
@@ -305,8 +305,8 @@ async def assess(
 
     if not numbers(claim) <= passage_numbers(joined):
         return Assessment(cited, "number_mismatch")
-    claim_months, claim_days = _calendar(claim)
-    source_months, source_days = _calendar(joined)
+    claim_months, claim_days = calendar(claim)
+    source_months, source_days = calendar(joined)
     if not (claim_months <= source_months and claim_days <= source_days):
         return Assessment(cited, "date_mismatch")
     latin_sources = [p for p in sources if latin_share(p.text) >= LATIN_SHARE]

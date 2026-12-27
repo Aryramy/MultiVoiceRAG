@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { UnderstoodAs } from "@/components/chat";
 import { ErrorText, useAction, useText } from "@/components/ui";
 import {
   api,
@@ -134,6 +135,7 @@ export function Reports({ id }: { id: string }) {
             </>
           )}
           <p className="who muted">{t("answer")}</p>
+          <UnderstoodAs text={report.understood_as} />
           <p className="text" dir="auto">
             {report.answer}
           </p>

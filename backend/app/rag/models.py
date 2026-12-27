@@ -15,6 +15,7 @@ from app.db.models import ChatSettings, Provider
 from app.providers import chat
 from app.providers.gate import Permit, stored_key_permit
 from app.rag.evidence import content_words, coverage
+from app.rag.followup import MAX_OUTPUT_TOKENS as REWRITE_TOKENS
 from app.rag.prompt import MAX_OUTPUT_TOKENS, NO_ANSWER, Source
 from app.rag.sentences import TERMINATORS, split
 
@@ -33,6 +34,9 @@ class AnswerModel(Protocol):
 
     def stream(self, request: AnswerRequest) -> AsyncIterator[str]:
         """The answer's text as it arrives. Raises ProviderError."""
+
+    async def rewrite(self, system: str, user: str) -> str:
+        """A follow-up question made complete (app.rag.followup). Raises ProviderError."""
 
 
 class AnswerModels(Protocol):
@@ -56,6 +60,11 @@ class ProviderAnswerModel:
         )
         async for piece in chat.stream_text(self.client, self.permit, task):
             yield piece
+
+    async def rewrite(self, system: str, user: str) -> str:
+        seconds = self.settings.rewrite_seconds
+        task = chat.ChatTask(self.model, system, user, REWRITE_TOKENS, seconds, seconds)
+        return "".join([piece async for piece in chat.stream_text(self.client, self.permit, task)])
 
 
 class ProviderAnswerModels:
@@ -96,6 +105,10 @@ class SimulatedAnswerModel:
         text = " ".join(dict.fromkeys(chosen))
         for start in range(0, len(text), 24):
             yield text[start : start + 24]
+
+    async def rewrite(self, system: str, user: str) -> str:
+        """Nothing usable, so the question stays as it was asked."""
+        return ""
 
 
 class SimulatedAnswerModels:

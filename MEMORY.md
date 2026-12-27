@@ -371,3 +371,9 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **The parser was counted wrongly since D064:** the kernel's mark for child processes repeated the worker's size (161 MB, where the parser itself held 42). The test now reads the parser's own mark. By the old count this run would also pass (333 MB).
   - **On the laptop** Qdrant stays embedded, so files with very many table rows need more memory there.
   - **The benchmark's speed guard (D079) is not only an AMD matter:** 1.43 passages a second on an Intel Xeon 6975P-C, 1.96 on an 8370C with the same commit, 1.38 on an AMD EPYC 7763; at least 1.5 is needed. Rerun the job.
+- **D123 How follow-up questions are built (D121, part 1; 2026-12-27):** `app/rag/followup.py`, one step in the pipeline after quota and rules and before the search. Prompt `follow-up-1`, at most 3 s (`VR_REWRITE_SECONDS`).
+  - A reply is used only in the question's language, on one line, under 600 characters, and with no number, month, weekday or Latin-letter name that no question had. An invented name in Arabic letters, or as the first word, is not caught: the member sees it in "Understood as".
+  - The complete question is searched, given to the answer model, and saved on the answer (`messages.understood_as`, migration 0011), so the chat and a reported answer can show it. In voice it is not spoken; it shows once the answer has ended.
+  - It counts as one question for the quota, with its own usage event `follow_up`.
+  - Tested with scripted models only. **How well a real model rewrites is not measured yet.**
+- **The laptop after D120 (2026-12-27):** backed up without the secret files, then `reindex` in 193 s: 3 documents, 65 pages, 292 passages before and after, every passage in the index, database intact.

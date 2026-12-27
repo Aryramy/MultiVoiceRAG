@@ -31,6 +31,8 @@ type Live = {
   turn?: number;
   question: string;
   language: string;
+  /** A follow-up question made complete, when it was. */
+  understood?: string;
   sentences: string[];
   ending: string | null;
 };
@@ -94,6 +96,8 @@ export function Chat({ id }: { id: string }) {
           if (part.kind === "conversation") conversationId = part.id;
           else if (part.kind === "started")
             setLive((now) => now && { ...now, language: part.language });
+          else if (part.kind === "understood")
+            setLive((now) => now && { ...now, understood: part.text });
           else if (part.kind === "sentence")
             setLive((now) => now && { ...now, sentences: [...now.sentences, part.text] });
           else if (part.kind === "refusal" || part.kind === "stopped")
@@ -234,6 +238,7 @@ export function Chat({ id }: { id: string }) {
             </article>
             <article className="message assistant">
               <p className="who muted">{t("answer")}</p>
+              <UnderstoodAs text={live.understood} />
               <p className="text" lang={live.language} dir={direction(live.language)}>
                 <MarkedText text={live.sentences.join(" ")} />
                 {live.ending && `${live.sentences.length ? "\n\n" : ""}${live.ending}`}
@@ -292,6 +297,18 @@ export function Chat({ id }: { id: string }) {
   );
 }
 
+/** What a follow-up question was taken to mean, so that a wrong guess can be seen. */
+export function UnderstoodAs({ text }: { text?: string | null }) {
+  const { t } = useText();
+  if (!text) return null;
+  return (
+    <p className="muted">
+      {t("understoodAs")}{" "}
+      <bdi lang={guessLanguage(text)}>{text}</bdi>
+    </p>
+  );
+}
+
 function MarkedText({
   text,
   onMarker,
@@ -344,6 +361,7 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
   return (
     <article className={`message ${message.role}${message.refusal ? " refused" : ""}`}>
       <p className="who muted">{mine ? t("youAsked") : t("answer")}</p>
+      <UnderstoodAs text={message.understood_as} />
       {/* Only the message itself takes its language's direction; the rest is the page's. */}
       <p className="text" lang={message.language} dir={direction(message.language)}>
         <MarkedText text={message.text} onMarker={(n) => show(byMarker.get(n))} />

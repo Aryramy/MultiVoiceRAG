@@ -137,13 +137,13 @@ SENTENCES: dict[str, tuple[list[str], list[str]]] = {
 
 def test_every_false_sentence_uses_only_what_its_document_holds():
     """So that only the word rule and the entailment model can stop it."""
-    from app.rag.check import _calendar, numbers, passage_numbers
+    from app.rag.check import calendar, numbers, passage_numbers
 
     for key, (true, false) in SENTENCES.items():
         text = rag_set.DOC_BY_KEY[key].text
         for sentence in true + false:
             assert numbers(sentence) <= passage_numbers(text), sentence
-            assert all(a <= b for a, b in zip(_calendar(sentence), _calendar(text), strict=True))
+            assert all(a <= b for a, b in zip(calendar(sentence), calendar(text), strict=True))
 
 
 def save(text: str) -> None:
