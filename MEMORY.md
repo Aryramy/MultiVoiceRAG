@@ -344,3 +344,8 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
 ## 2026-12-27: Table search result
 - **F037 Search finds the rows of tables (measured 2026-12-24, GitHub Actions run 51667223509, pull request 21):** `bge-m3`, 135 questions about the invented agreement, read from its PDF. The passage with the right row came first, and was among those the answer model would be given, for all 135: 71 of 71 English, 23 of 23 Arabic, 41 of 41 Arabic questions about English tables. D071's marks (0.90 within a language, 0.80 across) are met. This closes the gap F036 left.
   - **Limits:** one invented document, alone in its workspace, so no other document competed. Most questions come from a few fixed sentence forms and use the row's own name. Tables with merged cells were left out. Only search was measured; no answer was written. Real documents, scanned pages and Word files were not part of it.
+
+## 2026-12-27: Laptop workspace updated
+- **F038 `reindex --read-files` on the laptop workspace:** after a backup without the secret files, whose copied database passed SQLite's integrity check, and migration 0009 to 0010. One of the 2 documents had changed text, on 54 pages; its passages went from 320 to 225, and the workspace from 373 to 278. Documents (2) and pages (62) stayed the same, no file had to be uploaded again, and the database passed the integrity check afterwards. 93 s, no paid calls.
+  - The drop is close to the one measured on the 55-page sample (321 to 226, F035).
+  - **Not tested:** the new passages were not compared with the old text, and no question has been asked since.

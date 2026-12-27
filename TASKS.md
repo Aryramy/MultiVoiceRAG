@@ -86,7 +86,7 @@ One session, branch and pull request for each part. Each part needs approval to 
 
 ### 3D: Screen, scale and benchmark
 - [x] Documents screen in English and Arabic (clicked through in a browser in both languages, on a throwaway local account)
-- [x] Benchmark the embedding model on CPU in GitHub Actions: ge-m3 kept; quality and query-latency gates pass, ingestion guard 1.5 passages a second, 5 a second is the Phase 7 target (D064)
+- [x] Benchmark the embedding model on CPU in GitHub Actions: `bge-m3` kept; quality and query-latency gates pass, ingestion guard 1.5 passages a second, 5 a second is the Phase 7 target (D064)
 - [x] Full checks and documents (local checks; PostgreSQL 17 in Actions: 610 passed, 7 skipped)
 
 **Definition of Done**
@@ -206,7 +206,8 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Tests with the invented PDF in both languages. Saved page text is not enough: saved documents need `python -m app.cli reindex --read-files` (D119)
 - [x] Plan and pass marks approved by the user before any code. No new package
 - [x] Merge (pull request 20)
-- [ ] Run `reindex --read-files` on the laptop, with a backup first
+- [x] Run `reindex --read-files` on the laptop, with a backup first (2026-12-27, 373 to 278 passages, F038)
+- [ ] Ask a few questions about tables in the laptop's saved documents, with the real search and answer models together
 - [x] Ask questions about tables with the real answer model, in both languages (F036)
 - [x] Measure the real search on table rows in GitHub Actions (`test_table_search.py`): the right row for all 135 questions, on one invented document (pull request 21, F037)
 - [ ] Measure the search for table rows among twenty agreements that look alike (`table_crowd.py`), also when the question must name the document
