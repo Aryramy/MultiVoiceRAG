@@ -70,4 +70,5 @@ After `search-options` is merged: back up and reindex the laptop (ask first; the
 - `python -m tests.table_set` rebuilds the invented agreement (needs LibreOffice)
 - A Gemini key saved before 5A needs "Test" once, to list transcription models (D088)
 - The real room test needs `VR_LIVEKIT_SERVER` set to the server's full path, and ports 7880 and 7882 free
-- A red `benchmark` on an AMD runner is the CPU (D079): rerun the job
+- A red `benchmark` on speed alone is most likely the runner's CPU, AMD or not (D079, D122): rerun the job
+- The 1,000-page test runs with a Qdrant server in GitHub Actions (D122)
