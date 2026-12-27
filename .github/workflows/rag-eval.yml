@@ -39,6 +39,7 @@ on:
       - "backend/app/ingestion/tables.py"
       - "backend/tests/table_docs/**"
       - "backend/tests/table_set.py"
+      - "backend/tests/table_crowd.py"
       - "backend/tests/test_table_search.py"
       - "backend/tests/cross_docs/**"
       - "backend/tests/cross_set.py"

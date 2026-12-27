@@ -209,6 +209,7 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [ ] Run `reindex --read-files` on the laptop, with a backup first
 - [x] Ask questions about tables with the real answer model, in both languages (F036)
 - [x] Measure the real search on table rows in GitHub Actions (`test_table_search.py`): the right row for all 135 questions, on one invented document (pull request 21, F037)
+- [ ] Measure the search for table rows among twenty agreements that look alike (`table_crowd.py`), also when the question must name the document
 - [ ] Try a few real Arabic documents with tables, locally only
 
 ## Before removing the Arabic "beta" label
