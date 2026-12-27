@@ -8,13 +8,15 @@ see. Leftovers of a crashed or stalled attempt can therefore exist but never be 
 Each workspace has its own collection per embedding space (from collection version 2). A point
 holds a dense vector and a sparse vector of keyword terms (app.ingestion.keywords) that Qdrant
 weighs by rarity within the collection, so word statistics never mix between customers. The
-payload still carries the workspace, and every call still filters on it. Spaces of collection
-version 1 used one shared collection with a dense vector only; they can only be emptied, by
-deletion and by `app.cli reindex`.
+payload still carries the workspace, and every call still filters on it.
+
+From collection version 3 a passage has a point of its own and one for each table row in it
+(app.ingestion.index). All of them name the passage, and a passage counts as its best point. Spaces
+of older versions can only be emptied, by deletion and by `app.cli reindex`.
 
 Search runs the dense and the keyword query separately and merges them by score: cosine
-similarity plus a small capped keyword boost (`fuse`). Each hit keeps its own cosine similarity
-and keyword score, and its stored vector, for the evidence and sentence checks.
+similarity plus a small capped keyword boost (`fuse`). Each hit keeps its best cosine similarity
+and keyword score for the evidence check, and the passage's own vector for the sentence check.
 
 Embedded Qdrant (no address set) allows one process at a time. Close the store to release its
 folder: Windows cannot delete it while it is open.
@@ -63,6 +65,8 @@ WORDS = "words"
 KEYWORD_BOOST = 0.10
 # The first collection version with one collection per workspace and keyword vectors.
 HYBRID_VERSION = 2
+# The first one with a point for each table row. Older ones can only be emptied.
+ROWS_VERSION = 3
 
 
 class VectorAccessError(RuntimeError):
@@ -71,6 +75,14 @@ class VectorAccessError(RuntimeError):
 
 class DimensionMismatch(ValueError):
     """A vector or collection does not match its embedding space."""
+
+
+@dataclass(frozen=True)
+class RowPoint:
+    """One table row of a passage, below the title of its document."""
+
+    vector: list[float]
+    words: dict[int, float]
 
 
 @dataclass(frozen=True)
@@ -85,6 +97,9 @@ class Point:
     attempt: int
     # Keyword term ids and weights (app.ingestion.keywords.passage_terms).
     words: dict[int, float] = field(default_factory=dict)
+    # Of the passage's text ("en" or "ar"), so a search can ask for the other one.
+    language: str = ""
+    rows: tuple[RowPoint, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -93,10 +108,11 @@ class Hit:
     document_id: uuid.UUID
     # The fused score (`fuse`): higher is better, comparable only within one search.
     score: float
-    # Cosine similarity of the question and the passage, from the stored vector.
+    # Cosine similarity of the question and the passage, or its best table row.
     dense: float = 0.0
     # Qdrant's keyword score; 0 when the keyword query did not find the passage.
     keyword: float = 0.0
+    # Of the whole passage, never of a row.
     vector: tuple[float, ...] = ()
 
 
@@ -123,6 +139,10 @@ def _sparse(words: dict[int, float]) -> models.SparseVector:
 
 def _match(key: str, value: object) -> models.FieldCondition:
     return models.FieldCondition(key=key, match=models.MatchValue(value=value))
+
+
+def _any(key: str, values: Sequence[object]) -> models.FieldCondition:
+    return models.FieldCondition(key=key, match=models.MatchAny(any=[str(v) for v in values]))
 
 
 def _require(**values: object) -> None:
@@ -177,11 +197,15 @@ class VectorStore:
             return f"chunks_{space.id.hex}"
         return f"chunks_{space.id.hex}_{workspace_id.hex}"
 
+    @staticmethod
+    def _require_current(space: EmbeddingSpace) -> None:
+        if space.collection_version < ROWS_VERSION:
+            raise VectorAccessError("Spaces of older collection versions can only be emptied")
+
     async def prepare(self, space: EmbeddingSpace, workspace_id: uuid.UUID) -> None:
         """Create the workspace's collection in this space, or check the existing one."""
         _require(workspace_id=workspace_id, space=space)
-        if space.collection_version < HYBRID_VERSION:
-            raise VectorAccessError("Spaces of collection version 1 can only be emptied")
+        self._require_current(space)
         if (space.id, workspace_id) in self._ready:
             return
         name = self.collection(space, workspace_id)
@@ -203,6 +227,8 @@ class VectorStore:
                 for key, kind in (
                     ("workspace_id", models.PayloadSchemaType.KEYWORD),
                     ("version_id", models.PayloadSchemaType.KEYWORD),
+                    ("passage", models.PayloadSchemaType.KEYWORD),
+                    ("language", models.PayloadSchemaType.KEYWORD),
                     ("page_start", models.PayloadSchemaType.INTEGER),
                     ("attempt", models.PayloadSchemaType.INTEGER),
                 ):
@@ -223,30 +249,39 @@ class VectorStore:
         _require(workspace_id=workspace_id, space=space)
         if not points:
             return
-        if any(len(p.vector) != space.embedding_dim for p in points):
+        if any(len(x.vector) != space.embedding_dim for p in points for x in (p, *p.rows)):
             raise DimensionMismatch("A vector does not match its embedding space")
         await self.prepare(space, workspace_id)
         await self._call(
             "upsert",
             self.collection(space, workspace_id),
-            [
-                models.PointStruct(
-                    id=str(p.vector_id),
-                    vector={DENSE: p.vector, WORDS: _sparse(p.words)},
-                    payload={
-                        "workspace_id": str(workspace_id),
-                        "document_id": str(p.document_id),
-                        "version_id": str(p.version_id),
-                        "visibility": p.visibility,
-                        "page_start": p.page_start,
-                        "page_end": p.page_end,
-                        "attempt": p.attempt,
-                    },
-                )
-                for p in points
-            ],
+            [struct for p in points for struct in self._structs(workspace_id, p)],
             wait=True,
         )
+
+    @staticmethod
+    def _structs(workspace_id: uuid.UUID, p: Point) -> list[models.PointStruct]:
+        """The passage and its rows, with the same payload, so they are removed together."""
+        payload = {
+            "workspace_id": str(workspace_id),
+            "document_id": str(p.document_id),
+            "version_id": str(p.version_id),
+            "passage": str(p.vector_id),
+            "language": p.language,
+            "visibility": p.visibility,
+            "page_start": p.page_start,
+            "page_end": p.page_end,
+            "attempt": p.attempt,
+        }
+        ids = [p.vector_id, *(uuid.uuid5(p.vector_id, f"row/{n}") for n in range(len(p.rows)))]
+        return [
+            models.PointStruct(
+                id=str(id),
+                vector={DENSE: x.vector, **({WORDS: _sparse(x.words)} if x.words else {})},
+                payload=payload,
+            )
+            for id, x in zip(ids, (p, *p.rows), strict=True)
+        ]
 
     async def remove_pages(
         self,
@@ -288,7 +323,7 @@ class VectorStore:
         version_id: uuid.UUID,
         keep: Sequence[uuid.UUID],
     ) -> None:
-        """After a version was cut again: its points that no passage uses any more."""
+        """After a version was cut again: the points of passages that are no more."""
         _require(workspace_id=workspace_id, space=space, version_id=version_id, keep=keep or None)
         kept = set(keep)
         unused = [p for p in await self.point_ids(workspace_id, space, version_id) if p not in kept]
@@ -299,7 +334,7 @@ class VectorStore:
                 [
                     _match("workspace_id", str(workspace_id)),
                     _match("version_id", str(version_id)),
-                    models.HasIdCondition(has_id=[str(p) for p in unused]),
+                    _any("passage", unused),
                 ],
             )
 
@@ -322,11 +357,14 @@ class VectorStore:
     async def point_ids(
         self, workspace_id: uuid.UUID, space: EmbeddingSpace, version_id: uuid.UUID
     ) -> list[uuid.UUID]:
-        """Every point of one version, leftovers included. For checks and deletion."""
+        """The passages of one version that still have any point, leftovers included. For checks
+        and deletion."""
         _require(workspace_id=workspace_id, space=space, version_id=version_id)
         if not await self._exists(space, workspace_id):
             return []
-        found, offset = [], None
+        # In order, each once. Points of older collection versions name no passage.
+        found: dict[uuid.UUID, None] = {}
+        offset = None
         while True:
             points, offset = await self._call(
                 "scroll",
@@ -339,11 +377,12 @@ class VectorStore:
                 ),
                 limit=256,
                 offset=offset,
-                with_payload=False,
+                with_payload=["passage"],
             )
-            found.extend(uuid.UUID(str(p.id)) for p in points)
+            for p in points:
+                found[uuid.UUID(str((p.payload or {}).get("passage", p.id)))] = None
             if offset is None:
-                return found
+                return list(found)
 
     async def search(
         self,
@@ -355,17 +394,19 @@ class VectorStore:
         vector: list[float],
         words: dict[int, float] | None = None,
         limit: int = 10,
+        also_language: str = "",
     ) -> list[Hit]:
         """Passages of searchable versions this role may see, best first. With `words`, the
-        keyword ranking is merged with the dense one."""
+        keyword ranking is merged with the dense one. With `also_language`, the passages of that
+        language closest in meaning follow after the first `limit`, where they are not among
+        them: passages in the question's own language can fill every place."""
         _require(workspace_id=workspace_id, role=role, space=space)
         scope = session.info.get("scope")
         if scope is None or scope.workspace_id != workspace_id:
             raise VectorAccessError("The session belongs to another workspace")
         if len(vector) != space.embedding_dim:
             raise DimensionMismatch("The question vector does not match its embedding space")
-        if space.collection_version < HYBRID_VERSION:
-            raise VectorAccessError("Spaces of collection version 1 can only be emptied")
+        self._require_current(space)
         visible = [v.value for v in VISIBLE_TO[Role(role)]]
         versions = (
             await session.scalars(
@@ -384,71 +425,81 @@ class VectorStore:
         if not await self._exists(space, workspace_id):
             return []
         name = self.collection(space, workspace_id)
-        only_visible = models.Filter(
-            must=[
-                _match("workspace_id", str(workspace_id)),
-                models.FieldCondition(
-                    key="version_id", match=models.MatchAny(any=[str(v) for v in versions])
-                ),
-                models.FieldCondition(key="visibility", match=models.MatchAny(any=visible)),
-            ]
-        )
-        common = {
-            "query_filter": only_visible,
-            "limit": limit * EXTRA_RESULTS,
-            "with_payload": ["document_id"],
-        }
-        dense = (await self._call("query_points", name, query=vector, using=DENSE, **common)).points
-        keyword = []
-        if words:
-            keyword = (
-                await self._call("query_points", name, query=_sparse(words), using=WORDS, **common)
-            ).points
+        conditions = [
+            _match("workspace_id", str(workspace_id)),
+            _any("version_id", versions),
+            _any("visibility", visible),
+        ]
 
-        keyword_scores: dict[str, float] = {}
-        payloads: dict[str, dict] = {}
-        for ranking, scores in ((dense, None), (keyword, keyword_scores)):
-            for point in ranking:
-                key = str(point.id)
-                payloads[key] = point.payload or {}
-                if scores is not None:
-                    scores[key] = point.score
-        if not payloads:
+        async def best(
+            query: object, using: str, count: int, *more: models.FieldCondition, exact: bool = False
+        ) -> dict[str, float]:
+            """The passages closest to this query, each with the score of its best point."""
+            answer = await self._call(
+                "query_points_groups",
+                name,
+                group_by="passage",
+                query=query,
+                using=using,
+                query_filter=models.Filter(must=[*conditions, *more]),
+                limit=count,
+                group_size=1,
+                with_payload=False,
+                # Embedded Qdrant is always exact, and warns when asked to be.
+                search_params=models.SearchParams(exact=True) if exact and self._url else None,
+            )
+            return {str(g.id): g.hits[0].score for g in answer.groups if g.hits}
+
+        size = limit * EXTRA_RESULTS
+        found = set(await best(vector, DENSE, size))
+        keyword = await best(_sparse(words), WORDS, size) if words else {}
+        others = (
+            await best(vector, DENSE, size, _match("language", also_language))
+            if also_language
+            else {}
+        )
+        found |= {*keyword, *others}
+        if not found:
             return []
-        ids = [uuid.UUID(k) for k in payloads]
         chunks = {
-            chunk.vector_id: chunk
+            str(chunk.vector_id): chunk
             for chunk in await session.scalars(
-                select(Chunk).where(Chunk.vector_id.in_(ids), Chunk.version_id.in_(versions))
+                select(Chunk).where(
+                    Chunk.vector_id.in_([uuid.UUID(k) for k in found]),
+                    Chunk.version_id.in_(versions),
+                )
             )
         }
-        # Every candidate gets its own cosine from its stored vector, also one that only the
-        # keyword query found, so the fused score compares like with like.
-        candidates = [str(i) for i in ids if i in chunks]
+        candidates = sorted(found & chunks.keys())
         if not candidates:
             return []
+        # Every candidate gets its own cosine, also one that only the keyword query found, so the
+        # fused score compares like with like.
+        cosines = await best(
+            vector, DENSE, len(candidates), _any("passage", candidates), exact=True
+        )
+        fused = fuse(cosines, {k: s for k, s in keyword.items() if k in cosines})
+        order = sorted(fused, key=lambda k: (-fused[k], k))
+        kept = order[:limit]
+        nearest = sorted((k for k in others if k in fused), key=lambda k: (-cosines[k], k))[:limit]
+        kept += [k for k in order[limit:] if k in nearest]
         stored = {
-            str(p.id): p.vector[DENSE]
+            str(p.id): p
             for p in await self._call(
-                "retrieve", name, ids=candidates, with_payload=False, with_vectors=[DENSE]
+                "retrieve", name, ids=kept, with_payload=["document_id"], with_vectors=[DENSE]
             )
         }
-        cosines = {
-            key: sum(a * b for a, b in zip(vector, passage, strict=True))
-            for key, passage in stored.items()
-        }
-        fused = fuse(cosines, {k: s for k, s in keyword_scores.items() if k in cosines})
-        kept = sorted(fused, key=lambda k: (-fused[k], k))[:limit]
         return [
             Hit(
-                chunk=chunks[uuid.UUID(key)],
-                document_id=uuid.UUID(payloads[key]["document_id"]),
+                chunk=chunks[key],
+                document_id=uuid.UUID(stored[key].payload["document_id"]),
                 score=fused[key],
                 dense=cosines[key],
-                keyword=keyword_scores.get(key, 0.0),
-                vector=tuple(stored[key]),
+                keyword=keyword.get(key, 0.0),
+                vector=tuple(stored[key].vector[DENSE]),
             )
             for key in kept
+            if key in stored
         ]
 
 

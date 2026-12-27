@@ -42,6 +42,10 @@ from tests.ingestion_support import new_workspace, queue_file
 
 # D071's marks for hit@5: within a language, and across languages.
 MARKS = {"en": 0.90, "ar": 0.90, "ar->en": 0.80, "en->ar": 0.80}
+# Below the mark, and known to be: among many documents, 37 and 36 of 50 were given when this was
+# built, and the owner accepted that for now (D120, F039). The mark stays 0.80. These numbers only
+# notice if it gets worse.
+KNOWN_GAPS = {"own ar->en": 0.60, "own en->ar": 0.60}
 Question = tuple[str, str, tuple[str, ...]]
 SERVICES = {
     "en": ("How long does {} take?", "What is the fee for {}?"),
@@ -201,14 +205,20 @@ class Library:
         await self.database.close()
 
     def check(self) -> None:
-        report = {"model": self.embedder.model, "found": self.tally, "missed": self.missed}
+        below = [n for n, c in self.tally.items() if c["given"] / c["n"] < MARKS[n.split()[1]]]
+        report = {
+            "model": self.embedder.model,
+            "found": self.tally,
+            "below_mark": below,
+            "missed": self.missed,
+        }
         print(json.dumps(report, indent=2, ensure_ascii=False))
         if self.embedder.provider == "fake":
             return
         short = {
             name: counts
             for name, counts in self.tally.items()
-            if counts["given"] / counts["n"] < MARKS[name.split()[1]]
+            if counts["given"] / counts["n"] < KNOWN_GAPS.get(name, MARKS[name.split()[1]])
         }
         assert not short
 

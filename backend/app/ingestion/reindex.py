@@ -1,8 +1,8 @@
 """Brings saved documents up to date with the app, without parsing or OCR again: cuts saved pages
 again when the way of cutting has changed, and moves passages into the current embedding space.
 
-Needed after the collection layout changes (collection version 2: one collection per workspace,
-with keyword vectors) or after the embedding model changes. Passages are read from the
+Needed after the collection layout changes (collection version 3: table rows by themselves, below
+the title of their document) or after the embedding model changes. Passages are read from the
 database, embedded again and written under their own vector ids, so search still matches them
 to their chunks. Then each version records the new space, and its points in older spaces are
 removed. Every step can be repeated: a second run rewrites the same points.
@@ -26,7 +26,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.embeddings import Embedder, current_space
-from app.adapters.vector_store import Point, VectorStore
+from app.adapters.vector_store import VectorStore
 from app.db.models import (
     Chunk,
     Document,
@@ -40,7 +40,7 @@ from app.db.models import (
 from app.db.session import Database, Scope
 from app.ingestion.chunking import passages
 from app.ingestion.deletion import ledgered
-from app.ingestion.keywords import passage_terms
+from app.ingestion.index import build_points
 from app.ingestion.normalize import normalize
 
 log = logging.getLogger(__name__)
@@ -127,25 +127,16 @@ class _Target:
     async def write(self, vectors: VectorStore, embedder: Embedder, chunks: list[Chunk]) -> None:
         for n in range(0, len(chunks), BATCH):
             batch = chunks[n : n + BATCH]
-            found = await embedder.embed([c.text for c in batch])
-            await vectors.write(
-                self.workspace_id,
-                self.space,
-                [
-                    Point(
-                        vector_id=c.vector_id,
-                        vector=vector,
-                        document_id=self.document.id,
-                        version_id=self.version.id,
-                        visibility=self.document.visibility,
-                        page_start=c.page_start,
-                        page_end=c.page_end,
-                        attempt=self.attempt,
-                        words=passage_terms(c.text),
-                    )
-                    for c, vector in zip(batch, found, strict=True)
-                ],
+            points = await build_points(
+                embedder,
+                batch,
+                title=self.document.title,
+                document_id=self.document.id,
+                version_id=self.version.id,
+                visibility=self.document.visibility,
+                attempt=self.attempt,
             )
+            await vectors.write(self.workspace_id, self.space, points)
 
 
 async def _move(

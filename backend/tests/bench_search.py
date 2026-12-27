@@ -1,6 +1,7 @@
 """Compares ways to find the row of a table among many documents that look alike. Changes nothing
 in the app: search is repeated here in memory, from the app's own parts, so that a way can be
-measured before it is built. `today` must give what the app itself gave (test_table_search).
+measured before it is built. `today` is the app before D120, and `BUILT` is what it does since
+(test_bench_search compares the two).
 
     python -m tests.bench_search --out search-options.json
 
@@ -75,6 +76,8 @@ WAYS = {
     "R lines, row vectors": Way(lines=True, row_vectors=True),
     "RC lines, row vectors, reserve 2": Way(lines=True, row_vectors=True, reserve=2),
 }
+
+BUILT = "RC lines, row vectors, reserve 2"
 
 
 @dataclass(frozen=True)
@@ -251,7 +254,7 @@ class Index:
             )
             for n in order
         ]
-        return [e.hit.n for e in evidence.select(hits, question, self.limits)]
+        return [e.hit.n for e in evidence.select(hits, question, self.limits, kept=0)]
 
 
 def workspaces() -> dict[str, tuple[list[Doc], list[Asked]]]:
