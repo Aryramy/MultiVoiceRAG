@@ -1,6 +1,6 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040) and on 2026-12-22 for voice (D086). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105) and on 2026-12-24 for the judge of written answers (D115). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
@@ -115,7 +115,7 @@ erDiagram
 | `users` | | email, password hash, operator flag |
 | `access_tokens`, `sign_in_attempts` | | hashes only; sessions, attempt limits |
 | `workspaces` | Own policy | name, allowed providers (empty means all), `strict_local_only`, limits on OCR pages per month, document pages and members; changed by the operator only |
-| `memberships` | T | user, role (`admin`, `staff`, `client`); quota in Phase 4 |
+| `memberships` | T | user, role (`admin`, `staff`, `client`), daily question quota (empty means the workspace's) |
 | `invitations` | T | email, role, token hash, expiry |
 | `presets` | T | assistant name, welcome, disclaimer and starter questions in English and Arabic; strict answers on or off. Shown only, never sent to a model |
 | `provider_keys` | T | provider, endpoint, encrypted key (nonce included), key version, last 4 characters, models, voices, last test; one per provider |
@@ -197,7 +197,7 @@ flowchart TD
 - Progress is saved after every batch. Writes are repeatable, so a restarted worker resumes safely.
 - **Pages:** PDF pages are real. DOCX, TXT and Markdown text is cut into pages of about 4,000 characters at line or word breaks, larger where needed to stay within 1,000.
 - **Tables:** in PDF and Word files each row becomes one line, `| Header: value |`, under its section title. Found by layout alone: drawn lines, background colours, columns that line up. Contents lines and repeated headers and footers of a PDF are left out. Arabic letters are put in order by their position on the page. A page that cannot be laid out keeps its plain text (D118).
-- **Passages:** whole paragraphs of a page, up to 700 characters; a heading stays with its text. Longer paragraphs are cut at line breaks, then sentence ends, then anywhere. Wrapped lines (PDF) are joined first (D107). `python -m app.cli reindex`, with the API stopped, brings saved documents up to date with a new way of cutting or a new embedding model (D108). With `--read-files` it reads the stored PDF and Word files again first (D119). A table row is never cut.
+- **Passages:** whole paragraphs of a page, up to 700 characters; a heading stays with its text. Longer paragraphs are cut at line breaks, then sentence ends, then anywhere. Wrapped lines (PDF) are joined first (D107). `python -m app.cli reindex`, with the API stopped, brings saved documents up to date with a new way of cutting or a new embedding model (D108). With `--read-files` it reads the stored PDF and Word files again first (D119). A table row is never cut; one too long for a passage is written on several lines that repeat the cells naming it.
 - **Quality:** judged on the raw text before any normalising. Unusable pages are kept without passages; if any remain at the end, the job pauses and the version waits for OCR, unsearchable.
 - **Attempts:** each claim counts, crashes included. Past the limit the job fails with `too_many_attempts`.
 - The old version stays searchable until the replacement is complete. v1 offers no rollback.

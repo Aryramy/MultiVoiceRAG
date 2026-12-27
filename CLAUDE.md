@@ -56,7 +56,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 | Update database | `.\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head` |
 | Create operator | `.\.venv\Scripts\python.exe -m app.cli create-operator you@example.com` |
 | Rotate the master key | `.\.venv\Scripts\python.exe -m app.cli rotate-keys`, after the settings in `env.example` |
-| Update saved documents | `$env:VR_EMBEDDING_BACKEND='local'; .\.venv\Scripts\python.exe -m app.cli reindex`, with the API stopped, after a change to cutting or to the search model |
+| Update saved documents | `$env:VR_EMBEDDING_BACKEND='local'; .\.venv\Scripts\python.exe -m app.cli reindex`, with the API stopped, after a change to cutting or to the search model. Add `--read-files` after a change to how PDF and Word files are read (D119) |
 | Run API | `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --port 8000` |
 | Install the voice worker | `.\.venv\Scripts\python.exe -m pip install -e ".\backend[dev,voice]"` |
 | Run LiveKit | `.\.tools\livekit\livekit-server.exe --dev --config backend\livekit-local.yaml` |
@@ -85,13 +85,13 @@ Folders marked * arrive in a later phase.
 | `backend/app/adapters/` | Email, file storage, vector store, OCR, search and entailment models; queue later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
 | `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, text quality, cutting into passages, reindex |
-| `backend/app/rag/` | Search, grounding, citations, and the asking service text and voice share |
+| `backend/app/rag/` | Search, grounding, sentence checks and the judge, citations, and the asking service text and voice share |
 | `backend/app/voice/` | The voice turn, speech backends, sessions and tokens, and the LiveKit worker |
 | `backend/migrations/` | Alembic |
 | `backend/tests/` | Tests and bilingual fixtures |
 | `frontend/` | Next.js app; all text is in `lib/i18n.ts` |
 | `infra/` * | Cloud-only container and server files |
-| `.tools/` | The LiveKit server program, never committed |
+| `.tools/` | The LiveKit server program and the HTTPS bridge to a local Ollama, never committed |
 | `var/` | Local data, never committed; secret/key files never read (blind backup, update, and reindex allowed) |
 
 ## Where things are written down
