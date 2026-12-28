@@ -413,3 +413,17 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Cause:** another correct word than the document's, such as "الفرامل" for "المكابح"; a few real mistranslations ("crawl space encapsulation").
   - **Tried without calls, not kept (run 52290083525, `bench_translated.py`):** ranking by question and translation together, or one place for each, finds no more. A third place finds a few more, still under the mark, for more text.
   - **Delay of a first question:** typical 1.8 s, 95% 2.6 s.
+- **F043 A second translation prompt does better, one mark still missed (2026-12-28, approved by the user, both runs together under 0.50 dollars):** `translate-2` also asks for the second common name of a thing, in brackets. 383 calls once, at most 0.17 dollars, 3 ran out of time; replies in `translated_replies_2.json`, run 52296557990. The 202 look-alike questions were not asked before; the 40 follow-ups were.
+
+  | Across languages | `translate-1` | `translate-2` (other questions) | Mark |
+  |---|---|---|---|
+  | Agreements, Arabic on English / English on Arabic | 23 and 24 of 25 | 25 and 24 of 25 | 0.80, met |
+  | Plans, Arabic on English / English on Arabic | 33 and 29 of 40 | **30** and 34 of 40 | 0.80, **first missed** |
+  | Follow-ups on agreements, both ways | 17 and 19 of 20 | 18 and 20 of 20 | 0.80, met |
+  | Together | 145 of 170 | 151 of 170 | |
+
+  - **Met:** no question within a language lost, 29 of 30 follow-ups in each language, no complete question worse, 0 hidden passages, no more false sentences than without a translation (4 of 49 both ways, 0 of 15 after follow-ups).
+  - **Not proven better:** the two prompts were asked different look-alike questions, so 109 and 113 of 130 may be chance.
+  - **Cause of the rest:** words with two meanings and nothing in the question to tell which: "المنبه" (horn, alarm), "المولد" (alternator, generator). Three questions across languages were found without a translation and are lost with it.
+  - **Delay of a first question:** typical 2.0 s, 95% 2.6 s.
+  - The prompt was not changed again: with every try the sets say less.
