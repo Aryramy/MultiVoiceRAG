@@ -377,3 +377,8 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - It counts as one question for the quota, with its own usage event `follow_up`.
   - Tested with scripted models only. **How well a real model rewrites is not measured yet.**
 - **The laptop after D120 (2026-12-27):** backed up without the secret files, then `reindex` in 193 s: 3 documents, 65 pages, 292 passages before and after, every passage in the index, database intact.
+- **F040 Follow-up questions with a real model (2026-12-28, approved by the user):** 92 invented conversations written and committed before any call (`followup_set.py`), asked once to `gemini-3.8-flash` with prompt `follow-up-1`; replies saved in `followup_replies.json`. Search and local check measured without further calls (run 52264718117).
+  - **Right passage found:** English 27 of 30 (as asked 22, written by a person 30), Arabic 29 of 30 (as asked 11, a person 30). Mark 0.90: met, English exactly on it.
+  - **Not worse:** 0 of 24 complete questions found less (one was reworded, harmlessly). 0 hidden passages given to a staff member in 3 conversations. 0 of 15 false sentences let through, before and after.
+  - **The delay misses its mark of 1 s:** typical 2.0 s, and 8 of 92 calls passed the 3 s limit, so the question was used as asked. Two of the four misses are such calls, "Explain the calculation." among them. This model already runs with the least thinking it accepts.
+  - **Limits:** one model, one run, one connection; invented documents; no answer was written. Reading every reply: the ones that arrived kept the meaning, but "How is it charged then?" lost "over a weekend".
