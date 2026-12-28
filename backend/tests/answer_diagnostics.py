@@ -85,8 +85,8 @@ async def look(sentence, question, passages, embedder, verifier) -> dict:
     joined = "\n".join(p.text for p in sources)
     row["numbers"] = sorted(check.numbers(claim) - check.passage_numbers(joined))
     row["numbers_from_question"] = sorted(set(row["numbers"]) & check.numbers(question))
-    in_claim, in_source = check._calendar(claim), check._calendar(joined)
-    in_question = check._calendar(question)
+    in_claim, in_source = check.calendar(claim), check.calendar(joined)
+    in_question = check.calendar(question)
     dates = [a - b for a, b in zip(in_claim, in_source, strict=True)]
     row["dates"] = [sorted(d) for d in dates]
     dates_echoed = all(d <= q for d, q in zip(dates, in_question, strict=True))

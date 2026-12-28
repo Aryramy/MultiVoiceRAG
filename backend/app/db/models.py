@@ -569,6 +569,8 @@ class Message(TenantMixin, Base):
     # A spoken answer ended early, because the member spoke over it or speech failed: only the
     # sentences played in full are kept.
     interrupted: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # On an answer: the complete question a follow-up question was rewritten to (app.rag.followup).
+    understood_as: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMPAware(timezone=True), default=now_utc)
 
 

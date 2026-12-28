@@ -5,18 +5,19 @@ Members see only their own conversations. Admins see others' answers only when r
 citation is checked against the member's current role and the document's current state when it
 is opened, so an old answer never opens a document the member can no longer see.
 
-Answers stream as server-sent events: `conversation`, `started`, then `sentence` for each
-checked sentence, then `refusal` or `stopped` when it applies, and `done` with the saved
-message. What was sent is saved, also when the browser goes away halfway. While nothing is ready,
-a comment line is sent every few seconds: a proxy on the way closes a connection that stays
-silent, and a self-hosted model can take longer than that to load.
+Answers stream as server-sent events: `conversation`, `started`, `understood` with the complete
+question when a follow-up question was rewritten, then `sentence` for each checked sentence, then
+`refusal` or `stopped` when it applies, and `done` with the saved message. What was sent is saved,
+also when the browser goes away halfway. While nothing is ready, a comment line is sent every few
+seconds: a proxy on the way closes a connection that stays silent, and a self-hosted model can
+take longer than that to load.
 """
 
 import asyncio
 import contextlib
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -60,6 +61,7 @@ from app.rag.pipeline import (
     SentenceOut,
     Started,
     Stopped,
+    Understood,
 )
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/chat", tags=["chat"])
@@ -224,6 +226,8 @@ class MessageOut(BaseModel):
     refusal: str | None
     stopped: bool
     interrupted: bool
+    # On an answer to a follow-up question: the complete question it was made from.
+    understood_as: str | None
     reported: bool
     created_at: datetime
     citations: list[CitationOut]
@@ -314,6 +318,7 @@ async def _messages(access: Access, conversation_id: uuid.UUID) -> list[MessageO
             refusal=m.refusal,
             stopped=m.stopped,
             interrupted=m.interrupted,
+            understood_as=m.understood_as,
             reported=m.id in reported,
             created_at=m.created_at,
             citations=by_message.get(m.id, []),
@@ -431,20 +436,26 @@ async def ask(body: AskIn, access: MemberDep, services: ServicesDep) -> Streamin
         raise fail(422, "invalid_input")
     asker = Asker(access.workspace_id, access.user_id, access.role, body.language)
     try:
-        conversation_id = await add_question(access.session, asker, question, body.conversation_id)
+        asked = await add_question(access.session, asker, question, body.conversation_id)
     except ConversationNotFound:
         raise fail(404, "not_found") from None
     return StreamingResponse(
-        _answer_stream(services, asker, conversation_id, question),
+        _answer_stream(services, asker, asked.conversation_id, question, asked.earlier),
         media_type="text/event-stream",
         headers={"X-Accel-Buffering": "no"},
     )
 
 
-async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, question: str):
+async def _answer_stream(
+    services,
+    asker: Asker,
+    conversation_id: uuid.UUID,
+    question: str,
+    earlier: Sequence[str] = (),
+):
     delivery = Delivery(asker, conversation_id)
     saved = False
-    events = _with_waits(services.pipeline.answer(asker, question))
+    events = _with_waits(services.pipeline.answer(asker, question, earlier))
     try:
         yield _sse("conversation", {"id": str(conversation_id)})
         async for event in events:
@@ -457,6 +468,9 @@ async def _answer_stream(services, asker: Asker, conversation_id: uuid.UUID, que
             if isinstance(event, Searched):
                 continue
             delivery.add(event)
+            if isinstance(event, Understood):
+                yield _sse("understood", {"text": event.text})
+                continue
             if isinstance(event, Refused):
                 yield _sse("refusal", {"code": event.code, "text": event.text})
             elif isinstance(event, Stopped):
@@ -569,6 +583,7 @@ class ReportOut(BaseModel):
     created_at: datetime
     reviewed: bool
     question: str | None
+    understood_as: str | None
     answer: str
     citations: list[CitationOut]
 
@@ -641,6 +656,7 @@ async def list_reports(access: AdminDep) -> list[ReportOut]:
                 created_at=report.created_at,
                 reviewed=report.reviewed_at is not None,
                 question=question,
+                understood_as=message.understood_as,
                 answer=message.text,
                 citations=shown,
             )

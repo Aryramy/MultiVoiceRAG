@@ -58,7 +58,7 @@ class Source:
     text: str
 
 
-def _safe(text: str) -> str:
+def safe(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")
 
 
@@ -70,8 +70,8 @@ def system_text(language: str) -> str:
 
 def user_text(question: str, sources: list[Source]) -> str:
     passages = "\n".join(
-        f'<passage number="{s.number}" document="{_safe(s.title)}" page="{s.page}">\n'
-        f"{_safe(s.text)}\n</passage>"
+        f'<passage number="{s.number}" document="{safe(s.title)}" page="{s.page}">\n'
+        f"{safe(s.text)}\n</passage>"
         for s in sources
     )
-    return f"<passages>\n{passages}\n</passages>\n\nQuestion: {_safe(question)}"
+    return f"<passages>\n{passages}\n</passages>\n\nQuestion: {safe(question)}"

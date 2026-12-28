@@ -17,7 +17,7 @@ import re
 import time
 import uuid
 from array import array
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 
@@ -36,7 +36,15 @@ from app.rag.answering import (
     own_conversation,
 )
 from app.rag.check import without_marks
-from app.rag.pipeline import Asker, CitedPassage, Pipeline, Searched, SentenceOut, Started
+from app.rag.pipeline import (
+    Asker,
+    CitedPassage,
+    Pipeline,
+    Searched,
+    SentenceOut,
+    Started,
+    Understood,
+)
 from app.voice.speech import Voice, Voices
 
 log = logging.getLogger(__name__)
@@ -251,18 +259,16 @@ class VoiceTurn:
             await self._out.put(NotHeard())
             return
         async with self.database.session(scope) as session:
-            conversation_id = await add_question(
-                session, self.asker, question, self.conversation_id
-            )
-        self._delivery = Delivery(self.asker, conversation_id)
-        await self._out.put(Heard(conversation_id, question))
-        await self._answer(voice, question)
+            asked = await add_question(session, self.asker, question, self.conversation_id)
+        self._delivery = Delivery(self.asker, asked.conversation_id)
+        await self._out.put(Heard(asked.conversation_id, question))
+        await self._answer(voice, question, asked.earlier)
         self._complete = True
 
-    async def _answer(self, voice: Voice, question: str) -> None:
+    async def _answer(self, voice: Voice, question: str, earlier: Sequence[str]) -> None:
         # Read ahead: the next sentence is written and checked while this one is spoken.
         ready: asyncio.Queue[Part | None] = asyncio.Queue()
-        reader = asyncio.create_task(self._read(question, ready))
+        reader = asyncio.create_task(self._read(question, earlier, ready))
         try:
             waited = time.monotonic() - self._started
             limit = max(CHECKING_AFTER_SECONDS - waited, CHECKING_MIN_WAIT_SECONDS)
@@ -285,14 +291,17 @@ class VoiceTurn:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
 
-    async def _read(self, question: str, ready: asyncio.Queue) -> None:
+    async def _read(self, question: str, earlier: Sequence[str], ready: asyncio.Queue) -> None:
         try:
-            async with aclosing(self.pipeline.answer(self.asker, question)) as events:
+            async with aclosing(self.pipeline.answer(self.asker, question, earlier)) as events:
                 async for event in events:
                     if isinstance(event, Started):
                         self._language = event.language
                     elif isinstance(event, Searched):
                         self._mark("search")
+                    elif isinstance(event, Understood):
+                        # Saved with the answer, not spoken.
+                        self._delivery.add(event)
                     else:
                         self._mark("first_sentence")
                         self._delivery.add(event)

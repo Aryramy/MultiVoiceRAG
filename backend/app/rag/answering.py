@@ -6,6 +6,7 @@ played in full for voice.
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -14,11 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Citation, Conversation, Message, MessageRole
 from app.db.session import Database, Scope
 from app.rag.language import detect
-from app.rag.pipeline import Asker, Fixed, Refused, SentenceOut, Stopped
+from app.rag.pipeline import Asker, Fixed, Refused, SentenceOut, Stopped, Understood
 
 TITLE_CHARS = 80
+# Read back for a follow-up question. More than are used, because greetings do not count.
+EARLIER_READ = 10
 
 Part = Fixed | SentenceOut | Refused | Stopped
+
+
+@dataclass(frozen=True)
+class Asked:
+    conversation_id: uuid.UUID
+    # The member's earlier questions in this conversation, oldest first.
+    earlier: tuple[str, ...]
 
 
 class ConversationNotFound(Exception):
@@ -45,12 +55,22 @@ async def own_conversation(
 
 async def add_question(
     session: AsyncSession, asker: Asker, question: str, conversation_id: uuid.UUID | None
-) -> uuid.UUID:
-    """Saves the question and returns its conversation. Commits: no transaction stays open while
-    the answer is written."""
+) -> Asked:
+    """Saves the question. Commits: no transaction stays open while the answer is written."""
+    earlier: list[str] = []
     if conversation_id is not None:
         conversation = await own_conversation(session, asker.user_id, conversation_id)
         conversation.updated_at = datetime.now(UTC)
+        found = await session.scalars(
+            select(Message.text)
+            .where(
+                Message.conversation_id == conversation.id,
+                Message.role == MessageRole.USER.value,
+            )
+            .order_by(Message.created_at.desc())
+            .limit(EARLIER_READ)
+        )
+        earlier = list(found)[::-1]
     else:
         conversation = Conversation(id=uuid.uuid4(), user_id=asker.user_id, title=_title(question))
         session.add(conversation)
@@ -63,9 +83,9 @@ async def add_question(
             source=asker.source,
         )
     )
-    found = conversation.id
+    asked = Asked(conversation.id, tuple(earlier))
     await session.commit()
-    return found
+    return asked
 
 
 class Delivery:
@@ -74,9 +94,13 @@ class Delivery:
     def __init__(self, asker: Asker, conversation_id: uuid.UUID) -> None:
         self.asker, self.conversation_id = asker, conversation_id
         self.parts: list[Part] = []
+        self.understood_as: str | None = None
 
-    def add(self, part: Part) -> None:
-        self.parts.append(part)
+    def add(self, part: Part | Understood) -> None:
+        if isinstance(part, Understood):
+            self.understood_as = part.text
+        else:
+            self.parts.append(part)
 
     async def save(
         self, database: Database, count: int | None = None, interrupted: bool = False
@@ -110,6 +134,7 @@ class Delivery:
                 refusal=refusal,
                 stopped=stopped,
                 interrupted=interrupted,
+                understood_as=self.understood_as,
             )
             session.add(message)
             await session.flush()

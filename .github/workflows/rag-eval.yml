@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only one benchmark: local verifiers (F030), or ways to search"
+        description: "Run only one: local verifiers (F030), ways to search, or follow-up questions (D121)"
         type: choice
-        options: ["", entailment, instruct, search]
+        options: ["", entailment, instruct, search, follow-up]
         default: ""
   pull_request:
     paths:
@@ -408,6 +408,44 @@ jobs:
         with:
           name: cross-language
           path: cross-language.json
+          if-no-files-found: ignore
+
+  # Follow-up questions completed by a real model, whose replies were saved once: does the search
+  # find the right passage, and do more false sentences pass? No language model is called.
+  follow-up:
+    if: ${{ inputs.only == 'follow-up' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VR_EMBEDDING_BACKEND: local
+      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+      VR_VERIFIER_BACKEND: local
+      VR_VERIFIER_MODEL: zeroshot-base
+      VR_RAG_EVAL: "1"
+      VR_FOLLOW_UP_OUTPUT: ${{ github.workspace }}/follow-up.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: pip install -e "./backend[dev,embed]"
+      - uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: embedding-models-bge-m3-5617a9f-e5-d128750
+      - name: Download the pinned model files if they are not cached
+        run: |
+          python -m app.cli fetch-embedding-model
+          python -m app.cli fetch-verifier-model
+      - name: Search with each question
+        run: pytest backend/tests/test_followup_search.py -s -q
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: follow-up
+          path: follow-up.json
           if-no-files-found: ignore
 
   # Ways to find the row of a table among many documents that look alike, compared in memory. No

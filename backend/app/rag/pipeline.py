@@ -3,12 +3,14 @@
 Order, with no step that a setting can skip:
 1. greeting check: a greeting, thanks or goodbye gets a fixed reply, with no search;
 2. quota, answer model and data rules;
-3. search: dense and keyword, limited to what this member may open;
-4. evidence check: no passage close enough means a refusal, before any model is asked;
-5. generation by the workspace's model, from the passages only;
-6. sentence check of every sentence as it completes. For a written answer the workspace may have
+3. for a follow-up question: the workspace's model makes it complete from the member's own earlier
+   questions (app.rag.followup). If that fails, the question is used as it was asked;
+4. search: dense and keyword, limited to what this member may open;
+5. evidence check: no passage close enough means a refusal, before an answer is written;
+6. generation by the workspace's model, from the passages only;
+7. sentence check of every sentence as it completes. For a written answer the workspace may have
    chosen a language model as the judge instead: it then checks up to four sentences at a time;
-7. output of the sentences that passed. The first that fails stops the answer.
+8. output of the sentences that passed. The first that fails stops the answer.
 
 Any error in search, checking or generation refuses, or stops after what was already sent. The
 model's own knowledge is never used: a sentence must be backed by a passage of this request.
@@ -20,7 +22,7 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from datetime import time as day_start
@@ -37,7 +39,7 @@ from app.db.models import ChatSettings, Document, Membership, Preset, Provider, 
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
-from app.rag import evidence, replies
+from app.rag import evidence, followup, replies
 from app.rag.check import WORD, Passage, Verdict, check_sentence, citations, without_marks
 from app.rag.greetings import greeting_kind
 from app.rag.grounding import Claim
@@ -89,6 +91,13 @@ class Started:
 
 
 @dataclass(frozen=True)
+class Understood:
+    """A follow-up question, as the complete question that is searched and answered."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Searched:
     """The passages are found and the model is about to be asked. For timing only."""
 
@@ -121,7 +130,17 @@ class Stopped:
     text: str
 
 
-Event = Started | Searched | Fixed | SentenceOut | Refused | Stopped
+Event = Started | Understood | Searched | Fixed | SentenceOut | Refused | Stopped
+
+
+@dataclass(frozen=True)
+class _Allowed:
+    """The question is within the member's quota and the workspace's rules."""
+
+    chosen: ChatSettings
+    limits: GroundingThresholds
+    proof: VerifierThresholds
+    judged: bool
 
 
 @dataclass(frozen=True)
@@ -154,7 +173,10 @@ class Pipeline:
         )
         self.verifier, self.judges = verifier, judges
 
-    async def answer(self, asker: Asker, question: str) -> AsyncIterator[Event]:
+    async def answer(
+        self, asker: Asker, question: str, earlier: Sequence[str] = ()
+    ) -> AsyncIterator[Event]:
+        """`earlier`: the member's questions before this one in the conversation, oldest first."""
         question = question.strip()
         language = detect(question, asker.screen_language)
         yield Started(language)
@@ -167,7 +189,13 @@ class Pipeline:
             yield Fixed(kind, replies.GREETINGS[kind][language])
             return
 
-        prepared = await self._prepare(asker, question, language)
+        prepared = await self._allow(asker, language)
+        if isinstance(prepared, _Allowed):
+            complete = await self._complete(asker, prepared, question, list(earlier), language)
+            if complete is not None:
+                question = complete
+                yield Understood(complete)
+            prepared = await self._prepare(asker, prepared, question, language)
         if isinstance(prepared, Refused):
             log.info("Refused: %s %s", asker.workspace_id, prepared.code)
             yield prepared
@@ -213,7 +241,7 @@ class Pipeline:
 
     # Steps
 
-    async def _prepare(self, asker: Asker, question: str, language: str) -> "_Ready | Refused":
+    async def _allow(self, asker: Asker, language: str) -> "_Allowed | Refused":
         async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
             try:
                 chosen = await session.scalar(select(ChatSettings))
@@ -250,7 +278,41 @@ class Pipeline:
                         raise ProviderError("gemini_paid_tier_required")
                 except (ProviderError, ValueError):
                     return self._refused("check_not_allowed", language)
+        return _Allowed(chosen, limits, proof, judged)
 
+    async def _complete(
+        self, asker: Asker, allowed: _Allowed, question: str, earlier: list[str], language: str
+    ) -> str | None:
+        """A follow-up question made complete, or None to use it as it was asked. Never fails: a
+        model that cannot be reached is reported when the answer is written."""
+        earlier = followup.usable(earlier)
+        if not earlier or len(question) > followup.MAX_CHARS:
+            return None
+        started, provider, complete, outcome = time.monotonic(), None, None, "used"
+        try:
+            async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
+                model = await self.answers.model(session, allowed.chosen)
+                await session.commit()
+            provider = model.provider
+            reply = await model.rewrite(
+                followup.system_text(language), followup.user_text(question, earlier)
+            )
+            complete = followup.accepted(reply, question, earlier, language)
+            if complete is None:
+                outcome = "as_asked"
+        except Exception as error:
+            outcome = error.code if isinstance(error, ProviderError) else type(error).__name__
+        elapsed = int((time.monotonic() - started) * 1000)
+        log.info("Follow-up: %s outcome=%s ms=%d", asker.workspace_id, outcome, elapsed)
+        if provider is not None:
+            await self._record(asker, "follow_up", elapsed, provider)
+        return complete
+
+    async def _prepare(
+        self, asker: Asker, allowed: _Allowed, question: str, language: str
+    ) -> "_Ready | Refused":
+        chosen, limits = allowed.chosen, allowed.limits
+        async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
             try:
                 hits = await find(
                     session,
@@ -297,7 +359,7 @@ class Pipeline:
                 code = "model_not_allowed" if error.code in RULE_CODES else "generation_failed"
                 return self._refused(code, language)
             judge = None
-            if judged:
+            if allowed.judged:
                 # Never the local check instead: the admin chose this one.
                 try:
                     if self.judges is None:
@@ -313,7 +375,7 @@ class Pipeline:
         request = AnswerRequest(
             system_text(language), user_text(question, sources), question, language, tuple(sources)
         )
-        return _Ready(model, request, passages, cited, limits, proof, judge)
+        return _Ready(model, request, passages, cited, limits, allowed.proof, judge)
 
     async def _one_by_one(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
         """Each sentence with the local check's verdict, as it completes."""
