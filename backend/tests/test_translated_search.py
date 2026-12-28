@@ -41,12 +41,13 @@ from tests.test_passage_cut import (  # noqa: F401 (site is a fixture)
     wrong_sentences,
 )
 from tests.test_table_search import Library, holds, real_model_only
-from tests.translated_calls import PROMPTS, requests
+from tests.translated_calls import PROMPTS, TURN, requests
 from tests.translated_set import AGREEMENTS, ASKED, BY_ID, PLANS
 
 ACROSS = 0.80
 REPLIES = Path(
-    os.environ.get("VR_TRANSLATED_REPLIES") or Path(__file__).with_name("translated_replies.json")
+    os.environ.get("VR_TRANSLATED_REPLIES")
+    or Path(__file__).with_name(f"translated_replies_{TURN + 1}.json")
 )
 SAVED = json.loads(REPLIES.read_text("utf-8"))["replies"] if REPLIES.exists() else {}
 DOCUMENTS = {AGREEMENTS: table_crowd.AGREEMENTS, PLANS: fleet_set.PLANS}

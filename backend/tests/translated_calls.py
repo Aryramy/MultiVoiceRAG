@@ -40,7 +40,8 @@ from tests.translated_set import ASKED
 MAX_CALLS = 400
 AT_ONCE = 4
 # Dollars, set by the owner. The prices are for a million tokens in and out, until 2026-12-31.
-BUDGET = 0.50
+# 0.50 for both runs together; the first took at most 0.1233.
+BUDGET = 0.37
 MODEL, PRICES, PRICES_END = "gemini-3.8-flash", (0.75, 3.75), date(2026, 12, 31)
 # No prompt here is near this many tokens.
 MOST = (2000 * PRICES[0] + chat.REASONING_OUTPUT_TOKENS * PRICES[1]) / 1e6
@@ -54,6 +55,8 @@ SHARE = {
     "own within": 8,
     "named within": 16,
 }
+# Each prompt gets look-alike questions that the one before it was not asked.
+TURN = int(translate.TRANSLATE_VERSION.rsplit("-", 1)[1]) - 1
 PROMPTS = f"{followup.REWRITE_VERSION}+{translate.TRANSLATE_VERSION}"
 
 
@@ -61,7 +64,7 @@ def sample() -> list:
     kinds: dict[str, list] = {}
     for a in ASKED:
         kinds.setdefault(f"{a.kind} {'across' if '->' in a.direction else 'within'}", []).append(a)
-    return [a for kind, asked in kinds.items() for a in asked[:: SHARE[kind]]]
+    return [a for kind, asked in kinds.items() for a in asked[TURN % SHARE[kind] :: SHARE[kind]]]
 
 
 def requests() -> dict[str, tuple[str, str]]:

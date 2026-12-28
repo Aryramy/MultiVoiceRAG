@@ -43,11 +43,17 @@ explanations.
 {reply}"""
 
 
+# A document may use the other word of two that mean the same (F042).
+OTHER_NAMES = (
+    "When a thing or an action in the question has a second common name in {other}, add that name "
+    "in brackets right after the first."
+)
 WRITING = ("Write in {language}.", "Write line 1 in {language} and line 2 in {other}.")
 REPLY = (
     "Reply with the question only.",
     "Reply with exactly two lines and nothing else. Line 1: the question in {language}. Line 2: "
-    "the same question translated into {other}, in the words a document in {other} would use.",
+    "the same question translated into {other}, in the words a document in {other} would use. "
+    + OTHER_NAMES,
 )
 
 
