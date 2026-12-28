@@ -6,12 +6,20 @@ Not part of the app. Each run is paid and needs approval first:
 
 Only invented questions are sent, through the same provider gate, prompts and time limit as in
 the app. Whether the replies help is measured without any call, by `test_translated_search`.
+
+It stops before `BUDGET` could be passed, counting the tokens the provider reports. A call that
+reports none, such as one that ran out of time, counts as the most a call can cost. What must be
+complete comes first; the rest is in a fixed random order, so a stop leaves a fair sample.
 """
 
 import asyncio
 import json
+import random
 import sys
 import time
+from contextvars import ContextVar
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import select
@@ -19,9 +27,9 @@ from sqlalchemy import select
 from app.core.config import AnswerBackend, Settings
 from app.core.crypto import build_box
 from app.core.safe_http import SafeClient
-from app.db.models import ChatSettings, Workspace
+from app.db.models import ChatSettings, Provider, Workspace
 from app.db.session import Database, Scope
-from app.providers import ProviderError
+from app.providers import ProviderError, chat
 from app.rag import followup, translate
 from app.rag.language import detect
 from app.rag.models import build_answer_models
@@ -31,6 +39,12 @@ from tests.translated_set import ASKED
 
 MAX_CALLS = 400
 AT_ONCE = 4
+# Dollars, set by the owner. The prices are for a million tokens in and out, until 2026-12-31.
+BUDGET = 0.50
+MODEL, PRICES, PRICES_END = "gemini-3.8-flash", (0.75, 3.75), date(2026, 12, 31)
+# No prompt here is near this many tokens.
+MOST = (2000 * PRICES[0] + chat.REASONING_OUTPUT_TOKENS * PRICES[1]) / 1e6
+_usage: ContextVar[dict] = ContextVar("usage")
 # Of the questions with a known best, one in so many is asked. The rest are only searched with a
 # person's translation.
 SHARE = {
@@ -69,9 +83,35 @@ def requests() -> dict[str, tuple[str, str]]:
     return out | {f"wrong:{w['question']}": first(w["question"]) for w in wrong_sentences()}
 
 
+def in_order(calls: dict) -> list[str]:
+    first = [key for key in calls if not key.startswith("set:")]
+    rest = [key for key in calls if key.startswith("set:")]
+    random.Random(121).shuffle(rest)
+    return first + rest
+
+
+def count_tokens() -> None:
+    """Keep the token counts in the events, which the app has no use for."""
+    adapter = chat._ADAPTERS[Provider.GEMINI]
+
+    def delta(event: dict) -> tuple[str, bool]:
+        _usage.get().update(event.get("usageMetadata") or {})
+        return adapter.delta(event)
+
+    chat._ADAPTERS[Provider.GEMINI] = replace(adapter, delta=delta)
+
+
+def cost(usage: dict, failed: bool) -> float:
+    if failed or "promptTokenCount" not in usage:
+        return MOST
+    out = usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)
+    return (usage["promptTokenCount"] * PRICES[0] + out * PRICES[1]) / 1e6
+
+
 async def run() -> dict:
     calls = requests()
-    assert len(calls) <= MAX_CALLS
+    assert len(calls) <= MAX_CALLS and date.today() <= PRICES_END
+    assert max(len(a) + len(b) for a, b in calls.values()) < 6000
     settings = Settings()
     if settings.hosted or settings.answer_backend is not AnswerBackend.PROVIDER:
         raise SystemExit("Needs VR_ANSWER_BACKEND=provider, on the laptop")
@@ -85,13 +125,20 @@ async def run() -> dict:
         model = await models.model(session, chosen)
         await session.commit()
     await database.close()
+    if (model.provider, chosen.model) != ("gemini", MODEL):
+        raise SystemExit("The prices are for another model")
+    count_tokens()
     rows, places, stop = {}, asyncio.Semaphore(AT_ONCE), False
+    spent, running = 0.0, 0
 
     async def call(key: str, system: str, user: str) -> None:
-        nonlocal stop
+        nonlocal stop, spent, running
         async with places:
+            stop = stop or spent + (running + 1) * MOST > BUDGET
             if stop:
                 return
+            running += 1
+            _usage.set(usage := {})
             started, reply, error = time.monotonic(), "", None
             try:
                 reply = await model.rewrite(system, user)
@@ -100,12 +147,15 @@ async def run() -> dict:
                 stop = error == "key_rejected"
             ms = int((time.monotonic() - started) * 1000)
             rows[key] = {"reply": reply, "error": error, "ms": ms}
+            running -= 1
+            spent += cost(usage, error is not None)
 
-    await asyncio.gather(*(call(key, *texts) for key, texts in calls.items()))
+    await asyncio.gather(*(call(key, *calls[key]) for key in in_order(calls)))
     return {
         "provider": model.provider,
         "model": chosen.model,
         "prompt": PROMPTS,
+        "dollars_at_most": round(spent, 4),
         "replies": {key: rows[key] for key in calls if key in rows},
     }
 
@@ -119,6 +169,7 @@ def main(file: Path) -> None:
     failed = sum(bool(r["error"]) for r in rows.values())
     times = sorted(r["ms"] for r in rows.values())
     print(f"{saved['provider']} {saved['model']}: {len(rows)} calls, {failed} failed")
+    print(f"of {len(requests())} planned; at most {saved['dollars_at_most']} dollars")
     print(f"typical {times[len(times) // 2]} ms, 95% {times[int(len(times) * 0.95)]} ms")
 
 

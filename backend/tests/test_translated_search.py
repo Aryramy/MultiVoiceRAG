@@ -199,7 +199,10 @@ async def test_a_real_translation_makes_nothing_worse(site, monkeypatch):  # noq
 @pytest.mark.skipif(not SAVED, reason="no replies saved")
 def test_the_saved_replies_belong_to_these_questions_and_prompts():
     assert json.loads(REPLIES.read_text("utf-8"))["prompt"] == PROMPTS
-    assert set(SAVED) == set(requests())
+    planned = set(requests())
+    assert set(SAVED) <= planned
+    # The budget may have ended the look-alike questions early, never the others.
+    assert {key for key in planned if not key.startswith("set:")} <= set(SAVED)
 
 
 def test_the_questions_can_be_measured():
