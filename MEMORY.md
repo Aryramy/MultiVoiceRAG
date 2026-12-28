@@ -399,3 +399,17 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   | Follow-up, already completed: agreements | 19 of 40 | 40 | 0.80 |
 
   Within a language none of 468 was lost (one plan question is missed both ways). Text for the model grows by at most 3.3%. **How well a real model translates is not measured:** `translated_calls.py` holds 383 calls, not made yet.
+- **F042 The translated search with a real model misses two marks (2026-12-28, approved by the user with a limit of 0.50 dollars):** `gemini-3.8-flash`, 383 calls once, at most 0.12 dollars, 2 ran out of time; replies in `translated_replies.json`, measured in run 52287836625.
+
+  | Across languages, one document has it | Without (all questions) | Real model (sample) | Mark |
+  |---|---|---|---|
+  | Agreements, Arabic on English / English on Arabic | 37 and 38 of 50 | 23 and 24 of 25 | 0.80, met |
+  | Plans, Arabic on English / English on Arabic | 33 and 34 of 80 | 33 and **29** of 40 | 0.80, **second missed** |
+  | Follow-ups on agreements, both ways | 9 and 10 of 20 | 17 and 19 of 20 | 0.80, met |
+
+  - **Met:** no question within a language lost; conversations of F040 now 30 of 30 English and 29 of 30 Arabic; no complete question worse; 0 hidden passages.
+  - **Second miss:** one more false sentence after a follow-up (`en-5`), only when the answer cites all six passages at once. Of the 49 others, 3 pass instead of 4 (`H19-false` no longer does).
+  - **Two questions across languages are lost** that were found without a translation (`a1-own-ar->en-4`, `p7-own-ar->en-6`), and one named one (`a10-named-en->ar-0`).
+  - **Cause:** another correct word than the document's, such as "الفرامل" for "المكابح"; a few real mistranslations ("crawl space encapsulation").
+  - **Tried without calls, not kept (run 52290083525, `bench_translated.py`):** ranking by question and translation together, or one place for each, finds no more. A third place finds a few more, still under the mark, for more text.
+  - **Delay of a first question:** typical 1.8 s, 95% 2.6 s.

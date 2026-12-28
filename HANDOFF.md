@@ -9,7 +9,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - **The search test for table rows and the fix for cut-off answers (B014) are merged** (pull request 21). The right row was found for all 135 questions, on one invented document (F037)
 - **The laptop workspace is up to date (2026-12-28):** migration 0011, reindexed for D120, website rebuilt. 3 documents, 65 pages, 292 passages. The app runs from `main` (`388fe48`) with real models
 - **Search among similar documents is merged** (pull request 25, D120, F039); pull request 23 went in with it
-- **Follow-up questions, part 1, are merged** (pull request 26, D121 to D124, F040). The right passage is found for 56 of 60, was 33; 2.0 s more, typical, accepted, with a limit of 5 s. Part 2 (the other language) is built, not measured with a real model, not merged
+- **Follow-up questions, part 1, are merged** (pull request 26, D121 to D124, F040). The right passage is found for 56 of 60, was 33; 2.0 s more, typical, accepted, with a limit of 5 s. Part 2 (the other language) is built and measured (F042), not merged
 - **F030 is merged** (pull request 19): false sentences across languages, D109 to D117
 - **New:** an admin may choose `gemini-3.8-flash` to check written answers (D115). Off until chosen. Needs migration 0010 (done on the laptop)
 - **Unchanged:** the local check with its frozen values (D084) for spoken answers, strict workspaces and everyone who chooses nothing. The strict stop, six passages, prompt `answer-3`
@@ -56,7 +56,7 @@ Accepted too: two more wrong sentences could pass the local check (4 of 49, was 
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-D121 part 2 is built on branch `translated-search` (D125, F041). Next: the paid test (`tests.translated_calls`, 383 short calls, ask first), then GitHub's `only=translated` with the replies saved, then the user's decision on the delay of first questions, then the pull request. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
+D121 part 2 is built on branch `translated-search` (D125) and measured with a real model (F042): much better, two marks missed. Next, the user's decision: one more prompt that also gives the other common name of a thing, tested on questions not asked yet, or accept it as it is; and the delay of first questions (1.8 s typical). Then the pull request. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
