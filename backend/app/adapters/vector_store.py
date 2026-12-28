@@ -384,6 +384,66 @@ class VectorStore:
             if offset is None:
                 return list(found)
 
+    @staticmethod
+    async def _versions(
+        session: AsyncSession, space: EmbeddingSpace, role: Role
+    ) -> Sequence[uuid.UUID]:
+        """The searchable versions this role may see."""
+        return (
+            await session.scalars(
+                select(DocumentVersion.id)
+                .join(Document, Document.id == DocumentVersion.document_id)
+                .where(
+                    DocumentVersion.state == VersionState.SEARCHABLE.value,
+                    DocumentVersion.embedding_space_id == space.id,
+                    Document.visibility.in_([v.value for v in VISIBLE_TO[Role(role)]]),
+                    Document.deleted_at.is_(None),
+                )
+            )
+        ).all()
+
+    @staticmethod
+    def _conditions(
+        workspace_id: uuid.UUID, role: Role, versions: Sequence[uuid.UUID]
+    ) -> list[models.FieldCondition]:
+        return [
+            _match("workspace_id", str(workspace_id)),
+            _any("version_id", versions),
+            _any("visibility", [v.value for v in VISIBLE_TO[Role(role)]]),
+        ]
+
+    async def holds_language(
+        self,
+        session: AsyncSession,
+        *,
+        workspace_id: uuid.UUID,
+        role: Role,
+        space: EmbeddingSpace,
+        language: str,
+    ) -> bool:
+        """Whether this role may see any passage in this language."""
+        _require(workspace_id=workspace_id, role=role, space=space)
+        scope = session.info.get("scope")
+        if scope is None or scope.workspace_id != workspace_id:
+            raise VectorAccessError("The session belongs to another workspace")
+        self._require_current(space)
+        versions = await self._versions(session, space, role)
+        if not versions or not await self._exists(space, workspace_id):
+            return False
+        points, _ = await self._call(
+            "scroll",
+            self.collection(space, workspace_id),
+            scroll_filter=models.Filter(
+                must=[
+                    *self._conditions(workspace_id, role, versions),
+                    _match("language", language),
+                ]
+            ),
+            limit=1,
+            with_payload=False,
+        )
+        return bool(points)
+
     async def search(
         self,
         session: AsyncSession,
@@ -395,11 +455,13 @@ class VectorStore:
         words: dict[int, float] | None = None,
         limit: int = 10,
         also_language: str = "",
+        only_language: str = "",
     ) -> list[Hit]:
         """Passages of searchable versions this role may see, best first. With `words`, the
         keyword ranking is merged with the dense one. With `also_language`, the passages of that
         language closest in meaning follow after the first `limit`, where they are not among
-        them: passages in the question's own language can fill every place."""
+        them: passages in the question's own language can fill every place. With `only_language`,
+        nothing but passages of that language is searched."""
         _require(workspace_id=workspace_id, role=role, space=space)
         scope = session.info.get("scope")
         if scope is None or scope.workspace_id != workspace_id:
@@ -407,29 +469,15 @@ class VectorStore:
         if len(vector) != space.embedding_dim:
             raise DimensionMismatch("The question vector does not match its embedding space")
         self._require_current(space)
-        visible = [v.value for v in VISIBLE_TO[Role(role)]]
-        versions = (
-            await session.scalars(
-                select(DocumentVersion.id)
-                .join(Document, Document.id == DocumentVersion.document_id)
-                .where(
-                    DocumentVersion.state == VersionState.SEARCHABLE.value,
-                    DocumentVersion.embedding_space_id == space.id,
-                    Document.visibility.in_(visible),
-                    Document.deleted_at.is_(None),
-                )
-            )
-        ).all()
+        versions = await self._versions(session, space, role)
         if not versions:
             return []
         if not await self._exists(space, workspace_id):
             return []
         name = self.collection(space, workspace_id)
-        conditions = [
-            _match("workspace_id", str(workspace_id)),
-            _any("version_id", versions),
-            _any("visibility", visible),
-        ]
+        conditions = self._conditions(workspace_id, role, versions)
+        if only_language:
+            conditions.append(_match("language", only_language))
 
         async def best(
             query: object, using: str, count: int, *more: models.FieldCondition, exact: bool = False
