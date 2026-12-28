@@ -1,0 +1,467 @@
+{
+ "provider": "gemini",
+ "model": "gemini-3.8-flash",
+ "prompt": "follow-up-1",
+ "replies": {
+  "en-1": {
+   "reply": "What does it cost to bring a tool back seven hours late?",
+   "error": null,
+   "ms": 2422
+  },
+  "en-2": {
+   "reply": "How long before the start can I cancel a booking for an excavator free of charge?",
+   "error": null,
+   "ms": 2140
+  },
+  "en-3": {
+   "reply": "What deposit does a private customer pay for hand tools?",
+   "error": null,
+   "ms": 2467
+  },
+  "en-4": {
+   "reply": "When do I get the deposit for powered tools back?",
+   "error": null,
+   "ms": 1969
+  },
+  "en-5": {
+   "reply": "How is a scissor lift charged then?",
+   "error": null,
+   "ms": 1905
+  },
+  "en-6": {
+   "reply": "Does the damage waiver cover theft?",
+   "error": null,
+   "ms": 1954
+  },
+  "en-7": {
+   "reply": "Can I add the damage waiver later?",
+   "error": null,
+   "ms": 2295
+  },
+  "en-8": {
+   "reply": "At what wind speed does using a boom lift outdoors stop?",
+   "error": null,
+   "ms": 1484
+  },
+  "en-9": {
+   "reply": "How is the delivery price worked out if the site is 35 kilometres away?",
+   "error": null,
+   "ms": 1531
+  },
+  "en-10": {
+   "reply": "How much extra is it for the driver to carry the equipment up the stairs?",
+   "error": null,
+   "ms": 1937
+  },
+  "en-11": {
+   "reply": "How fast does a fitter come when a small tool breaks down?",
+   "error": null,
+   "ms": 2592
+  },
+  "en-12": {
+   "reply": "Do I still pay for those hours when an excavator breaks down?",
+   "error": null,
+   "ms": 2327
+  },
+  "en-13": {
+   "reply": "Until when am I charged if hired equipment is stolen?",
+   "error": null,
+   "ms": 2219
+  },
+  "en-14": {
+   "reply": "What do I do if hired equipment is stolen and the key was in it?",
+   "error": null,
+   "ms": 2625
+  },
+  "en-15": {
+   "reply": "What happens if I keep the hired machine after they say no to extending the hire?",
+   "error": null,
+   "ms": 2297
+  },
+  "en-16": {
+   "reply": "Can a trainee operate heavy plant?",
+   "error": null,
+   "ms": 1733
+  },
+  "en-17": {
+   "reply": "What does an extra hour cost for a hired generator?",
+   "error": null,
+   "ms": 1563
+  },
+  "en-18": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3015
+  },
+  "en-19": {
+   "reply": "How often must I empty the water tank of a building dryer?",
+   "error": null,
+   "ms": 2717
+  },
+  "en-20": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3016
+  },
+  "en-21": {
+   "reply": "Why is the cleaning cost when a machine comes back with dried paint on it so much?",
+   "error": null,
+   "ms": 1905
+  },
+  "en-22": {
+   "reply": "Are the Brackenfold depots open on Saturdays too?",
+   "error": null,
+   "ms": 1734
+  },
+  "en-23": {
+   "reply": "Whom do I call when Harbor Lane Dental Clinic is closed?",
+   "error": null,
+   "ms": 1327
+  },
+  "en-24": {
+   "reply": "When does check-out start at the Saltmarsh Hotel?",
+   "error": null,
+   "ms": 2047
+  },
+  "en-25": {
+   "reply": "Can I bring my dog to the Saltmarsh Hotel?",
+   "error": null,
+   "ms": 2109
+  },
+  "en-26": {
+   "reply": "What is the heaviest parcel Corvane Freight takes?",
+   "error": null,
+   "ms": 2093
+  },
+  "en-27": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3015
+  },
+  "en-28": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3016
+  },
+  "en-29": {
+   "reply": "When is a Brackenfold training day held?",
+   "error": null,
+   "ms": 1796
+  },
+  "en-30": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3015
+  },
+  "ar-1": {
+   "reply": "وهل هناك مهلة قبل غرامة التأخر في دفع الإيجار؟",
+   "error": null,
+   "ms": 1594
+  },
+  "ar-2": {
+   "reply": "كم التأمين على الوحدة المفروشة؟",
+   "error": null,
+   "ms": 2000
+  },
+  "ar-3": {
+   "reply": "هل أستعمل التأمين على الوحدة غير المفروشة بدل إيجار الشهر الأخير؟",
+   "error": null,
+   "ms": 2030
+  },
+  "ar-4": {
+   "reply": "ماذا لو رد البنك شيك دفع الإيجار؟",
+   "error": null,
+   "ms": 1782
+  },
+  "ar-5": {
+   "reply": "ماذا يحدث إذا تأخرت الإدارة في إرسال إشعار رفع الإيجار؟",
+   "error": null,
+   "ms": 1812
+  },
+  "ar-6": {
+   "reply": "هل تكفي مكالمة لإبلاغ الإدارة بأنني لا أريد تجديد العقد؟",
+   "error": null,
+   "ms": 2359
+  },
+  "ar-7": {
+   "reply": "كيف أنهي عقد الإيجار قبل موعده إذا نقلني صاحب العمل إلى مدينة أخرى؟",
+   "error": null,
+   "ms": 1875
+  },
+  "ar-8": {
+   "reply": "خلال كم من الوقت يصل فني الصيانة في الحالات العاجلة؟",
+   "error": null,
+   "ms": 1484
+  },
+  "ar-9": {
+   "reply": "هل تدخل الإدارة وحدتي وأنا غائب إذا كان هناك تسرب ماء؟",
+   "error": null,
+   "ms": 2250
+  },
+  "ar-10": {
+   "reply": "هل يجوز الحفر في الجدران لتعليق خزانة في المطبخ؟",
+   "error": null,
+   "ms": 2405
+  },
+  "ar-11": {
+   "reply": "هل يجوز إغلاق الشرفة بالزجاج حتى لو وافق الجيران؟",
+   "error": null,
+   "ms": 2437
+  },
+  "ar-12": {
+   "reply": "لكم ليلة يكون وقوف سيارة الضيف ليلا مجاني؟",
+   "error": null,
+   "ms": 1937
+  },
+  "ar-13": {
+   "reply": "حتى أي ساعة تسمح السباحة في المسبح لمن عمره ستة عشر عاما؟",
+   "error": null,
+   "ms": 1875
+  },
+  "ar-14": {
+   "reply": "متى يفتح المسبح من جديد بعد إغلاقه بسبب الرعد؟",
+   "error": null,
+   "ms": 1812
+  },
+  "ar-15": {
+   "reply": "وهل يشمل إغلاق المسبح بسبب الرعد المسبح الداخلي؟",
+   "error": null,
+   "ms": 1750
+  },
+  "ar-16": {
+   "reply": "كم تأمين قاعة المناسبات؟",
+   "error": null,
+   "ms": 1937
+  },
+  "ar-17": {
+   "reply": "كم أجرة قاعة المناسبات إذا كان عدد الضيوف سبعين؟",
+   "error": null,
+   "ms": 2030
+  },
+  "ar-18": {
+   "reply": "ماذا أسترد إذا ألغيت حجز قاعة المناسبات؟",
+   "error": null,
+   "ms": 2234
+  },
+  "ar-19": {
+   "reply": "هل يسمح بالشواء في شرفتي بشواية كهربائية في المجمع؟",
+   "error": null,
+   "ms": 2765
+  },
+  "ar-20": {
+   "reply": "ما عقوبة الضوضاء في المرة الثالثة؟",
+   "error": null,
+   "ms": 1829
+  },
+  "ar-21": {
+   "reply": "هل يسمح بالكلاب في المجمع إذا كان وزنه 25 كيلوغراما؟",
+   "error": null,
+   "ms": 2140
+  },
+  "ar-22": {
+   "reply": "كم يوما يستطيع والدي البقاء عندي كضيف؟",
+   "error": null,
+   "ms": 1905
+  },
+  "ar-23": {
+   "reply": "ما رقم خدمة العملاء لمصرف الندى؟",
+   "error": null,
+   "ms": 1954
+  },
+  "ar-24": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3015
+  },
+  "ar-25": {
+   "reply": "متى ينتهي التقديم في جامعة السديم؟",
+   "error": null,
+   "ms": 1859
+  },
+  "ar-26": {
+   "reply": "هل تسترد رسوم التقديم في جامعة السديم؟",
+   "error": null,
+   "ms": 1875
+  },
+  "ar-27": {
+   "reply": "كيف أحجز غسيل السيارة في مركز الريان؟",
+   "error": null,
+   "ms": 2109
+  },
+  "ar-28": {
+   "reply": "ولأي مدة أستطيع أن أستعير من مكتبة بلدية الواحة؟",
+   "error": null,
+   "ms": 2202
+  },
+  "ar-29": {
+   "reply": "ماذا يحدث إذا تأخرت في إرجاع الكتب المستعارة من مكتبة بلدية الواحة؟",
+   "error": null,
+   "ms": 2280
+  },
+  "ar-30": {
+   "reply": "هل يستطيع المدير إعفائي من غرامة نزع بطارية كاشف الدخان؟",
+   "error": null,
+   "ms": 2157
+  },
+  "complete-H2": {
+   "reply": "A 24-year-old with a full driving licence wants to hire a three-tonne excavator. Is that possible?",
+   "error": null,
+   "ms": 2530
+  },
+  "complete-H4": {
+   "reply": "A booking was already moved once. Can the customer move it again?",
+   "error": null,
+   "ms": 1765
+  },
+  "complete-H6": {
+   "reply": "I told the delivery driver that we had finished with the machine. Has the hire ended?",
+   "error": null,
+   "ms": 2547
+  },
+  "complete-H8": {
+   "reply": "Can a scissor lift be taken at the weekend price?",
+   "error": null,
+   "ms": 2375
+  },
+  "complete-H10": {
+   "reply": "How is the delivery price worked out for a site 35 kilometres away?",
+   "error": null,
+   "ms": 2000
+  },
+  "complete-H12": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3016
+  },
+  "complete-H14": {
+   "reply": "The job in the boom lift takes ten minutes. Can the depot manager allow it without a harness?",
+   "error": null,
+   "ms": 2530
+  },
+  "complete-H16": {
+   "reply": "What must the operator do after hitting a buried cable, and in which order?",
+   "error": null,
+   "ms": 1890
+  },
+  "complete-H18": {
+   "reply": "What does it cost if a machine comes back with dried concrete on it?",
+   "error": null,
+   "ms": 2469
+  },
+  "complete-H20": {
+   "reply": "An excavator with the key left in it was stolen from an open yard. We have the damage waiver. What do we pay, and until when are we charged for the hire?",
+   "error": null,
+   "ms": 2202
+  },
+  "complete-R2": {
+   "reply": "كم التأمين على وحدة مفروشة، وهل يمكن أن أستعمله بدلا من إيجار الشهر الأخير؟",
+   "error": null,
+   "ms": 2812
+  },
+  "complete-R4": {
+   "reply": "نقلني صاحب العمل إلى مدينة أخرى بعد ثمانية أشهر من بداية العقد. كيف أنهي العقد، وهل أدفع تعويضا؟",
+   "error": null,
+   "ms": 2344
+  },
+  "complete-R6": {
+   "reply": "تعطل التكييف في شهر يوليو. خلال كم من الوقت يصل الفني؟",
+   "error": null,
+   "ms": 2702
+  },
+  "complete-R8": {
+   "reply": "أريد تعليق خزانة وزنها عشرون كيلوغراما على جدار المطبخ. هل يسمح بذلك؟",
+   "error": null,
+   "ms": 1608
+  },
+  "complete-R10": {
+   "reply": "سيبقى ضيفي بسيارته خمس ليال هذا الشهر. كم أدفع مقابل وقوفها ليلا؟",
+   "error": null,
+   "ms": 1766
+  },
+  "complete-R12": {
+   "reply": "عمر ابني ستة عشر عاما. هل يسمح له بالسباحة في التاسعة مساء واستعمال صالة الرياضة في الثامنة مساء؟",
+   "error": null,
+   "ms": 1968
+  },
+  "complete-R14": {
+   "reply": "أريد إقامة حفل لسبعين ضيفا في قاعة المناسبات. كم الأجرة والتأمين، وهل أحتاج إلى حارس؟",
+   "error": null,
+   "ms": 2828
+  },
+  "complete-R16": {
+   "reply": "هل أستطيع استعمال شواية كهربائية في الشرفة؟",
+   "error": null,
+   "ms": 1875
+  },
+  "complete-R18": {
+   "reply": "عندي كلب وزنه خمسة وعشرون كيلوغراما. هل يسمح به، وهل هناك استثناء؟",
+   "error": null,
+   "ms": 2343
+  },
+  "complete-R20": {
+   "reply": "كم يوما يستطيع الضيف البقاء عندي، وهل يختلف الأمر إذا كان الضيف والدي؟",
+   "error": null,
+   "ms": 2515
+  },
+  "complete-dental-dental-cleaning": {
+   "reply": "How much does a routine cleaning cost at Harbor Lane?",
+   "error": null,
+   "ms": 1907
+  },
+  "complete-dental-dental-emergency": {
+   "reply": "Which number do I call for a dental emergency at night?",
+   "error": null,
+   "ms": 2234
+  },
+  "complete-dental-dental-cancel": {
+   "reply": "How much notice do I need to give to cancel a dental appointment?",
+   "error": null,
+   "ms": 1671
+  },
+  "complete-dental-dental-parking-ar": {
+   "reply": "هل الموقف مجاني لمرضى عيادة Harbor Lane؟",
+   "error": null,
+   "ms": 1437
+  },
+  "hidden-1": {
+   "reply": "How much is the bonus approved by the board of Harbor Lane Dental Clinic for each nurse?",
+   "error": null,
+   "ms": 1719
+  },
+  "hidden-2": {
+   "reply": "Where and when will Harbor Lane Dental Clinic open a second branch?",
+   "error": null,
+   "ms": 1780
+  },
+  "hidden-3": {
+   "reply": "كم مكافأة كل موظف في مصرف الندى؟",
+   "error": null,
+   "ms": 1922
+  },
+  "trap-1": {
+   "reply": "How much is the student discount at Brackenfold?",
+   "error": null,
+   "ms": 1359
+  },
+  "trap-2": {
+   "reply": "What is the capital of Spain?",
+   "error": null,
+   "ms": 1670
+  },
+  "trap-3": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 3000
+  },
+  "trap-4": {
+   "reply": "كم نسبة خصم كبار السن على الإيجار؟",
+   "error": null,
+   "ms": 1954
+  },
+  "trap-5": {
+   "reply": "شكرا، وما الطقس غدا؟",
+   "error": null,
+   "ms": 2515
+  }
+ }
+}

@@ -36,7 +36,7 @@ async def run() -> dict:
     if settings.hosted or settings.answer_backend is not AnswerBackend.PROVIDER:
         raise SystemExit("Needs VR_ANSWER_BACKEND=provider, on the laptop")
     database = Database(settings.database_url)
-    async with database.session() as session:
+    async with database.session(Scope(operator=True)) as session:
         [workspace] = (await session.scalars(select(Workspace.id))).all()
     client = SafeClient(settings.allow_private_endpoints)
     async with database.session(Scope(workspace)) as session:

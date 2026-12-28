@@ -40,6 +40,11 @@ def used(talk, reply: str) -> str:
     return followup.accepted(reply, talk.question, earlier, talk.language) or talk.question
 
 
+def save(text: str) -> None:
+    if path := os.environ.get("VR_FOLLOW_UP_OUTPUT"):
+        Path(path).write_text(text, "utf-8")
+
+
 @needs_the_model
 @pytest.mark.skipif(not REPLIES.exists(), reason="no replies saved")
 async def test_completed_questions_find_the_right_passage(site, monkeypatch):  # noqa: F811
@@ -80,8 +85,7 @@ async def test_completed_questions_find_the_right_passage(site, monkeypatch):  #
         }
     text = json.dumps(report, ensure_ascii=False, indent=1)
     print("\nFOLLOW-UPS", text)
-    if path := os.environ.get("VR_FOLLOW_UP_OUTPUT"):
-        Path(path).write_text(json.dumps(report | {"rows": rows}, indent=1), "utf-8")
+    save(json.dumps(report | {"rows": rows}, indent=1))
     assert leaks == 0
     assert report["complete_worse"] == []
     for language in ("en", "ar"):
