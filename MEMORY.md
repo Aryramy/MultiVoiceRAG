@@ -384,3 +384,18 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Limits:** one model, one run, one connection; invented documents; no answer was written. Reading every reply: the ones that arrived kept the meaning, but "How is it charged then?" lost "over a weekend".
 - **D124 The delay of follow-up questions is accepted (the user, 2026-12-28), changes D121 and D123:** about 2 s more, typical, in chat and voice. The limit is 5 s instead of 3 (`VR_REWRITE_SECONDS`), so that fewer calls end unused. How many that saves was not measured.
   - Seen in a browser with invented data and a scripted model: "Understood as" while the answer arrives and in the saved conversation, in English and Arabic (right to left). Voice was not tried live.
+- **D125 How the translated search is built (D121, part 2; 2026-12-28):** `app/rag/translate.py`, in the same pipeline step as follow-up questions, for text and voice.
+  - Only when the member may open a passage in the other language (`VectorStore.holds_language`); otherwise no call. A follow-up gets one call with a reply of two lines, a first question a call of its own (prompt `translate-1`). Without documents in the other language the follow-up prompt is the measured one, unchanged.
+  - The translation only searches, among passages of its language. The answer model gets the question itself; the chat does not show the translation. What it finds passes the same evidence check and comes first in the places of the other language: at least two, more when the question's own language leaves places free. Still six passages; thresholds unchanged.
+  - Not used: a reply in the wrong language, on several lines, over 600 characters, or with new digits, months or weekdays. An error or 5 s: searched without it. A failed second search refuses, as any failed search does.
+  - Counts as one question for the quota; usage event `translate` for a first question.
+  - **New delay on first questions**, not yet accepted by the user (D124 is about follow-ups).
+- **F041 With a person's translation the search across languages is complete (run 52282762117, no paid call):** invented agreements and maintenance plans, `translated_set.py`, marks written first.
+
+  | Across languages | Without | With | Mark |
+  |---|---|---|---|
+  | One document has it: agreements, plans | 75 of 100, 67 of 160 | 100, 160 | 0.80 |
+  | Many have it, named: agreements, plans | 41 of 80, 49 of 128 | 80, 128 | none |
+  | Follow-up, already completed: agreements | 19 of 40 | 40 | 0.80 |
+
+  Within a language none of 468 was lost (one plan question is missed both ways). Text for the model grows by at most 3.3%. **How well a real model translates is not measured:** `translated_calls.py` holds 383 calls, not made yet.

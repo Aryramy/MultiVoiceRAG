@@ -457,10 +457,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [agreements, plans]
+        group: [agreements, plans, worse]
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
+      VR_VERIFIER_BACKEND: local
+      VR_VERIFIER_MODEL: zeroshot-base
       VR_RAG_EVAL: "1"
       VR_TRANSLATED_OUTPUT: ${{ github.workspace }}
     steps:
@@ -476,7 +478,9 @@ jobs:
           path: models
           key: embedding-models-bge-m3-5617a9f-e5-d128750
       - name: Download the pinned model files if they are not cached
-        run: python -m app.cli fetch-embedding-model
+        run: |
+          python -m app.cli fetch-embedding-model
+          python -m app.cli fetch-verifier-model
       - name: Search with and without a translation
         run: pytest backend/tests/test_translated_search.py -s -q -k "${{ matrix.group }}"
       - uses: actions/upload-artifact@v4
