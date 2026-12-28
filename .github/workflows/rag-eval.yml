@@ -483,6 +483,9 @@ jobs:
           python -m app.cli fetch-verifier-model
       - name: Search with and without a translation
         run: pytest backend/tests/test_translated_search.py -s -q -k "${{ matrix.group }}"
+      - name: What each search found
+        if: always()
+        run: pytest backend/tests/bench_translated.py -q -k "raw and ${{ matrix.group }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
