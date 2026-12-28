@@ -135,7 +135,7 @@ class Settings(BaseSettings):
     answer_seconds: float = Field(default=90, gt=0)
     answer_idle_seconds: float = Field(default=30, gt=0)
     # Making a follow-up question complete. After that the question is used as it was asked.
-    rewrite_seconds: float = Field(default=3, gt=0)
+    rewrite_seconds: float = Field(default=5, gt=0)
     # One check of a written answer by a language model, its second try included.
     check_seconds: float = Field(default=20, gt=0)
 

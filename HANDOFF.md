@@ -9,7 +9,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - **The search test for table rows and the fix for cut-off answers (B014) are merged** (pull request 21). The right row was found for all 135 questions, on one invented document (F037)
 - **The laptop workspace is up to date (2026-12-27):** backed up, migration 0010, reindexed for D120. 3 documents, 65 pages, 292 passages. The app runs from `main` with real models
 - **Search among similar documents is merged** (pull request 25, D120, F039); pull request 23 went in with it
-- **Built and measured, not merged: follow-up questions, part 1** (branch `follow-up-questions`, D121, D123, F040). The right passage is found for 56 of 60, was 33; the delay is 2.0 s typical against a mark of 1 s. Needs migration 0011, which the laptop does not have yet. Part 2 (the other language) is not started
+- **Built and measured, not merged: follow-up questions, part 1** (branch `follow-up-questions`, D121, D123, F040). The right passage is found for 56 of 60, was 33; the delay is 2.0 s typical against a mark of 1 s, accepted, with a limit of 5 s (D124). Needs migration 0011, which the laptop does not have yet. Part 2 (the other language) is not started
 - **F030 is merged** (pull request 19): false sentences across languages, D109 to D117
 - **New:** an admin may choose `gemini-3.8-flash` to check written answers (D115). Off until chosen. Needs migration 0010 (done on the laptop)
 - **Unchanged:** the local check with its frozen values (D084) for spoken answers, strict workspaces and everyone who chooses nothing. The strict stop, six passages, prompt `answer-3`
@@ -40,7 +40,7 @@ Accepted too: two more wrong sentences could pass the local check (4 of 49, was 
 
 ## Not tested
 - Answers from the laptop's documents since the new search
-- Whole answers to follow-up questions with a real model, in chat and voice; the new line on the screen in a browser
+- Whole answers to follow-up questions with a real model, in chat and voice
 - `Qwen3.5-4B` on a GPU. On a CPU it misses the marks (D116), so strict workspaces have no better check yet
 - No native Arabic reader has checked the labels, or the new Arabic texts on the settings screen
 - A live question in one language about a document in the other, with the real search model and the judge
@@ -50,13 +50,13 @@ Accepted too: two more wrong sentences could pass the local check (4 of 49, was 
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- Whether 2 s more for a follow-up question is accepted, in chat and in voice, and a limit of 5 s instead of 3 s
+- Opening and merging the pull request for `follow-up-questions`
 - Set the laptop workspace's daily question limit back to 200, any time after 03:00 Doha time on 2026-12-25 (it is 500 for testing)
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key when the measurements are done
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-After the user's decision on the delay: the pull request for `follow-up-questions`. After its merge: back up, `alembic upgrade head` and rebuild the website on the laptop. Then part 2. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
+Open the pull request for `follow-up-questions` (ask first). After its merge: back up, `alembic upgrade head` and rebuild the website on the laptop. Then part 2. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
