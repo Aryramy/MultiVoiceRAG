@@ -4,42 +4,45 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **The user set a finish plan of four milestones** (`TASKS.md`, "Finish plan"): ready-made tools instead of hand-made rules, a stop for approval after each. Phase 7 (deployment) stays on hold
-- **Milestone 1 is built, measured and accepted (D128),** on branch `name-the-document` with a pull request open: one language model checks every answer, written and spoken (D127, F045). The user merges
-- `main` was `aa8a352` when it was opened. Phases 1 to 6, tables (F032 to F039), follow-ups and the translated search (D121 to D126) are merged
-- **The laptop's app still runs the old code from `main`.** After an update and restart, an admin must choose the checking model in the chat settings, or every question is refused
-- **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks
+- **The user set a finish plan of four milestones** (`TASKS.md`, "Finish plan"): a stop for approval after each. Phase 7 (deployment) stays on hold
+- **Milestone 1 is merged** (pull request 28, `main` is `5febc29`): one language model checks every answer, written and spoken (D127, D128)
+- **Milestone 2 (Docling) is dropped** (F047, D129): today's PDF and Word reader stays
+- **Milestone 3 is run, on branch `milestone-3`, not pushed.** It adds only tests and notes. It waits for the user's approval
+- **The laptop's app runs the merged code,** with `gemini-3.8-flash` chosen to answer and to check
+- **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks (F046)
 - **Rule:** `AGENTS.md`, open source only
 
-## Milestone 1 against its marks (tuning sentences, 1.22 of 3 dollars)
-| | `gemini-3.8-flash` | Mark | |
-|---|---|---|---|
-| False let through, each pair of languages | 0 of 833 | 2% | met |
-| True blocked, each pair | 1 of 674 | 10% | met |
-| Attacks let through | 0 of 48 | 0 | met |
-| Delay of a written answer, 95% | 4.8 s | 2.5 s | missed, accepted |
-| `gemini-3.5-flash-lite` | 9 of 48 attacks | 0 | dropped |
-| `Qwen3.5-4B`, within a language | 9.3% false English, 3 of 26 attacks | 2%, 0 | **missed**, strict stays refused (F046) |
+## Milestone 3 (F048, F049)
+| | Result | |
+|---|---|---|
+| Tests, lint, website and voice on `main`, GitHub Actions | 1,296 passed, 30 skipped | met |
+| `rag-eval` on `main` | 36 of 36 held-out questions found | met |
+| 36 new sentences, as whole answers | 0 of 18 false let through, 0 of 18 true blocked | met |
+| The same, one sentence a call | 0 of 18, 1 of 18 | met |
+| Strict workspace | no outside call, refusals in both languages | met |
+| Live chat, English and Arabic | 6 of 6 right | met |
+| Live voice, Arabic | 6 of 6 heard and right | met |
+| Live voice, English | 3 of 6 right, 3 misheard and refused | **weak** |
+| Time to the first spoken answer | typical 9.8 s, 17.4 s at 95% | recorded, not tuned |
 
 ## Not tested
-- The new check in the running app, in chat or voice, with real models together
-- Named documents and table rows one sentence a call, as voice sends its first; table rows across languages
-- The website build after the text changes (lint, types and tests pass)
+- A real person's voice in English: is the mishearing of F049 the synthetic voice, the way to the room, or the model? Gaps in the sound were in the recording, perhaps only there
+- Tables in a PDF in the live app (the live check used a text file)
 - No native Arabic reader has checked the labels or the new Arabic refusals
-- Whole answers and live voice with follow-up questions or the translated search; questions about tables with the real search and answer models together
 - Real Arabic documents with tables; tables in scanned pages; a real Word file with paragraph cutting
 - The client role in a browser; phone width of the chat, documents, assistant and operator pages
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- The merge of Milestone 1, and the decision on Docling (F047)
-- In Milestone 4, a yes to deleting what the change left unused: `adapters/verifiers.py`, `adapters/verifier_models.py`, the `fetch-verifier-model` command, the `VR_VERIFIER_*` settings, `test_verifiers.py`, `test_verifier_wiring.py`, `test_verifier_cost.py`, `bench_local.py`, `answer_diagnostics.py`, the `verifier-benchmark` job
+- Approval of Milestone 3, and of its push and pull request
+- In Milestone 4, a yes to deleting what Milestone 1 left unused: `adapters/verifiers.py`, `adapters/verifier_models.py`, the `fetch-verifier-model` command, the `VR_VERIFIER_*` settings, `test_verifiers.py`, `test_verifier_wiring.py`, `test_verifier_cost.py`, `bench_local.py`, `answer_diagnostics.py`, the `verifier-benchmark` job; and the local branch `docling-license-check`
+- Whether to delete `lantern-agreement-test.txt` and the test conversations from the laptop's workspace
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key when the measurements are done
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-1. Check on GitHub that the Milestone 1 pull request is merged. Do not run `only=instruct` again, and do not tune the judge
-2. Milestone 2 (Docling) stopped at the license check (F047): `torch` contains Intel's closed math library, `tesserocr` an LGPL library. Nothing was installed. Ask the user: go on to Milestone 3 with today's reader, or a written exception in `AGENTS.md` and the test of Docling
+1. With the user's approval, push `milestone-3` and open its pull request. Do not tune the judge, and do not run `only=instruct` or the regression set again
+2. Milestone 4: the clean-up above, the question limit back to 200 a day (the laptop's workspace has 500), the last notes, all checks green, and a stop for the merge
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

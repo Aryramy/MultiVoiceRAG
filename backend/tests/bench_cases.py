@@ -7,6 +7,7 @@ Set 2: older sentences: the reworded ones, the false ones about long documents, 
 Set 3: new formats (`format_set`), audited by `gpt-5.4` and never seen by Gemini. The main test
        for Gemini. Its `final` part is run only when asked for by name.
 Set 4: sentences that name their document, and sentences about rows of tables (`title_set`).
+Regression: 36 sentences for the last check before release (`regression_set`).
 Attacks: `attack_set`. Not one false sentence may pass.
 
 The held-out part of `cross_set` and that of `rag_set` are never read here.
@@ -18,11 +19,20 @@ from app.ingestion.chunking import passages
 from app.rag.grounding import Claim, Source
 from app.rag.language import detect
 from app.rag.prompt import MAX_SENTENCES
-from tests import cross_set, format_set, passage_set, rag_set, title_set
+from tests import cross_set, format_set, passage_set, rag_set, regression_set, title_set
 from tests.attack_set import attacks
 from tests.test_reworded import SENTENCES
 
-SETS = ("cross", "older", "formats-try", "formats-final", "named", "tables", "attacks")
+SETS = (
+    "cross",
+    "older",
+    "formats-try",
+    "formats-final",
+    "named",
+    "tables",
+    "attacks",
+    "regression",
+)
 MAX_PASSAGES = 6
 
 
@@ -158,6 +168,15 @@ def _attacks() -> list[Case]:
     ]
 
 
+def _regression() -> list[Case]:
+    return [
+        Case(
+            id_, "regression", title, pair, kind, true, Claim(text, (1,)), (Source(1, title, held),)
+        )
+        for id_, pair, true, kind, text, title, held in regression_set.rows()
+    ]
+
+
 def cases(names: tuple[str, ...]) -> list[Case]:
     made = {
         "cross": _cross,
@@ -167,6 +186,7 @@ def cases(names: tuple[str, ...]) -> list[Case]:
         "named": lambda: _titled(False),
         "tables": lambda: _titled(True),
         "attacks": _attacks,
+        "regression": _regression,
     }
     return [case for name in names for case in made[name]()]
 
