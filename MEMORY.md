@@ -512,3 +512,4 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **A wrong count:** the Arabic answer named the right four items and called them three. Nothing checks this in standard mode.
   - **Delay:** two calls of the router were timed, 2.3 and 2.7 s; the whole answers took 6.4 and 5.0 s.
   - Not tried: voice, a document over the limit, a wrong choice of document. Nothing was tuned after it.
+- **D134 After the live check (the user, 2026-12-29):** the router's limit is 6 s instead of 5 (`VR_REWRITE_SECONDS`), a precaution: the two calls that were timed took 2.3 and 2.7 s, so a timeout is not shown to be the cause of F053. The API now prints the app's own log lines at INFO, the router's choice and time among them. An answer from an ordinary search may no longer present a list as complete; tested as text in the prompt, not with a real model. Wrong counts (F053) wait for v1.1 pull request 2.

@@ -79,11 +79,17 @@ meets the condition.
 """
 
 
+FOUND = """\
+10. The passages are only the closest parts of the documents. When you list items from them, word \
+the list as what these passages show, and never present it as complete.
+"""
+
+
 class Reading(Enum):
     """What the passages are to the question."""
 
     # The closest ones of a search.
-    FOUND = ""
+    FOUND = FOUND
     # Some of a document that the question needs all of.
     PART = PART
     # All of it.

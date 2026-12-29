@@ -232,7 +232,7 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] 5. Standard mode as the v1 default, strict mode kept for v2 (D132), and the answer in the first sentence. Merged (pull request 32, `52a4519`)
 
 ## v1.1: questions about whole documents
-- [ ] Pull request 1: router before the search, documents given whole or searched wider, answers that say nothing meets a condition (D133). Built and tested with scripted replies on branch `v1-1-smart-routing`; live check done (F053): a list can still be incomplete without saying so when the router is not used, and a count can be wrong; open: the merge
+- [x] Pull request 1: router before the search, documents given whole or searched wider, answers that say nothing meets a condition (D133). Tested with scripted replies; live check done (F053): a list can still be incomplete without saying so when the router is not used, and a count can be wrong. Pull request 33, its merge approved (D134)
 - [ ] Pull request 2, after that merge: Excel and CSV
 
 ## v2: do not build now

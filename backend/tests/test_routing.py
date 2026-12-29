@@ -171,7 +171,8 @@ def test_only_a_complete_document_lets_the_model_say_what_it_does_not_hold(langu
     assert "nothing in them meets its condition" in said[Reading.WHOLE]
     assert "nothing in them meets its condition" not in said[Reading.FOUND] + said[Reading.PART]
     assert "Never say that a list is complete" in said[Reading.PART]
-    assert said[Reading.WHOLE].startswith(said[Reading.FOUND])
+    assert "never present it as complete" in said[Reading.FOUND]
+    assert "never present it as complete" not in said[Reading.WHOLE]
     assert "{" not in "".join(said.values())
 
 

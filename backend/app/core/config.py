@@ -131,7 +131,7 @@ class Settings(BaseSettings):
     answer_seconds: float = Field(default=90, gt=0)
     answer_idle_seconds: float = Field(default=30, gt=0)
     # Deciding how to read a question (app.rag.router). After that it is searched as it was asked.
-    rewrite_seconds: float = Field(default=5, gt=0)
+    rewrite_seconds: float = Field(default=6, gt=0)
     # Documents up to this long are given whole to a question that needs all of them. Lower it for
     # a model on an own server that takes less text at once. 0: never.
     full_doc_chars: int = Field(default=45_000, ge=0)

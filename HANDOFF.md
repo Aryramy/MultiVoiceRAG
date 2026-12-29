@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **v1.1, pull request 1 of 2, is built on branch `v1-1-smart-routing`, with a pull request open, not merged (D133).** One short call before the search makes the question complete, names its documents and decides whether they must be read whole. Up to 45,000 characters are given whole, otherwise up to 18 passages. Six live questions (F053): the follow-up works, but **one list came out incomplete without saying so, and one Arabic count was wrong**
+- **v1.1, pull request 1 of 2, is pull request 33 (D133, D134); the user approved its merge once its checks are green.** One short call before the search makes the question complete, names its documents and decides whether they must be read whole. Up to 45,000 characters are given whole, otherwise up to 18 passages. Six live questions (F053): the follow-up works, but **one list came out incomplete without saying so, and one Arabic count was wrong**
 - v1 answers in standard mode (D132, pull request 32, `main` is `52a4519`; 31 is closed). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - Milestones 1 and 3 are merged (pull requests 28 and 29); Milestone 2 (Docling) is dropped (F047, D129)
 - Milestone 4 removed the old local check (D131), and brought the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
@@ -38,13 +38,12 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- The merge of `v1-1-smart-routing`, once its checks are green. Whether an answer from an ordinary search should say that a list may be incomplete (F053)
 - The worktree `zen-engelbart-55427e` belongs to a session that waits for an answer; leave it alone
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-After the merge: v1.1 pull request 2, Excel and CSV, with a plan first. Do not tune the judge, the voice delay or the search
+v1.1 pull request 2, Excel and CSV, with a plan first. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
