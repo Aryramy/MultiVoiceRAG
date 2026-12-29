@@ -427,3 +427,4 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Cause of the rest:** words with two meanings and nothing in the question to tell which: "المنبه" (horn, alarm), "المولد" (alternator, generator). Three questions across languages were found without a translation and are lost with it.
   - **Delay of a first question:** typical 2.0 s, 95% 2.6 s.
   - The prompt was not changed again: with every try the sets say less.
+- **D126 The translated search is accepted as measured (the user, 2026-12-29):** with the missed mark of F043 (30 of 40) and about 2 s more on first questions, in chat and voice, only when the member may open documents in both languages. The mark stays 0.80; `test_translated_search.py` lists the gap and fails under 0.70 there. Not tried yet: whole answers and live voice with it.

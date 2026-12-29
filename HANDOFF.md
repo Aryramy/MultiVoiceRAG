@@ -56,7 +56,7 @@ Accepted too: two more wrong sentences could pass the local check (4 of 49, was 
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-D121 part 2 is built on branch `translated-search` (D125) and measured twice with a real model (F042, F043): 151 of 170 across languages, one of six marks missed (30 of 40). Next, the user's decision on that and on the delay of first questions (2.0 s typical, only with documents in both languages). Then the pull request; after it the known gap goes into `test_translated_search.py`, as D120 did. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
+D121 part 2 is on branch `translated-search` (D125, F043) and accepted by the user with its delay and one missed mark (D126). Next: its pull request; after the merge, restart the laptop's app from `main` (no migration, no reindex, no website change). Then propose the fix for the local check blocking correct sentences that name the document. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

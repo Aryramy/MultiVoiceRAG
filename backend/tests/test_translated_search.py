@@ -45,6 +45,9 @@ from tests.translated_calls import PROMPTS, TURN, requests
 from tests.translated_set import AGREEMENTS, ASKED, BY_ID, PLANS
 
 ACROSS = 0.80
+# Below the mark with a real model's translations, and known to be: 30 of 40, accepted by the owner
+# (D126, F043). The mark stays 0.80. This number only notices if it gets worse.
+KNOWN_GAPS = {(PLANS, "own ar->en"): 0.70}
 REPLIES = Path(
     os.environ.get("VR_TRANSLATED_REPLIES")
     or Path(__file__).with_name(f"translated_replies_{TURN + 1}.json")
@@ -134,7 +137,10 @@ async def test_a_translated_question_finds_the_other_language(group, own_databas
         for name, c in tally.items()
         if "->" in name
         and "named" not in name
-        and (c["ideal"] / c["n"] < ACROSS or (c["asked"] and c["used"] / c["asked"] < ACROSS))
+        and (
+            c["ideal"] / c["n"] < ACROSS
+            or (c["asked"] and c["used"] / c["asked"] < KNOWN_GAPS.get((group, name), ACROSS))
+        )
     ]
     assert not below
     assert not [i for i in lost + used_lost if "->" not in BY_ID[i].direction]
