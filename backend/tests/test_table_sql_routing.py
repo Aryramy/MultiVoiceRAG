@@ -240,7 +240,9 @@ async def test_a_failed_query_is_mended_once(site):  # noqa: F811
     model.ask(BELOW, 'SELECT "Prise" FROM "Services"', BELOW_SQL)
     await ask(site.boss, site, BELOW)
     assert len(model.told) == 2 and "Matching rows: 2." in model.given.user
-    assert "no such column: Prise" in model.told[1] and "<failed_query>" in model.told[1]
+    # SQLite writes the name with or without quotes, depending on its version.
+    assert "<error>no such column: Prise</error>" in model.told[1].replace('"', "")
+    assert "<failed_query>" in model.told[1]
     assert "<failed_query>" not in model.told[0]
 
 

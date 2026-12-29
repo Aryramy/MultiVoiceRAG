@@ -90,7 +90,9 @@ def _query(
     except sqlite3.OperationalError as error:
         if str(error) == "interrupted":
             raise QueryFailed("timeout") from None
-        raise QueryFailed("failed", str(error)) from None
+        # Newer versions of SQLite add advice to an unknown column: "should this be a string
+        # literal in single-quotes?". A model that takes it gets the misspelt name on every row.
+        raise QueryFailed("failed", str(error).split(" - should this be ")[0]) from None
     except sqlite3.DatabaseError:
         # "not authorized", or a value over the limit.
         raise QueryFailed("blocked") from None

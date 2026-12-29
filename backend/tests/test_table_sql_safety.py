@@ -237,7 +237,9 @@ async def test_a_misspelt_column_is_an_error_and_not_a_text(made):
     statement = checked('SELECT "Prise" FROM "Services"', TABLES)
     with pytest.raises(Rejected, match="failed") as error:
         await table_sql.run(made[0] / "xlsx.sqlite", made[1]["xlsx"], statement)
-    assert error.value.again and "Prise" in error.value.detail
+    assert error.value.again
+    # Without the advice of newer versions to make it a text.
+    assert error.value.detail.replace('"', "") == "no such column: Prise"
 
 
 # How many rows
