@@ -228,7 +228,7 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] 1. One model checks every answer, language rules removed (D127). Measured (F045, F046), the delay accepted (D128), merged (pull request 28)
 - [x] 2. IBM Docling: **dropped** by the user after the license check (F047, D129). Today's reader stays, no `section_heading` in v1
 - [x] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end (F048, F049), approved and merged (D130, pull request 29); the user's own English voice was heard correctly (F050)
-- [ ] 4. Clean-up of the unused local check (D131), question limit back to 200, repository check (F051), final notes, approved. Open: the merge
+- [x] 4. Clean-up of the unused local check (D131), question limit back to 200, repository check (F051), final notes; merged (pull request 30, `9f8adc7`). v1 engineering is complete; Phase 7 is on hold
 
 ## v2: do not build now
 OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector.

@@ -38,6 +38,14 @@ COMPLETE = "How much does parking at the Northwind clinic cost per hour?"
 PARKING = "Parking at the Northwind clinic costs 5 dollars per hour [1]."
 
 
+def shown(reply) -> str:
+    """Every text and document title a member is shown, without the random IDs, which can hold
+    any digits."""
+    texts = [data["text"] for _, data in reply.events if "text" in data]
+    titles = [c["title"] for sentence in reply.sentences for c in sentence["citations"]]
+    return "\n".join(texts + titles)
+
+
 class Rewriting(Scripted):
     """Rewrites every follow-up question to one prepared text, or fails."""
 
@@ -191,15 +199,17 @@ async def test_a_greeting_and_a_question_over_the_quota_cost_no_call(site):  # n
 async def test_a_complete_question_opens_no_hidden_document(site):  # noqa: F811
     secret = "What bonus did the Northwind board approve for the night shift?"
     documents = ((HOURS, "public"), (SECRET, "admin_only"))
-    await with_first_question(site, secret, *documents)
+    model, _ = await with_first_question(site, secret, *documents)
+    # It would pass the check if the member's passages held it.
+    model.pieces = [SECRET.replace(".", " [1].")]
     client_member = await site.world.join(site.boss, site.workspace_id, "client")
     first = await ask(
         client_member, site, "What did the Northwind board approve for the night shift?"
     )
     reply = await ask(client_member, site, "What bonus?", first.conversation)
     assert ("understood", {"text": secret}) in reply.events
-    assert "9000" not in json.dumps(reply.events)
-    assert all("9000" not in str(sentence) for sentence in reply.sentences)
+    # The number and the title of the hidden document.
+    assert "9000" not in shown(reply) and "doc-1.txt" not in shown(reply)
 
 
 async def test_the_words_are_never_logged_and_the_call_is_counted(site, caplog):  # noqa: F811
