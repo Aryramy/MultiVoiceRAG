@@ -3,7 +3,8 @@
 The search compares meaning across languages, but among documents that look alike the ones in the
 question's own language win. A question in the document's language finds its passage. So when the
 member may open documents in the other language, the workspace's answer model also translates the
-question: in the same call that completes a follow-up question, or in one of its own.
+question. Since D133 app.rag.router asks for it, in one call with the rest. The checks here are the
+same; the prompt here is the one the measurements of F042 and F043 were made with.
 
 The translation only searches. The answer model is given the question itself, and what the
 translation finds must pass the same evidence check, by the same limits. A translation that fails

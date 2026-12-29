@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -39,6 +40,9 @@ from app.voice.speech import build_voices
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    # The app's own lines, such as the router's choice and its time: ids, counts and codes only.
+    logging.basicConfig(format="%(asctime)s %(message)s")
+    logging.getLogger("app").setLevel(logging.INFO)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_url)
     files = build_files(settings)
@@ -51,7 +55,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     embedder = build_embedder(settings)
     answers = build_answer_models(settings, box, http)
     judges = build_judges(settings, box, http)
-    pipeline = Pipeline(database, vectors, embedder, answers, judges)
+    pipeline = Pipeline(
+        database, vectors, embedder, answers, judges, full_doc_chars=settings.full_doc_chars
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

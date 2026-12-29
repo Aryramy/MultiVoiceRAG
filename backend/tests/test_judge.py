@@ -131,7 +131,7 @@ async def test_a_judged_answer_is_sent_and_recorded(site):  # noqa: F811
     assert judge.sources == [[1]]
     async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
         kinds = (await session.scalars(select(UsageEvent.kind))).all()
-    assert sorted(kinds) == ["answer", "check", "question"]
+    assert sorted(kinds) == ["answer", "check", "question", "route"]
 
 
 async def test_the_first_sentence_turned_down_stops_the_answer(site):  # noqa: F811

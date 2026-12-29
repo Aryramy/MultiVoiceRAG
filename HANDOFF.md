@@ -4,13 +4,12 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **v1 answers in standard mode (D132), on branch `standard-mode`, not merged yet.** The answer model's own sentences are sent with their citations, for text and voice. No second model checks them, so a wrong sentence can be sent. Strict mode, with the judge of Milestone 1 untouched, is built and waits for v2 policy controls: `VR_VERIFICATION_MODE=strict`
-- The prompt (`answer-4`) asks for the answer in the first sentence, then the conditions
-- Milestone 4 is merged (pull request 30, `main` is `9f8adc7`). The branch also holds the fix of pull request 31 (a test that failed when a random ID held `9000`), so 31 can be closed once it is merged
+- **v1.1, pull request 1 of 2, is pull request 33 (D133, D134); the user approved its merge once its checks are green.** One short call before the search makes the question complete, names its documents and decides whether they must be read whole. Up to 45,000 characters are given whole, otherwise up to 18 passages. Six live questions (F053): the follow-up works, but **one list came out incomplete without saying so, and one Arabic count was wrong**
+- v1 answers in standard mode (D132, pull request 32, `main` is `52a4519`; 31 is closed). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - Milestones 1 and 3 are merged (pull requests 28 and 29); Milestone 2 (Docling) is dropped (F047, D129)
 - Milestone 4 removed the old local check (D131), and brought the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run on the laptop, on `standard-mode`: 946 backend tests passed, 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, 9 tests and build pass. One live question in the browser in standard mode: complete, the value in the first sentence, 4 sources (2026-12-29)
+- Last full run on the laptop, on `v1-1-smart-routing`: 974 backend tests passed (one of them after its expected list of usage events was updated), 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, tests and build pass (2026-12-29)
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -27,6 +26,8 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 | Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
+- The router beyond six live questions: how often it is not used or chooses wrongly, long documents, voice
+- Why one list came out incomplete (F053)
 - Standard mode beyond its tests and one live question: how often it is wrong, planted instructions, Arabic, real voice and its delay
 - The cause of the answer that stopped after one sentence (F052): it did not repeat
 - English voice beyond the user's own few questions: other speakers and accents
@@ -37,13 +38,12 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- Approval to push `standard-mode` and open its pull request, then the merge
 - The worktree `zen-engelbart-55427e` belongs to a session that waits for an answer; leave it alone
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-Push `standard-mode` and open its pull request once the user approves. Then nothing until the user starts Phase 7. Do not tune the judge, the voice delay or the search
+v1.1 pull request 2, Excel and CSV, with a plan first. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

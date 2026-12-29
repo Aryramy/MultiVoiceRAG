@@ -130,8 +130,11 @@ class Settings(BaseSettings):
     # One answer: the whole stream, and the longest wait for its next part.
     answer_seconds: float = Field(default=90, gt=0)
     answer_idle_seconds: float = Field(default=30, gt=0)
-    # Making a follow-up question complete. After that the question is used as it was asked.
-    rewrite_seconds: float = Field(default=5, gt=0)
+    # Deciding how to read a question (app.rag.router). After that it is searched as it was asked.
+    rewrite_seconds: float = Field(default=6, gt=0)
+    # Documents up to this long are given whole to a question that needs all of them. Lower it for
+    # a model on an own server that takes less text at once. 0: never.
+    full_doc_chars: int = Field(default=45_000, ge=0)
     verification_mode: VerificationMode = VerificationMode.STANDARD
     # Strict mode only: one check of an answer by the judge, its second try included.
     check_seconds: float = Field(default=20, gt=0)

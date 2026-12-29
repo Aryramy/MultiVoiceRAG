@@ -16,10 +16,12 @@ from app.db.models import Citation, Conversation, Message, MessageRole
 from app.db.session import Database, Scope
 from app.rag.language import detect
 from app.rag.pipeline import Asker, Fixed, Refused, SentenceOut, Stopped, Understood
+from app.rag.router import Turn
 
 TITLE_CHARS = 80
-# Read back for a follow-up question. More than are used, because greetings do not count.
-EARLIER_READ = 10
+# Messages read back for a follow-up question, answers included. More than are used, because
+# greetings do not count.
+EARLIER_READ = 20
 
 Part = Fixed | SentenceOut | Refused | Stopped
 
@@ -28,7 +30,7 @@ Part = Fixed | SentenceOut | Refused | Stopped
 class Asked:
     conversation_id: uuid.UUID
     # The member's earlier questions in this conversation, oldest first.
-    earlier: tuple[str, ...]
+    earlier: tuple[Turn, ...]
 
 
 class ConversationNotFound(Exception):
@@ -53,24 +55,42 @@ async def own_conversation(
     return conversation
 
 
+async def _earlier(session: AsyncSession, conversation_id: uuid.UUID) -> tuple[Turn, ...]:
+    """The last questions with the documents their answers cited. Never an answer's text."""
+    messages = (
+        await session.execute(
+            select(Message.id, Message.role, Message.text)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.desc(), Message.role)
+            .limit(EARLIER_READ)
+        )
+    ).all()[::-1]
+    cited: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for message_id, document_id in await session.execute(
+        select(Citation.message_id, Citation.document_id)
+        .where(Citation.message_id.in_([m.id for m in messages]))
+        .order_by(Citation.marker)
+    ):
+        cited.setdefault(message_id, []).append(document_id)
+    turns: list[Turn] = []
+    for message in messages:
+        if message.role == MessageRole.USER.value:
+            turns.append(Turn(message.text))
+        elif turns:
+            found = (*turns[-1].documents, *cited.get(message.id, ()))
+            turns[-1] = Turn(turns[-1].question, tuple(dict.fromkeys(found)))
+    return tuple(turns)
+
+
 async def add_question(
     session: AsyncSession, asker: Asker, question: str, conversation_id: uuid.UUID | None
 ) -> Asked:
     """Saves the question. Commits: no transaction stays open while the answer is written."""
-    earlier: list[str] = []
+    earlier: tuple[Turn, ...] = ()
     if conversation_id is not None:
         conversation = await own_conversation(session, asker.user_id, conversation_id)
         conversation.updated_at = datetime.now(UTC)
-        found = await session.scalars(
-            select(Message.text)
-            .where(
-                Message.conversation_id == conversation.id,
-                Message.role == MessageRole.USER.value,
-            )
-            .order_by(Message.created_at.desc())
-            .limit(EARLIER_READ)
-        )
-        earlier = list(found)[::-1]
+        earlier = await _earlier(session, conversation.id)
     else:
         conversation = Conversation(id=uuid.uuid4(), user_id=asker.user_id, title=_title(question))
         session.add(conversation)
@@ -83,7 +103,7 @@ async def add_question(
             source=asker.source,
         )
     )
-    asked = Asked(conversation.id, tuple(earlier))
+    asked = Asked(conversation.id, earlier)
     await session.commit()
     return asked
 

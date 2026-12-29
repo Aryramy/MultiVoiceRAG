@@ -4,13 +4,16 @@ Order. `VR_VERIFICATION_MODE` decides about step 7 alone; no setting can skip an
 1. greeting check: a greeting, thanks or goodbye gets a fixed reply, with no search;
 2. quota, answer model and data rules. In strict mode also the model that checks answers:
    without one, nothing is answered;
-3. for a follow-up question: the workspace's model makes it complete from the member's own earlier
-   questions (app.rag.followup). If that fails, the question is used as it was asked. When the
-   member may open documents in the other language, it also translates any question for them
-   (app.rag.translate);
+3. the workspace's model says what the question asks for (app.rag.router): the question made
+   complete from the member's own earlier ones, its translation when the member may open documents
+   in the other language, which documents it is about, and whether it needs all of them. If that
+   fails, the question is searched as it was asked;
 4. search: dense and keyword, limited to what this member may open, and once more with the
-   translation in the documents of its language;
-5. evidence check: no passage close enough means a refusal, before an answer is written;
+   translation in the documents of its language. First in the documents the question is about,
+   then in all. A question that needs whole documents gets them instead, when they are short
+   enough, and otherwise more passages of them;
+5. evidence check: no passage close enough means a refusal, before an answer is written. Not for a
+   document given whole: how close its passages are says nothing about a question on all of it;
 6. generation by the workspace's model, from the passages only;
 7. strict mode only, the sentence check: citations by code, support by the judge the workspace
    chose. A written answer is checked whole, in one call. Of a spoken one the first sentence is
@@ -40,21 +43,42 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder, current_space
-from app.adapters.vector_store import VectorStore
-from app.db.models import ChatSettings, Document, Membership, Preset, Provider, Role, UsageEvent
+from app.adapters.vector_store import Hit, VectorStore
+from app.db.models import (
+    ChatSettings,
+    Chunk,
+    Document,
+    Membership,
+    Preset,
+    Provider,
+    Role,
+    UsageEvent,
+)
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
-from app.rag import evidence, followup, replies, translate
+from app.rag import evidence, followup, replies, router
 from app.rag.check import Verdict, citation_problem, citations, only_given, without_marks
+from app.rag.evidence import SEARCH_LIMIT
 from app.rag.greetings import greeting_kind
 from app.rag.grounding import Claim
 from app.rag.grounding import Source as Proof
 from app.rag.judges import Judge, Judges
 from app.rag.language import detect, other
 from app.rag.models import AnswerModel, AnswerModels, AnswerRequest
-from app.rag.prompt import MAX_SENTENCES, NO_ANSWER, Source, system_text, user_text
-from app.rag.search import find
+from app.rag.prompt import (
+    MAX_LIST_OUTPUT_TOKENS,
+    MAX_LIST_SENTENCES,
+    MAX_OUTPUT_TOKENS,
+    MAX_SENTENCES,
+    NO_ANSWER,
+    Reading,
+    Source,
+    system_text,
+    user_text,
+)
+from app.rag.router import Plan, Turn
+from app.rag.search import find, listing, read_whole
 from app.rag.sentences import SentenceBuffer
 
 log = logging.getLogger(__name__)
@@ -159,6 +183,8 @@ class _Ready:
     # None in standard mode.
     judge: Judge | None
     together: tuple[int, int]
+    # The sentences an answer may have.
+    most: int = MAX_SENTENCES
 
 
 class Pipeline:
@@ -169,6 +195,7 @@ class Pipeline:
         embedder: Embedder,
         answers: AnswerModels,
         judges: Judges | None,
+        full_doc_chars: int = 45_000,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -178,9 +205,10 @@ class Pipeline:
         )
         # None: standard mode, no second check.
         self.judges = judges
+        self.full_doc_chars = full_doc_chars
 
     async def answer(
-        self, asker: Asker, question: str, earlier: Sequence[str] = ()
+        self, asker: Asker, question: str, earlier: Sequence[Turn] = ()
     ) -> AsyncIterator[Event]:
         """`earlier`: the member's questions before this one in the conversation, oldest first."""
         question = question.strip()
@@ -197,13 +225,11 @@ class Pipeline:
 
         prepared = await self._allow(asker, language)
         if isinstance(prepared, _Allowed):
-            complete, translated = await self._reword(
-                asker, prepared, question, list(earlier), language
-            )
-            if complete is not None:
-                question = complete
-                yield Understood(complete)
-            prepared = await self._prepare(asker, prepared, question, language, translated)
+            plan = await self._route(asker, prepared, question, earlier, language)
+            if plan.complete is not None:
+                question = plan.complete
+                yield Understood(question)
+            prepared = await self._prepare(asker, prepared, question, language, plan)
         if isinstance(prepared, Refused):
             log.info("Refused: %s %s", asker.workspace_id, prepared.code)
             yield prepared
@@ -225,7 +251,7 @@ class Pipeline:
                     return
                 sent += 1
                 yield SentenceOut(sentence, tuple(prepared.cited[n] for n in verdict.cited))
-                if sent >= MAX_SENTENCES:
+                if sent >= prepared.most:
                     return
             if not sent:
                 outcome = "empty_answer"
@@ -294,116 +320,90 @@ class Pipeline:
                 return self._refused("check_not_allowed", language)
         return _Allowed(chosen, limits)
 
-    async def _reword(
-        self, asker: Asker, allowed: _Allowed, question: str, earlier: list[str], language: str
-    ) -> tuple[str | None, str | None]:
-        """A follow-up question made complete, or None to use it as it was asked, and the question
-        in the other language, or None to search without it. Never fails: a model that cannot be
-        reached is reported when the answer is written."""
-        earlier = followup.usable(earlier)
-        if len(question) > followup.MAX_CHARS:
-            return None, None
-        started, provider = time.monotonic(), None
-        complete = translated = failed = None
-        try:
-            async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
-                both = await self.vectors.holds_language(
-                    session,
-                    workspace_id=asker.workspace_id,
-                    role=asker.role,
-                    space=await current_space(session, self.embedder),
-                    language=other(language),
-                )
-                if not earlier and not both:
-                    return None, None
-                model = await self.answers.model(session, allowed.chosen)
-                await session.commit()
-            provider = model.provider
-            if earlier:
-                reply = await model.rewrite(
-                    followup.system_text(language, both), followup.user_text(question, earlier)
-                )
-                if both:
-                    complete, translated = translate.both(reply, question, earlier, language)
-                else:
-                    complete = followup.accepted(reply, question, earlier, language)
-            else:
-                reply = await model.rewrite(
-                    translate.system_text(language), translate.user_text(question)
-                )
-                translated = translate.accepted(reply, question, language)
-        except Exception as error:
-            failed = error.code if isinstance(error, ProviderError) else type(error).__name__
-        elapsed = int((time.monotonic() - started) * 1000)
-        log.info(
-            "%s: %s completed=%s translated=%s error=%s ms=%d",
-            "Follow-up" if earlier else "Translation",
-            asker.workspace_id,
-            complete is not None,
-            translated is not None,
-            failed,
-            elapsed,
-        )
-        if provider is not None:
-            await self._record(asker, "follow_up" if earlier else "translate", elapsed, provider)
-        return complete, translated
-
-    async def _prepare(
+    async def _route(
         self,
         asker: Asker,
         allowed: _Allowed,
         question: str,
+        earlier: Sequence[Turn],
         language: str,
-        translated: str | None = None,
+    ) -> Plan:
+        """What the question asks for (app.rag.router). Never fails: without a usable reply it is
+        searched as it was asked. A model that cannot be reached is reported when the answer is
+        written."""
+        if len(question) > followup.MAX_CHARS:
+            return Plan()
+        started, provider = time.monotonic(), None
+        plan, failed = Plan(), None
+        try:
+            async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
+                space = await current_space(session, self.embedder)
+                documents = await listing(session, space, asker.role)
+                if not documents:
+                    return plan
+                both = await self.vectors.holds_language(
+                    session,
+                    workspace_id=asker.workspace_id,
+                    role=asker.role,
+                    space=space,
+                    language=other(language),
+                )
+                model = await self.answers.model(session, allowed.chosen)
+                await session.commit()
+            provider = model.provider
+            turns = router.usable(earlier)
+            shown = router.listed(documents, turns)
+            reply = await model.rewrite(
+                router.system_text(language, both), router.user_text(question, turns, shown)
+            )
+            plan = router.read(reply, question, turns, shown, language, both)
+        except Exception as error:
+            failed = error.code if isinstance(error, ProviderError) else type(error).__name__
+        elapsed = int((time.monotonic() - started) * 1000)
+        log.info(
+            "Route: %s whole=%s documents=%d completed=%s translated=%s error=%s ms=%d",
+            asker.workspace_id,
+            plan.whole,
+            len(plan.documents),
+            plan.complete is not None,
+            plan.translated is not None,
+            failed,
+            elapsed,
+        )
+        if provider is not None:
+            await self._record(asker, "route", elapsed, provider)
+        return plan
+
+    async def _prepare(
+        self, asker: Asker, allowed: _Allowed, question: str, language: str, plan: Plan
     ) -> "_Ready | Refused":
         chosen, limits = allowed.chosen, allowed.limits
         async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
             try:
-                hits = await find(
-                    session,
-                    self.vectors,
-                    self.embedder,
-                    workspace_id=asker.workspace_id,
-                    role=asker.role,
-                    question=question,
-                )
-                more = None
-                if translated is not None:
-                    found = await find(
-                        session,
-                        self.vectors,
-                        self.embedder,
-                        workspace_id=asker.workspace_id,
-                        role=asker.role,
-                        question=translated,
-                        translated=True,
-                    )
-                    more = (found, translated)
+                passages, reading = await self._read(session, asker, limits, question, plan)
             except Exception as error:
                 log.error("Search failed: %s", type(error).__name__)
                 return self._refused("search_failed", language)
-            chosen_hits = evidence.select(hits, question, limits, translated=more)
-            if not chosen_hits:
+            if not passages:
                 return self._refused("no_evidence", language)
 
             titles = dict(
                 (
                     await session.execute(
                         select(Document.id, Document.title).where(
-                            Document.id.in_({e.hit.document_id for e in chosen_hits})
+                            Document.id.in_({document_id for document_id, _ in passages})
                         )
                     )
                 ).all()
             )
             sources, cited = [], {}
-            for number, found in enumerate(chosen_hits, start=1):
-                chunk = found.hit.chunk
-                title = titles.get(found.hit.document_id, "")
+            for number, (document_id, chunk) in enumerate(passages, start=1):
+                title = titles.get(document_id, "")
                 sources.append(Source(number, title, chunk.page_start, chunk.text))
                 cited[number] = CitedPassage(
                     number,
                     chunk.id,
-                    found.hit.document_id,
+                    document_id,
                     chunk.version_id,
                     chunk.page_start,
                     chunk.page_end,
@@ -421,10 +421,76 @@ class Pipeline:
                 return self._refused(code, language)
             # No transaction stays open while the model writes.
             await session.commit()
+        # Nobody wants twenty sentences read out, and the judge takes eight at a time.
+        long = reading is Reading.WHOLE and judge is None and asker.source != "voice"
+        most = MAX_LIST_SENTENCES if long else MAX_SENTENCES
         request = AnswerRequest(
-            system_text(language), user_text(question, sources), question, language, tuple(sources)
+            system_text(language, reading, most),
+            user_text(question, sources),
+            question,
+            language,
+            tuple(sources),
+            MAX_LIST_OUTPUT_TOKENS if long else MAX_OUTPUT_TOKENS,
         )
-        return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE))
+        return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE), most)
+
+    async def _read(
+        self,
+        session: AsyncSession,
+        asker: Asker,
+        limits: GroundingThresholds,
+        question: str,
+        plan: Plan,
+    ) -> tuple[list[tuple[uuid.UUID, Chunk]], Reading]:
+        """The passages for the answer, each with its document. None: there is no evidence."""
+        if plan.whole:
+            space = await current_space(session, self.embedder)
+            whole = await read_whole(
+                session, space, asker.role, plan.documents, self.full_doc_chars
+            )
+            if whole is not None:
+                return whole.passages, Reading.WHOLE if whole.complete else Reading.PART
+            found = await self._search(
+                session, asker, limits, question, plan, plan.documents, evidence.MAX_WIDE
+            )
+            if found:
+                return found, Reading.PART
+        elif plan.documents:
+            found = await self._search(session, asker, limits, question, plan, plan.documents)
+            if found:
+                return found, Reading.FOUND
+        # Every document: also when the ones the router named hold nothing.
+        return await self._search(session, asker, limits, question, plan), Reading.FOUND
+
+    async def _search(
+        self,
+        session: AsyncSession,
+        asker: Asker,
+        limits: GroundingThresholds,
+        question: str,
+        plan: Plan,
+        documents: Sequence[uuid.UUID] = (),
+        most: int = evidence.MAX_PASSAGES,
+    ) -> list[tuple[uuid.UUID, Chunk]]:
+        """The passages that count as evidence, at most `most`."""
+
+        async def look(text: str, translated: bool) -> list[Hit]:
+            return await find(
+                session,
+                self.vectors,
+                self.embedder,
+                workspace_id=asker.workspace_id,
+                role=asker.role,
+                question=text,
+                limit=max(SEARCH_LIMIT, most),
+                translated=translated,
+                documents=documents,
+            )
+
+        hits = await look(question, False)
+        more = (await look(plan.translated, True), plan.translated) if plan.translated else None
+        chosen = evidence.select(hits, question, limits, translated=more, most=most)
+        return [(e.hit.document_id, e.hit.chunk) for e in chosen]
 
     async def _direct(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
         """Standard mode: each sentence as soon as the model has written it. A citation of a passage

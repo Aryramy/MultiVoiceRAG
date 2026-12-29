@@ -27,6 +27,7 @@ class AnswerRequest:
     question: str
     language: str
     sources: tuple[Source, ...]
+    max_output_tokens: int = MAX_OUTPUT_TOKENS
 
 
 class AnswerModel(Protocol):
@@ -36,7 +37,7 @@ class AnswerModel(Protocol):
         """The answer's text as it arrives. Raises ProviderError."""
 
     async def rewrite(self, system: str, user: str) -> str:
-        """A follow-up question made complete (app.rag.followup). Raises ProviderError."""
+        """The short call before the search (app.rag.router). Raises ProviderError."""
 
 
 class AnswerModels(Protocol):
@@ -54,7 +55,7 @@ class ProviderAnswerModel:
             model=self.model,
             system=request.system,
             user=request.user,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
+            max_output_tokens=request.max_output_tokens,
             seconds=self.settings.answer_seconds,
             idle_seconds=self.settings.answer_idle_seconds,
         )
@@ -107,7 +108,7 @@ class SimulatedAnswerModel:
             yield text[start : start + 24]
 
     async def rewrite(self, system: str, user: str) -> str:
-        """Nothing usable, so the question stays as it was asked."""
+        """Nothing usable, so the question is searched as it was asked."""
         return ""
 
 

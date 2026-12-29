@@ -229,7 +229,11 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] 2. IBM Docling: **dropped** by the user after the license check (F047, D129). Today's reader stays, no `section_heading` in v1
 - [x] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end (F048, F049), approved and merged (D130, pull request 29); the user's own English voice was heard correctly (F050)
 - [x] 4. Clean-up of the unused local check (D131), question limit back to 200, repository check (F051), final notes; merged (pull request 30, `9f8adc7`). v1 engineering is complete; Phase 7 is on hold
-- [ ] 5. Standard mode as the v1 default, strict mode kept for v2 (D132), and the answer in the first sentence. Built and tested on branch `standard-mode`; open: the merge
+- [x] 5. Standard mode as the v1 default, strict mode kept for v2 (D132), and the answer in the first sentence. Merged (pull request 32, `52a4519`)
+
+## v1.1: questions about whole documents
+- [x] Pull request 1: router before the search, documents given whole or searched wider, answers that say nothing meets a condition (D133). Tested with scripted replies; live check done (F053): a list can still be incomplete without saying so when the router is not used, and a count can be wrong. Pull request 33, its merge approved (D134)
+- [ ] Pull request 2, after that merge: Excel and CSV
 
 ## v2: do not build now
 OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector, policy controls that switch strict mode on (D132).

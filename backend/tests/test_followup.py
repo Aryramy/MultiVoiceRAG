@@ -1,4 +1,5 @@
-"""Follow-up questions made complete before the search (app.rag.followup), in chat and voice.
+"""Follow-up questions made complete before the search (app.rag.followup, asked for by
+app.rag.router), in chat and voice. How a question is read is tested in test_routing.py.
 
 The model is scripted, so these tests show what happens with its reply, not how well a real one
 rewrites. Runs on both databases.
@@ -46,8 +47,21 @@ def shown(reply) -> str:
     return "\n".join(texts + titles)
 
 
+def routed(query, translated="", route="chunk_search", documents=()) -> str:
+    """A router's reply."""
+    return json.dumps(
+        {
+            "standalone_query": query,
+            "translated_query": translated,
+            "route": route,
+            "target_doc_ids": list(documents),
+        },
+        ensure_ascii=False,
+    )
+
+
 class Rewriting(Scripted):
-    """Rewrites every follow-up question to one prepared text, or fails."""
+    """Answers every call of the router with one prepared text, or fails."""
 
     def __init__(self, reply, pieces=(PARKING,)) -> None:
         super().__init__(list(pieces))
@@ -67,10 +81,12 @@ class Rewriting(Scripted):
 
 async def with_first_question(site, reply, *documents):  # noqa: F811
     await ready(site, *(documents or ((HOURS, "internal"),)))
-    model = Rewriting(reply)
+    model = Rewriting(routed(FIRST))
     site.services.pipeline.answers = model
     first = await ask(site.boss, site, FIRST)
-    assert model.asked == [] and "understood" not in first.kinds
+    assert len(model.asked) == 1 and "understood" not in first.kinds
+    model.asked.clear()
+    model.reply = reply
     return model, first.conversation
 
 
@@ -137,7 +153,7 @@ def test_a_question_cannot_close_its_element():
 
 
 async def test_a_follow_up_is_searched_and_answered_as_the_complete_question(site):  # noqa: F811
-    model, conversation = await with_first_question(site, COMPLETE)
+    model, conversation = await with_first_question(site, routed(COMPLETE))
     reply = await ask(site.boss, site, FOLLOW_UP, conversation)
     assert ("understood", {"text": COMPLETE}) in reply.events
     assert reply.kinds.index("understood") < reply.kinds.index("sentence")
@@ -155,13 +171,15 @@ async def test_a_follow_up_is_searched_and_answered_as_the_complete_question(sit
 
 
 async def test_the_model_sees_the_members_questions_and_never_an_answer(site):  # noqa: F811
-    model, conversation = await with_first_question(site, COMPLETE)
+    model, conversation = await with_first_question(site, routed(COMPLETE))
     await ask(site.boss, site, FOLLOW_UP, conversation)
     # Another conversation's question is not an earlier one.
     other = await ask(site.boss, site, "What does the Northwind clinic cost?")
     await ask(site.boss, site, "And on Sunday?", other.conversation)
-    (_, first), (_, second) = model.asked
+    (_, first), _, (_, second) = model.asked
     assert FIRST in first and FOLLOW_UP in first
+    # Of the answer, only the document it came from.
+    assert f'<earlier documents="d1">{FIRST}</earlier>' in first
     assert "5 dollars" not in first + second and "[1]" not in first + second
     assert FIRST not in second and FOLLOW_UP not in second
 
@@ -171,7 +189,7 @@ async def test_the_model_sees_the_members_questions_and_never_an_answer(site):  
     [
         ProviderError("provider_unreachable"),
         RuntimeError("broken"),
-        "How much does parking cost for 7 hours?",
+        routed("How much does parking cost for 7 hours?"),
         "",
     ],
 )
@@ -185,7 +203,7 @@ async def test_without_a_usable_reply_the_question_is_used_as_asked(site, reply)
 
 
 async def test_a_greeting_and_a_question_over_the_quota_cost_no_call(site):  # noqa: F811
-    model, conversation = await with_first_question(site, COMPLETE)
+    model, conversation = await with_first_question(site, routed(COMPLETE))
     await ask(site.boss, site, "Thank you!", conversation)
     saved = await site.boss.http.put(
         f"{site.base}/settings",
@@ -199,7 +217,7 @@ async def test_a_greeting_and_a_question_over_the_quota_cost_no_call(site):  # n
 async def test_a_complete_question_opens_no_hidden_document(site):  # noqa: F811
     secret = "What bonus did the Northwind board approve for the night shift?"
     documents = ((HOURS, "public"), (SECRET, "admin_only"))
-    model, _ = await with_first_question(site, secret, *documents)
+    model, _ = await with_first_question(site, routed(secret), *documents)
     # It would pass the check if the member's passages held it.
     model.pieces = [SECRET.replace(".", " [1].")]
     client_member = await site.world.join(site.boss, site.workspace_id, "client")
@@ -214,22 +232,23 @@ async def test_a_complete_question_opens_no_hidden_document(site):  # noqa: F811
 
 async def test_the_words_are_never_logged_and_the_call_is_counted(site, caplog):  # noqa: F811
     with caplog.at_level(logging.DEBUG, logger="app"):
-        _, conversation = await with_first_question(site, COMPLETE)
+        _, conversation = await with_first_question(site, routed(COMPLETE))
         await ask(site.boss, site, FOLLOW_UP, conversation)
-    assert "Follow-up:" in caplog.text
+    assert "Route:" in caplog.text
     assert "park" not in caplog.text.lower()
     async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
         kinds = list(await session.scalars(select(UsageEvent.kind)))
     # The follow-up is still one question for the quota.
-    assert (kinds.count("question"), kinds.count("follow_up")) == (2, 1)
+    assert (kinds.count("question"), kinds.count("route")) == (2, 2)
 
 
 async def test_a_spoken_follow_up_is_made_complete_too(site):  # noqa: F811
     await voice_ready(site, (HOURS, "internal"))
-    model = Rewriting(COMPLETE)
+    model = Rewriting(routed(FIRST))
     site.services.pipeline.answers = model
     first = await new_turn(site)
     await listen(first, recording_of(FIRST))
+    model.reply = routed(COMPLETE)
     conversation = (await saved_messages(site))[0].conversation_id
     events = await listen(await new_turn(site, conversation=conversation), recording_of(FOLLOW_UP))
     assert "5 dollars" in answers(events)[0].text
