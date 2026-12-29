@@ -7,7 +7,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - **The user set a finish plan of four milestones** (`TASKS.md`, "Finish plan"): a stop for approval after each. Phase 7 (deployment) stays on hold
 - **Milestone 1 is merged** (pull request 28, `main` is `5febc29`): one language model checks every answer, written and spoken (D127, D128)
 - **Milestone 2 (Docling) is dropped** (F047, D129): today's PDF and Word reader stays
-- **Milestone 3 is run, on branch `milestone-3`, not pushed.** It adds only tests and notes. It waits for the user's approval
+- **Milestone 3 is run and approved, on branch `milestone-3` with a pull request open.** It adds only tests and notes
 - **The laptop's app runs the merged code,** with `gemini-3.8-flash` chosen to answer and to check
 - **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks (F046)
 - **Rule:** `AGENTS.md`, open source only
@@ -34,15 +34,15 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- Approval of Milestone 3, and of its push and pull request
+- The merge of Milestone 3, and 4 to 5 English questions in their own voice in the running app. The synthetic mishearing and the delay are not to be worked on
 - In Milestone 4, a yes to deleting what Milestone 1 left unused: `adapters/verifiers.py`, `adapters/verifier_models.py`, the `fetch-verifier-model` command, the `VR_VERIFIER_*` settings, `test_verifiers.py`, `test_verifier_wiring.py`, `test_verifier_cost.py`, `bench_local.py`, `answer_diagnostics.py`, the `verifier-benchmark` job; and the local branch `docling-license-check`
-- Whether to delete `lantern-agreement-test.txt` and the test conversations from the laptop's workspace
+- The user removes `lantern-agreement-test.txt` and the second food menu from the laptop's workspace
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key when the measurements are done
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-1. With the user's approval, push `milestone-3` and open its pull request. Do not tune the judge, and do not run `only=instruct` or the regression set again
-2. Milestone 4: the clean-up above, the question limit back to 200 a day (the laptop's workspace has 500), the last notes, all checks green, and a stop for the merge
+1. Check on GitHub that Milestone 3 is merged, and ask for the result of the voice test. Do not tune the judge, and do not run `only=instruct` or the regression set again
+2. Milestone 4: the clean-up above, the question limit back to 200 a day (the laptop's workspace has 500), a check that the repository holds no real documents, names or secrets, the last notes (also `ARCHITECTURE.md`) with the v1 numbers, all checks green, and a stop before the push. Ask before deleting a branch on GitHub
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
