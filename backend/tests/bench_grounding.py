@@ -1,4 +1,4 @@
-"""Runs a language model over the verifier benchmark, with the app's own instructions.
+"""Runs a language model over the judge's benchmark, with the app's own instructions.
 
     python -m tests.bench_grounding --workspace --model gemini-3.8-flash --prices 0.75 3.75 \
         --budget 1.5 --mode answer --sets cross older formats-try named tables attacks --out a.json

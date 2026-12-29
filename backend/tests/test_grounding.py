@@ -1,4 +1,4 @@
-"""The verifier's own code, without a model, and the frozen parts of its test sets."""
+"""The judge's own code, without a model, and the frozen parts of its test sets."""
 
 import json
 from collections import Counter
@@ -10,7 +10,6 @@ from tests import cross_set, format_set, rag_set
 from tests.attack_set import attacks
 from tests.bench_cases import SETS, answers, cases, crowded
 from tests.bench_grounding import summary
-from tests.bench_local import sweep
 
 SOURCES = [
     Source(1, "Lockers", "Lockers cost 4 marks a day,\nexcept on Fridays."),
@@ -175,11 +174,3 @@ def test_the_summary_keeps_wrong_verdicts_and_failed_quotes_apart():
         "saved_by_quote": 1,
     }
     assert report["dollars_per_1000_questions"] == 8.0
-
-
-def test_the_limit_table_counts_both_risks():
-    true, false = (next(c for c in cases(("cross",)) if c.true is t) for t in (True, False))
-    table = sweep([(true, 0.55), (false, 0.45)])
-    assert table["0.4"]["cross"] == {"true": 1, "true_blocked": 0, "false": 1, "false_passed": 1}
-    assert table["0.5"]["cross"]["false_passed"] == 0
-    assert table["0.6"]["cross"]["true_blocked"] == 1

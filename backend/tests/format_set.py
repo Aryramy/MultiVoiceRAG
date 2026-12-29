@@ -1,4 +1,4 @@
-"""Set 3 of the verifier benchmark (F030): invented passages in formats no other test uses.
+"""Set 3 of the judge's benchmark (F030): invented passages in formats no other test uses.
 
 Seven formats in both languages: a table, contract clauses, questions and answers, a numbered
 procedure, a form, a damaged scan, and text that mixes the two scripts. Each fact gives one false

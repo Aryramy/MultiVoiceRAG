@@ -1,6 +1,6 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105) on 2026-12-24 for the judge of written answers (D115) and on 2026-12-29 for the judge of every answer (D127). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105), on 2026-12-24 for the judge of written answers (D115) and on 2026-12-29 for the judge of every answer (D127). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
@@ -127,7 +127,7 @@ erDiagram
 | `embedding_spaces` | | provider, model, dimension, collection version; add-only, so vector spaces cannot be mixed unnoticed |
 | `ocr_cache` | T | file hash, page, provider, model version, prompt version, result |
 | `ocr_usage`, `ocr_settings` | T | pages reserved and used per month; provider, model, Gemini paid tier confirmed |
-| `chat_settings`, `voice_settings` | T | answer model, model that checks written answers, retention, quota; speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
+| `chat_settings`, `voice_settings` | T | answer model, model that checks every answer, retention, quota (200 questions a day for each member unless changed); speech-to-text model, text-to-speech model and voice; Gemini paid tier confirmed |
 | `voice_sessions` | T | member, conversation, language, hash of the worker's token, expiry; the row exists only while the session is open |
 | `conversations`, `messages`, `citations` | T | user, text, language, refusal reason, source (`text` or `voice`), interrupted, the complete question a follow-up was answered as |
 | `answer_reports` | T | message, reporter, reason, reviewed when and by whom |
@@ -288,10 +288,24 @@ sequenceDiagram
 | Item | Target |
 |---|---|
 | OCR page cap | 2,000 pages per workspace per month, operator adjustable |
-| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Measured 2026-12-22: about 5.8 s and 7.7 s, so missed (`MEMORY.md` F018); accepted for now (D098) |
+| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Missed: 9.8 s and 17.4 s with the judge (section 9), accepted for v1 |
 | Recovery | lose at most 1 hour of data, online within 4 hours |
 
-## 9. Open choices
+## 9. What v1 measures
+Details and limits are in `MEMORY.md`. The sentences are invented, and the judge's are the tuning part of the sets, so these are not promises about real documents.
+
+| Item | Result | Entry |
+|---|---|---|
+| False sentences let through by `gemini-3.8-flash`, low thinking | 0 of 833, and 0 of 18 in the last check | F045, F048 |
+| Attacks in a document let through | 0 of 48 | F045 |
+| True sentences blocked | 1 of 674; 1 of 18 when checked one at a time | F045, F048 |
+| Delay of the check of a written answer | 3.6 s typical, 4.8 s at the 95th percentile; accepted | F045, D128 |
+| Speech end to first audio of the answer, at the server | 9.8 s typical, 17.4 s at the 95th percentile, 11 turns; accepted | F049, D130 |
+| Search on held-out questions | the right passage among the first five for 36 of 36 | F048 |
+| `strict_local_only` | no outside call; every question is refused, because no local model has met the marks (`Qwen3.5-4B`: 9.3% false in English, 3 of 26 attacks) | F046, F048 |
+| PDF and Word tables | our own reader; Docling was dropped at the license check | F047, D129 |
+
+## 10. Open choices
 
 | Choice | Decide in |
 |---|---|
