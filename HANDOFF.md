@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **v1.2, Excel and CSV (D135, F054), is built on the local branch `v1-2-tabular-sql` and not pushed.** A question on the rows of one spreadsheet is answered by one checked, read-only `SELECT` on all rows, written by the workspace's own answer model. Tested with scripted replies only; **no live check with a real model yet**
+- **v1.2, Excel and CSV (D135, F054), is built on the branch `v1-2-tabular-sql`, with a pull request the user asked for.** A question on the rows of one spreadsheet is answered by one checked, read-only `SELECT` on all rows, written by the workspace's own answer model. Tested with scripted replies only; **no answer from a real model yet**: the approved live check stopped at a refused key (F056)
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33, `main` is `a3d5069`. Its live check found one incomplete list and one wrong Arabic count (F053)
 - The backend checks on `main` were cancelled at 15 minutes (F055). The branch raises the limit to 25
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
@@ -46,7 +46,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-Ask the user for two things: a small paid live check of v1.2 (3 or 4 questions on the invented workbook), and pushing `v1-2-tabular-sql` for a pull request. Do not tune the judge, the voice delay or the search
+Look at the checks of the v1.2 pull request. Then the live check the user approved: 4 questions on the invented workbook with `gemini-3.8-flash` (a filter, a follow-up, a maximum and a total in Arabic), once a Gemini key works (F056) or on the laptop. The user merges. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
