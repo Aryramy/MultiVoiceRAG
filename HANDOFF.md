@@ -3,13 +3,13 @@
 Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
-- **Last updated:** 2026-12-28
+- **Last updated:** 2026-12-29
 - **Phases 1 to 6 are finished and merged. Phase 7 (deployment) is on hold** until the user restarts it
 - **Tables in PDF and Word files are merged** (pull request 20, F032). Read D118 to F038 in `MEMORY.md`
 - **The search test for table rows and the fix for cut-off answers (B014) are merged** (pull request 21). The right row was found for all 135 questions, on one invented document (F037)
-- **The laptop workspace is up to date (2026-12-28):** migration 0011, reindexed for D120, website rebuilt. 3 documents, 65 pages, 292 passages. The app runs from `main` (`388fe48`) with real models
+- **The laptop workspace is up to date (2026-12-28):** migration 0011, reindexed for D120, website rebuilt. 3 documents, 65 pages, 292 passages. The app runs from `main` (`aa8a352`, restarted 2026-12-29) with real models
 - **Search among similar documents is merged** (pull request 25, D120, F039); pull request 23 went in with it
-- **Follow-up questions, part 1, are merged** (pull request 26, D121 to D124, F040). The right passage is found for 56 of 60, was 33; 2.0 s more, typical, accepted, with a limit of 5 s. Part 2 (the other language) is built and measured (F043), not merged
+- **Follow-up questions, part 1, are merged** (pull request 26, D121 to D124, F040). The right passage is found for 56 of 60, was 33; 2.0 s more, typical, accepted, with a limit of 5 s. **Part 2, the translated search, is merged** (pull request 27, D125, D126, F043)
 - **F030 is merged** (pull request 19): false sentences across languages, D109 to D117
 - **New:** an admin may choose `gemini-3.8-flash` to check written answers (D115). Off until chosen. Needs migration 0010 (done on the laptop)
 - **Unchanged:** the local check with its frozen values (D084) for spoken answers, strict workspaces and everyone who chooses nothing. The strict stop, six passages, prompt `answer-3`
@@ -56,7 +56,7 @@ Accepted too: two more wrong sentences could pass the local check (4 of 49, was 
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
-D121 part 2 is on branch `translated-search` (D125, F043) and accepted by the user with its delay and one missed mark (D126). Next: its pull request; after the merge, restart the laptop's app from `main` (no migration, no reindex, no website change). Then propose the fix for the local check blocking correct sentences that name the document. Still open on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
+The local check blocks true sentences that name their document. Measured and a fix proposed on branch `name-the-document` (F044): build it only after the user's yes, then its pull request. After that a final live test on the laptop: a few questions with known answers about tables, in English and Arabic (paid, ask first).
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

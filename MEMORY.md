@@ -428,3 +428,16 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Delay of a first question:** typical 2.0 s, 95% 2.6 s.
   - The prompt was not changed again: with every try the sets say less.
 - **D126 The translated search is accepted as measured (the user, 2026-12-29):** with the missed mark of F043 (30 of 40) and about 2 s more on first questions, in chat and voice, only when the member may open documents in both languages. The mark stays 0.80; `test_translated_search.py` lists the gap and fails under 0.70 there. Not tried yet: whole answers and live voice with it.
+- **F044 Naming the document blocks true sentences in the local check (run 52468821381, 1,090 invented sentences, no paid call, 2026-12-29; `title_set.py`, `bench_titles.py`):** of 256 true sentences that open with their document's name ("According to the X, ..."), and pass without it, 14 pass today. The title is not in the passage, so its words count as unsupported or unknown names, and a year in it as a wrong number (120 of the 256 have an invented title with a year).
+  - **Six ways compared, none meets the marks set before the run** (0.90 of the true ones kept, no wrong fact sent that is stopped without the name):
+
+  | Way | True kept, of 256 | Wrong facts newly sent, of 124 | Wrong document named, of 130 |
+  |---|---|---|---|
+  | Today | 14 | 2 | 0 |
+  | Title replaced by "document" | 188 | 5 | 0 |
+  | The same, names and words of the title allowed, title shown to the model | 194 | 7 | 0 |
+
+  - Arabic on Arabic stays blocked in all of them (at most 5 of 54): "وفقا لمستند" itself counts as unsupported words.
+  - **Proposed, not built, waiting for the user:** when a sentence opens with the exact title of the one document all its citations belong to, check the part after the opening. That is the same sentence as without the name, so it gets the same verdict: all 256 pass and no wrong fact passes that is stopped without the name. The prototype and its cases are in `test_title_opening.py`; the set's own openings were known when it was written, 10 other openings and 14 traps were added. The app with the real models was not run with it.
+  - Still blocked with it: another title, a translated title, a title inside or at the end of a sentence, "At the X Library, ...".
+  - Saved answers on the laptop open this way in 2 of 142; blocked sentences are not saved, so how many are lost is not known.
