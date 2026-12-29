@@ -4,12 +4,12 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **v1 is complete except for its deployment.** The finish plan (`TASKS.md`) is at its last step: Milestone 4 is on branch `milestone-4` with a pull request open. The user merges
-- Milestones 1 and 3 are merged (pull requests 28 and 29, `main` is `772422e`); Milestone 2 (Docling) is dropped (F047, D129)
-- Milestone 4 removes the old local check (D131), and brings the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
+- **v1 engineering is complete.** The finish plan (`TASKS.md`) is done: Milestone 4 is merged (pull request 30, `main` was `9f8adc7`)
+- Milestones 1 and 3 are merged (pull requests 28 and 29); Milestone 2 (Docling) is dropped (F047, D129)
+- Milestone 4 removed the old local check (D131), and brought the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
 - **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks (F046). They send nothing outside (F048)
-- Last full run on the laptop, on this branch: 930 backend tests passed, 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, 9 tests and build pass
-- Phase 7 (deployment) is on hold until the user starts it
+- Last full run on the laptop, on Milestone 4: 930 backend tests passed, 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, 9 tests and build pass
+- **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
 ## The numbers of v1
@@ -33,14 +33,12 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- The merge of `milestone-4`
-- The worktree `zen-engelbart-55427e` belongs to a session that waits for an answer; leave it alone. After the merge, the branch `milestone-4` can go
+- The worktree `zen-engelbart-55427e` belongs to a session that waits for an answer; leave it alone
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. Check on GitHub that `milestone-4` is merged
-2. Nothing else until the user starts Phase 7. Do not tune the judge, the voice delay or the search
+Nothing until the user starts Phase 7. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
