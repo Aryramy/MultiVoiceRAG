@@ -205,10 +205,12 @@ const en = {
     "I confirm this Gemini key is on a paid plan. Google may use content sent on the free tier to improve its products.",
   retentionDays: "Keep conversations for (days)",
   dailyQuota: "Questions per member per day",
-  checkModel: "Who checks written answers",
-  checkLocal: "The built-in check, on this server",
+  checkModel: "Model that checks answers",
+  checkNone: "No model chosen: questions are refused",
+  checkNoChoices:
+    "No saved key offers a model that has passed the test for checking answers. Until you add one under AI providers, questions are refused.",
   checkText:
-    "Every sentence is checked against your documents before it is shown. A language model finds more mistakes, above all when the question and the document are in different languages. It gets the sentences and the passages they cite, and an answer takes a few seconds longer. Spoken answers always use the built-in check.",
+    "Every sentence is checked against your documents before it is shown or spoken. The model gets the sentences and the passages they cite, and an answer takes a few seconds longer. Without this check no question is answered. Only models that have passed the test are listed.",
   checkGeminiConfirm: "The Gemini key that checks answers is on a paid plan, so Google does not use this content to improve its products.",
   chatSave: "Save answer settings",
   spokenAnswerCut: "This spoken answer was cut short. Only what was played is kept.",
@@ -662,10 +664,12 @@ const ar: Record<Key, string> = {
     "أؤكد أن مفتاح Gemini هذا ضمن باقة مدفوعة. قد تستخدم Google المحتوى المرسل في الباقة المجانية لتحسين منتجاتها.",
   retentionDays: "مدة حفظ المحادثات (بالأيام)",
   dailyQuota: "عدد الأسئلة لكل عضو في اليوم",
-  checkModel: "من يتحقق من الإجابات المكتوبة",
-  checkLocal: "التحقق المدمج على هذا الخادم",
+  checkModel: "النموذج الذي يتحقق من الإجابات",
+  checkNone: "لم يُختر أي نموذج: تُرفض الأسئلة",
+  checkNoChoices:
+    "لا يوجد مفتاح محفوظ يتيح نموذجًا اجتاز اختبار التحقق من الإجابات. تُرفض الأسئلة حتى تضيف مفتاحًا كهذا ضمن مزوّدي الذكاء الاصطناعي.",
   checkText:
-    "تُقارَن كل جملة بمستنداتك قبل عرضها. يكتشف النموذج اللغوي أخطاء أكثر، وخاصة عندما يكون السؤال والمستند بلغتين مختلفتين. تُرسل إليه الجمل والمقاطع التي تستشهد بها، وتستغرق الإجابة بضع ثوانٍ إضافية. تستخدم الإجابات الصوتية التحقق المدمج دائمًا.",
+    "تُقارَن كل جملة بمستنداتك قبل عرضها أو نطقها. تُرسل إلى النموذج الجمل والمقاطع التي تستشهد بها، وتستغرق الإجابة بضع ثوانٍ إضافية. لا يُجاب عن أي سؤال دون هذا التحقق. لا تظهر هنا إلا النماذج التي اجتازت الاختبار.",
   checkGeminiConfirm: "مفتاح Gemini المستخدم للتحقق من الإجابات ضمن باقة مدفوعة، فلا تستخدم Google هذا المحتوى لتحسين منتجاتها.",
   chatSave: "حفظ إعدادات الإجابة",
   spokenAnswerCut: "انقطعت هذه الإجابة الصوتية. لم يُحفظ إلا ما تم تشغيله.",

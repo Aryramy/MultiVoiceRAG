@@ -9,12 +9,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.adapters.verifier_models import VerifierThresholds
+from app.adapters.embedding_models import GroundingThresholds
 from app.api import activity
 from app.db.models import AuditLog, Membership, Preset, UsageEvent
 from app.db.session import Scope
 from tests import samples
-from tests.test_chat import HOURS, Doubting, Scripted, add_key, ask, ready, site  # noqa: F401
+from tests.test_chat import HOURS, Scripted, add_key, ask, ready, site  # noqa: F401
 from tests.test_document_lifecycle import process, upload
 from tests.test_providers import KEY, providers  # noqa: F401
 
@@ -225,7 +225,7 @@ async def test_every_change_is_in_the_log_without_secrets(site, providers):  # n
         url = f"{base}/documents/{scan['document_id']}/versions/{scan['version_id']}/ocr"
         await do("POST", f"{url}/{end}", {"expected_pages": 1} if end == "approve" else None)
     # A report
-    site.services.pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
+    site.services.pipeline.answers = Scripted(["The Northwind clinic opens at 8:00 on Sunday [1]."])
     reply = await ask(staff, site, QUESTION)
     await do("POST", f"{site.base}/messages/{reply.message}/report", {"reason": "wrong"}, staff)
     report = (await boss.http.get(f"{site.base}/reports")).json()[0]["id"]
@@ -421,7 +421,7 @@ async def test_preset_texts_never_reach_the_model(site):  # noqa: F811
             async for piece in super().stream(request):
                 yield piece
 
-    site.services.pipeline.answers = Watching(["The clinic opens at 8:00 on Sunday [1]."])
+    site.services.pipeline.answers = Watching(["The Northwind clinic opens at 8:00 on Sunday [1]."])
     assert (await ask(site.boss, site, QUESTION)).refusal is None
     assert len(seen) == 1 and "PRESETCANARY" not in seen[0]
 
@@ -429,27 +429,26 @@ async def test_preset_texts_never_reach_the_model(site):  # noqa: F811
 async def test_strict_grounding_only_raises_the_thresholds(site):  # noqa: F811
     await ready(site, (HOURS, "internal"))
     pipeline, url = site.services.pipeline, f"{admin_url(site)}/preset"
-    pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
-    # Between the normal value and the strict one.
-    pipeline.verifier = Doubting(0.6)
-    pipeline.verifier.strict = VerifierThresholds(0.8, 0.8)
+    normal = pipeline.embedder.thresholds
+    # So high that nothing counts as evidence.
+    pipeline.embedder.strict = GroundingThresholds(2.0, 2.0, 1.0)
     assert (await ask(site.boss, site, QUESTION)).refusal is None
     assert (await site.boss.http.put(url, json={"strict": True})).status_code == 200
-    assert (await ask(site.boss, site, QUESTION)).refusal is not None
+    assert (await ask(site.boss, site, QUESTION)).refusal == "no_evidence"
     # Strict values below the platform's have no effect.
-    pipeline.embedder.strict = type(pipeline.embedder).thresholds
-    pipeline.verifier.score = 0.4
-    pipeline.verifier.strict = VerifierThresholds(0.1, 0.1)
-    assert (await ask(site.boss, site, QUESTION)).refusal == "answer_unconfirmed"
+    pipeline.embedder.strict = GroundingThresholds(0.0, 0.0, 0.0)
+    assert (await ask(site.boss, site, QUESTION)).refusal is None
+    pipeline.embedder.thresholds = GroundingThresholds(2.0, 2.0, 1.0)
+    assert (await ask(site.boss, site, QUESTION)).refusal == "no_evidence"
+    pipeline.embedder.thresholds = normal
 
 
 async def test_strict_grounding_needs_measured_values(site):  # noqa: F811
     await ready(site, (HOURS, "internal"))
     pipeline, url = site.services.pipeline, f"{admin_url(site)}/preset"
     assert (await site.boss.http.put(url, json={"strict": True})).status_code == 200
-    pipeline.verifier = Doubting(1.0)
-    pipeline.verifier.strict = None
-    pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
+    pipeline.embedder.strict = None
+    pipeline.answers = Scripted(["The Northwind clinic opens at 8:00 on Sunday [1]."])
     # Already strict when the model was changed: refuse, never answer with the normal values.
     assert (await ask(site.boss, site, QUESTION)).refusal == "search_failed"
     assert pipeline.answers.calls == 0

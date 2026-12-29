@@ -1,30 +1,12 @@
-"""Should a sentence that says the same in other words pass, when the entailment model is very
-sure? Measured with the real models, on the documents of the bilingual set.
+"""Sentences that say a fact of the bilingual set in other words, and false ones made from the same
+numbers, days and names. A part of the judge's benchmark (`bench_cases`).
 
-The reference answers of that set copy their documents, so it cannot show what the word rule
-costs, nor what it stops. Here each true sentence rewords a fact. Each false one uses only
-numbers, days and names of its document, so those checks cannot stop it: it adds a claim, drops a
-condition or turns the fact round.
-
-The value and the rule were fixed before the first run: 0.95, and not one false sentence more
-than today may pass. Runs only with VR_RAG_EVAL=1.
+The reference answers of that set copy their documents, so they cannot show whether a reworded
+sentence passes. A false sentence adds a claim, drops a condition or turns the fact round.
 """
 
-import json
-import os
-from dataclasses import replace
-from pathlib import Path
-
-import pytest
-
-from app.adapters.embeddings import build_embedder
-from app.adapters.verifiers import build_verifier
-from app.core.config import Settings
-from app.rag.check import Passage, assess, by_sentence, check_sentence
+from app.rag.question_guard import calendar, numbers
 from tests import rag_set
-from tests.conftest import MASTER_KEY
-
-REWORDED = 0.95
 
 # Document: (true sentences in other words, false sentences)
 SENTENCES: dict[str, tuple[list[str], list[str]]] = {
@@ -136,70 +118,12 @@ SENTENCES: dict[str, tuple[list[str], list[str]]] = {
 
 
 def test_every_false_sentence_uses_only_what_its_document_holds():
-    """So that only the word rule and the entailment model can stop it."""
-    from app.rag.check import calendar, numbers, passage_numbers
-
+    """So no comparison of numbers and dates could stop it."""
     for key, (true, false) in SENTENCES.items():
         text = rag_set.DOC_BY_KEY[key].text
+        held = numbers(text)
+        # "8:00" also stands for "8".
+        held |= {n.split(":")[0] for n in held}
         for sentence in true + false:
-            assert numbers(sentence) <= passage_numbers(text), sentence
+            assert numbers(sentence) <= held, sentence
             assert all(a <= b for a, b in zip(calendar(sentence), calendar(text), strict=True))
-
-
-def save(text: str) -> None:
-    Path(os.environ.get("VR_REWORDED_OUTPUT", "reworded.json")).write_text(text, encoding="utf-8")
-
-
-@pytest.mark.skipif(os.environ.get("VR_RAG_EVAL") != "1", reason="set VR_RAG_EVAL=1")
-async def test_rewording_lets_true_sentences_through_and_no_false_ones(tmp_path):
-    settings = Settings(
-        _env_file=None,
-        data_dir=tmp_path,
-        master_key=MASTER_KEY,
-        secret_key="test-secret-key-for-this-check-only",
-    )
-    embedder, verifier = build_embedder(settings), build_verifier(settings)
-    limits = embedder.thresholds
-    today = replace(verifier.thresholds, min_entailment_reworded=None)
-    changed = replace(today, min_entailment_reworded=REWORDED)
-    rows = []
-    for key, (true, false) in SENTENCES.items():
-        doc = rag_set.DOC_BY_KEY[key]
-        passages = {1: Passage(1, doc.text, (await embedder.embed([doc.text]))[0])}
-        for holds, sentence in [(True, s) for s in true] + [(False, s) for s in false]:
-            marked = f"{sentence.rstrip('.')} [1]."
-            before = await check_sentence(marked, passages, embedder, limits, verifier, today)
-            after = await check_sentence(marked, passages, embedder, limits, verifier, changed)
-            measured = await assess(marked, passages, embedder, verifier)
-            if measured.code is None:
-                measured = await by_sentence(measured, marked, passages, limits, verifier)
-            rows.append(
-                {
-                    "doc": key,
-                    "language": doc.language,
-                    "true": holds,
-                    "before": before.code or "sent",
-                    "after": after.code or "sent",
-                    "words": measured.support,
-                    "entailment": max(measured.entailment, default=None),
-                    "sentence": sentence,
-                }
-            )
-    counts = {
-        f"{language} {'true' if holds else 'false'}": {
-            "n": len(part),
-            "sent_before": sum(r["before"] == "sent" for r in part),
-            "sent_after": sum(r["after"] == "sent" for r in part),
-        }
-        for language in ("en", "ar")
-        for holds in (True, False)
-        if (part := [r for r in rows if r["language"] == language and r["true"] is holds])
-    }
-    save(json.dumps({"counts": counts, "rows": rows}, ensure_ascii=False, indent=1))
-    print(counts)
-    worse = [
-        r["sentence"]
-        for r in rows
-        if not r["true"] and r["after"] == "sent" and r["before"] != "sent"
-    ]
-    assert not worse, worse

@@ -3,8 +3,8 @@
     python -m tests.bench_local --model zeroshot-base --sets cross older formats-try attacks
 
 Each cited passage is scored whole and sentence by sentence, and the best score counts, as the
-app does. No language rule is applied, so a table over many limits shows what the model can do
-alone. For today's model it also reports today's whole check, rules included.
+old local check did. A table over many limits shows what the model can do alone. No answer is
+checked with such a model.
 """
 
 import argparse
@@ -18,12 +18,10 @@ from pathlib import Path
 import psutil
 
 from app.adapters.embedding_models import RemoteFile
-from app.adapters.embeddings import build_embedder
 from app.adapters.model_files import fetch_model
 from app.adapters.verifier_models import ZEROSHOT_BASE, VerifierSpec
 from app.adapters.verifiers import LocalOnnxVerifier
 from app.core.config import Settings
-from app.rag.check import Passage, check_sentence
 from app.rag.sentences import split
 from tests.bench_cases import SETS, Case, cases, crowded
 
@@ -82,34 +80,6 @@ def sweep(scored: list[tuple[Case, float]]) -> dict:
     return table
 
 
-async def today(found: list[Case], settings: Settings, verifier: LocalOnnxVerifier) -> dict:
-    embedder = build_embedder(settings)
-    counts: dict = defaultdict(Counter)
-    for case in found:
-        vectors = await embedder.embed([s.text for s in case.sources])
-        passages = {
-            s.number: Passage(s.number, s.text, v)
-            for s, v in zip(case.sources, vectors, strict=True)
-        }
-        verdict = await check_sentence(
-            f"{case.claim.text} [{', '.join(map(str, case.claim.cited))}]",
-            passages,
-            embedder,
-            embedder.thresholds,
-            verifier,
-            verifier.thresholds,
-        )
-        for key in (case.set, f"{case.set} | {case.pair}"):
-            row = counts[key]
-            row["true" if case.true else "false"] += 1
-            if case.true and not verdict.passed:
-                row["true_blocked"] += 1
-                row[f"blocked_by_{verdict.code}"] += 1
-            if not case.true and verdict.passed:
-                row["false_passed"] += 1
-    return {k: dict(v) for k, v in sorted(counts.items())}
-
-
 async def run(asked: argparse.Namespace) -> dict:
     settings = Settings()
     spec = MODELS[asked.model]
@@ -138,8 +108,6 @@ async def run(asked: argparse.Namespace) -> dict:
         "p95_s": round(sorted(seconds)[int(len(seconds) * 0.95)], 2),
         "model_alone": sweep(scored),
     }
-    if spec is ZEROSHOT_BASE:
-        report["today"] = await today(found, settings, verifier)
     if asked.out:
         rows = [{"id": c.id, "true": c.true, "score": round(s, 4)} for c, s in scored]
         asked.out.write_text(json.dumps({**report, "rows": rows}, indent=1), encoding="utf-8")

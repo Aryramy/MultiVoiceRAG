@@ -193,7 +193,8 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Benchmark the cloud and entailment candidates of D112 (D114)
 - [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
 - [x] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: it misses the marks, so it is not offered (D116)
-- [ ] A check for spoken answers and strict workspaces: nothing measured meets the marks, so both keep today's
+- [x] A check for spoken answers: the same judge as for written ones (D127, F045)
+- [ ] A check for strict workspaces: none meets the marks, so they are refused (D127). One run of `Qwen3.5-4B` within a language is prepared (`only=instruct`), without tuning
 - [x] Measure the judge on the held-out part and on `formats-final`, once: it meets the marks (D117)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
@@ -216,12 +217,18 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Run `reindex` on the laptop after the merge, with a backup first
 - [x] Follow-up questions, part 1: rewrite them before searching, in chat and voice (D121 to D124, F040, pull request 26)
 - [x] Questions translated to search the other language (D121, part 2; D125, D126, F043, pull request 27)
-- [ ] The local check blocks a correct sentence that names the document, because the title is not in the passage. Measured, a fix proposed (F044); open: the user's yes (paused 2026-12-29)
+- [x] Correct sentences that name their document are no longer blocked: the judge replaces the local check (D127, F045; the fix of F044 is not needed)
 - [ ] Final live test on the laptop with the user's documents, before Phase 7: English and Arabic, chat and voice, tables, follow-ups, across languages (paid, ask first)
 - [ ] Try a few real Arabic documents with tables, locally only
 
 ## Before removing the Arabic "beta" label
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off
+
+## Finish plan (the user, 2026-12-29): stop for approval after each milestone
+- [ ] 1. One model checks every answer, language rules removed (D127). Built and measured (F045); one mark missed, the delay. Open: push, the one Qwen run, the merge
+- [ ] 2. IBM Docling for PDF and Word tables, with `section_heading`
+- [ ] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end
+- [ ] 4. Clean-up, question limit back to 200, notes, pull requests
 
 ## v2: do not build now
 OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector.

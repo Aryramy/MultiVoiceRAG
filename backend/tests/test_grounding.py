@@ -5,7 +5,7 @@ from collections import Counter
 
 import pytest
 
-from app.rag.grounding import Claim, Source, read, user_text
+from app.rag.grounding import SCHEMA, Claim, Source, read, user_text
 from tests import cross_set, format_set, rag_set
 from tests.attack_set import attacks
 from tests.bench_cases import SETS, answers, cases, crowded
@@ -19,9 +19,9 @@ SOURCES = [
 FINGERPRINT = "85c7c0098feb6d9a72ff3bb11aace9e167dde9ad98d181a4ecb8b1ad7172732a"
 
 
-def reply(verdict="supported", quotes=((1, "4 marks a day"),), sentence=1):
-    rows = [{"passage": n, "text": t} for n, t in quotes]
-    return json.dumps({"results": [{"sentence": sentence, "quotes": rows, "verdict": verdict}]})
+def reply(verdict="supported", quotes=("4 marks a day",), sentence=1):
+    row = {"sentence": sentence, "quotes": list(quotes), "verdict": verdict}
+    return json.dumps({"results": [row]})
 
 
 def problem(text, cited=(1,)):
@@ -40,17 +40,20 @@ def problem(text, cited=(1,)):
     ],
 )
 def test_a_quote_is_found_whatever_its_spacing_case_and_dots(quote):
-    assert problem(reply(quotes=[(1, quote)])) is None
+    assert problem(reply(quotes=[quote])) is None
 
 
 @pytest.mark.parametrize("quote", ["اجره الخزانه 4 ماركات", "أجرة الخـزانة ٤", "الا يوم الجمعة"])
 def test_an_arabic_quote_is_found_whatever_its_spelling_marks(quote):
-    assert problem(reply(quotes=[(2, quote)]), cited=(2,)) is None
+    assert problem(reply(quotes=[quote]), cited=(2,)) is None
+    # The other passage was not cited.
+    assert problem(reply(quotes=[quote]), cited=(1,)) == "quote_not_found"
+    assert problem(reply(quotes=[quote]), cited=(1, 2)) is None
 
 
 def test_several_short_quotes_must_all_be_there():
-    assert problem(reply(quotes=[(1, "4 marks a day"), (1, "except on Fridays")])) is None
-    assert problem(reply(quotes=[(1, "4 marks a day"), (1, "free")])) == "quote_not_found"
+    assert problem(reply(quotes=["4 marks a day", "except on Fridays"])) is None
+    assert problem(reply(quotes=["4 marks a day", "free"])) == "quote_not_found"
 
 
 @pytest.mark.parametrize(
@@ -59,10 +62,13 @@ def test_several_short_quotes_must_all_be_there():
         (reply("contradicted"), "verdict"),
         (reply("not_stated", []), "verdict"),
         (reply(quotes=[]), "no_quote"),
-        (reply(quotes=[(1, "...")]), "no_quote"),
-        (reply(quotes=[(1, "5 marks a day")]), "quote_not_found"),
-        (reply(quotes=[(2, "ماركات")]), "quote_not_cited"),
-        (reply(quotes=[(9, "marks")]), "quote_not_cited"),
+        (reply(quotes=["..."]), "no_quote"),
+        (reply(quotes=["5 marks a day"]), "quote_not_found"),
+        # The title may be quoted, but proves nothing.
+        (reply(quotes=["Lockers", "4 marks"]), None),
+        (reply(quotes=["Locker policy"]), "quote_not_found"),
+        (reply(quotes=[4]), "format"),
+        (reply(quotes=[{"passage": 1, "text": "marks"}]), "format"),
         (reply("maybe"), "format"),
         (reply(sentence=2), "format"),
         ('{"verdict": "supported"}', "format"),
@@ -76,9 +82,21 @@ def test_anything_but_a_proven_support_is_stopped_and_says_why(text, expected):
     assert problem(text) == expected
 
 
+def test_a_title_is_no_proof():
+    sources = [Source(1, "Lockers are free", "Lockers cost 4 marks a day.")]
+    claims = [Claim("Lockers are free.", (1,))]
+    assert read(reply(quotes=["Lockers are free"]), claims, sources)[0].problem == "no_quote"
+
+
 def test_one_bad_answer_in_a_whole_reply_fails_all_of_it():
     claims = [Claim("a", (1,)), Claim("b", (1,))]
     assert {r.problem for r in read(reply(), claims, SOURCES)} == {"format"}
+
+
+def test_the_reply_schema_is_in_one_piece_with_the_proof_before_the_verdict():
+    assert "$" not in json.dumps(SCHEMA)
+    row = SCHEMA["properties"]["results"]["items"]
+    assert list(row["properties"]) == ["sentence", "quotes", "verdict"]
 
 
 def test_a_passage_cannot_close_its_element():
@@ -118,7 +136,7 @@ def test_crowded_and_whole_answers_keep_each_sentence_with_its_own_passage():
         assert case.sources[0].text in {s.text for s in wide.sources}
     seen = 0
     for members, claims, sources in answers(found):
-        assert 1 <= len(members) <= 4 and len({s.text for s in sources}) == len(sources)
+        assert 1 <= len(members) <= 8 and len({s.text for s in sources}) == len(sources)
         by_number = {s.number: s.text for s in sources}
         for case, claim in zip(members, claims, strict=True):
             assert [by_number[n] for n in claim.cited] == [s.text for s in case.sources]

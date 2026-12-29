@@ -1,27 +1,22 @@
 name: answer quality
 
-# Search, evidence check and sentence check on the bilingual test set with BGE-M3 and each
-# the frozen entailment model. Tunes on 60% of the set and, once the thresholds are frozen in the
-# code, asserts the pass marks on the held-out 40%. Also measures the entailment model's memory
-# and time beside BGE-M3, and checks exact ID lookups. No language model is called: a scripted
-# writer stands in for it. Reads BGE-M3 from the benchmark's cache, or downloads it (about
-# 2.3 GB) without saving a cache; downloads the entailment model (about 0.7 GB). All files
-# are pinned and checked. The laptop never runs it.
+# Search and the evidence check on the bilingual test set with BGE-M3, and exact ID lookups. No
+# language model is called. The marks are asserted on the held-out part of the set. Reads BGE-M3
+# from the benchmark's cache, or downloads it (about 2.3 GB) without saving a cache. All files are
+# pinned and checked. The laptop never runs it.
 on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only one: local verifiers (F030), ways to search, follow-up or translated questions (D121), or sentences that name their document"
+        description: "Run only one: local verifiers (F030), ways to search, follow-up or translated questions (D121)"
         type: choice
-        options: ["", entailment, instruct, search, follow-up, translated, titles]
+        options: ["", entailment, instruct, search, follow-up, translated]
         default: ""
   pull_request:
     paths:
       - "backend/app/rag/**"
       - "backend/app/adapters/embedding_models.py"
       - "backend/app/adapters/embeddings.py"
-      - "backend/app/adapters/verifiers.py"
-      - "backend/app/adapters/verifier_models.py"
       - "backend/app/adapters/model_files.py"
       - "backend/app/adapters/vector_store.py"
       - "backend/app/ingestion/index.py"
@@ -30,7 +25,6 @@ on:
       - "backend/app/ingestion/chunking.py"
       - "backend/tests/rag_set.py"
       - "backend/tests/test_rag_eval.py"
-      - "backend/tests/test_reworded.py"
       - "backend/tests/passage_docs/**"
       - "backend/tests/passage_set.py"
       - "backend/tests/sentence_cut.py"
@@ -42,11 +36,6 @@ on:
       - "backend/tests/table_set.py"
       - "backend/tests/table_crowd.py"
       - "backend/tests/test_table_search.py"
-      - "backend/tests/cross_docs/**"
-      - "backend/tests/cross_set.py"
-      - "backend/tests/test_cross_language.py"
-      - "backend/tests/test_verifier_cost.py"
-      - "backend/tests/test_verifier_wiring.py"
       - ".github/workflows/rag-eval.yml"
 
 permissions:
@@ -57,12 +46,9 @@ jobs:
     if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # The frozen model. List more in VERIFIERS to compare them on one CPU.
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
-      VR_VERIFIER_BACKEND: local
-      VERIFIERS: zeroshot-base
       VR_RAG_EVAL: "1"
     steps:
       - uses: actions/checkout@v4
@@ -79,27 +65,6 @@ jobs:
           key: embedding-models-bge-m3-5617a9f-e5-d128750
       - name: Download the pinned model files if they are not cached
         run: python -m app.cli fetch-embedding-model
-      - name: Download the pinned entailment models
-        run: |
-          for m in $VERIFIERS; do VR_VERIFIER_MODEL=$m python -m app.cli fetch-verifier-model; done
-      - run: lscpu && free -m
-      - name: Wiring, truncation, first sentence
-        run: |
-          status=0
-          for m in $VERIFIERS; do
-            VR_VERIFIER_MODEL=$m VR_VERIFIER_WIRING_OUTPUT=$PWD/verifier-wiring-$m.json \
-              pytest backend/tests/test_verifier_wiring.py -s -q || status=1
-          done
-          exit $status
-      - name: Memory and time
-        if: always()
-        run: |
-          status=0
-          for m in $VERIFIERS; do
-            VR_VERIFIER_MODEL=$m VR_VERIFIER_COST_OUTPUT=$PWD/verifier-cost-$m.json \
-              pytest backend/tests/test_verifier_cost.py -s -q || status=1
-          done
-          exit $status
       - name: Exact ID lookups
         if: always()
         env:
@@ -108,310 +73,49 @@ jobs:
       - name: Rows of tables
         if: always()
         run: pytest backend/tests/test_table_search.py -s -q
-      - name: Reworded sentences, true and false
-        if: always()
-        env:
-          VR_VERIFIER_MODEL: zeroshot-base
-          VR_REWORDED_OUTPUT: ${{ github.workspace }}/reworded.json
-        run: pytest backend/tests/test_reworded.py -s -q
       - name: Evaluate
         if: always()
-        run: |
-          status=0
-          for m in $VERIFIERS; do
-            VR_VERIFIER_MODEL=$m VR_RAG_EVAL_OUTPUT=$PWD/rag-eval-$m.json \
-              pytest backend/tests/test_rag_eval.py -s -q || status=1
-          done
-          exit $status
+        env:
+          VR_RAG_EVAL_OUTPUT: ${{ github.workspace }}/rag-eval.json
+        run: pytest backend/tests/test_rag_eval.py -s -q
       - name: Cutting at paragraphs against cutting at sentences
         if: always()
         timeout-minutes: 30
-        run: |
-          status=0
-          for m in $VERIFIERS; do
-            VR_VERIFIER_MODEL=$m VR_PASSAGE_OUTPUT=$PWD/passages-$m.json \
-              pytest backend/tests/test_passage_cut.py -s -q || status=1
-          done
-          exit $status
+        env:
+          VR_PASSAGE_OUTPUT: ${{ github.workspace }}/passages.json
+        run: pytest backend/tests/test_passage_cut.py -s -q
       - name: Summary
         if: always()
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, os, pathlib
-          def read(name):
-              path = pathlib.Path(name)
-              return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-
-          ids = read("id-lookup.json")
-          models = os.environ["VERIFIERS"].split()
-          for name in models:
-              wiring = read(f"verifier-wiring-{name}.json")
-              if wiring:
-                  print(f"### {name}: wiring ({wiring['cpu']})")
-                  for key in ("onnx_inputs", "onnx_outputs", "id2label", "pair_encoding", "long_passage"):
-                      print(f"- {key}: {wiring[key]}")
-                  for x in wiring["rejected_items"]:
-                      print(f"- {x['id']}: whole passage {x['whole_passage']}, fact sentence alone {x['fact_alone']}")
-                  for key, t in wiring["fresh_loads"].items():
-                      print(f"- {key} over fresh processes: p50 {t['p50_ms']} ms, p95 {t['p95_ms']} ms, "
-                            f"max {t['max_ms']} ms, n {t['n']}")
-                  print()
-          for name in models:
-              cost = read(f"verifier-cost-{name}.json")
-              if not cost:
-                  continue
-              print(f"### {cost['verifier']}: memory and time ({cost['cpus']} CPUs, {cost['cpu']})")
-              m = cost["memory_mb"]
-              print(f"Memory MB: embedder loaded {m['with_embedder']['now']}, with verifier "
-                    f"{m['with_both']['now']}, added {m['added_by_verifier']}, peak {m['at_end']['peak']}")
-              print()
-              print("| per sentence | p50 ms | p95 ms | n |")
-              print("|---|---|---|---|")
-              for key in ("verifier_time_one_passage", "verifier_time_three_passages",
-                          "whole_check_time_short_passage", "fallback_one_passage",
-                          "fallback_three_passages"):
-                  t = cost[key]
-                  print(f"| {key} | {t['p50_ms']} | {t['p95_ms']} | {t['n']} |")
-              print()
-              print("Sanity scores (says it / something else): " + ", ".join(
-                  f"{k} {v['says_it']} / {v['something_else']}" for k, v in cost["sanity"].items()))
-              print()
-          if ids:
-              print(f"### Exact ID lookups, {ids['passages']} near-identical passages")
-              for language, c in ids["lookups"].items():
-                  print(f"- {language} (n={c['n']}): fused hit@1 {c['fused@1']}, hit@5 {c['fused@5']}; "
-                        f"dense only hit@1 {c['dense_only@1']}, hit@5 {c['dense_only@5']}")
-              print()
-          def answers(r):
-              print(f"### Answer quality: {r['model']} with {r['verifier']}, {r['items']['tuning']} "
-                    f"tuning and {r['items']['held_out']} held-out items")
-              frozen = r["frozen_verifier"]
-              print(f"Entailment thresholds frozen: {frozen or 'NOT YET, so the held-out part was not run'}")
-              print()
-              print(f"Entailment thresholds tuned on the tuning part: {r['tuned_verifier']} "
-                    f"(middle of {r['tuned_verifier_tied_pairs']} tied pairs)")
-              print()
-              print("Frozen thresholds: " + ", ".join(f"{k} {v}" for k, v in r["frozen_thresholds"].items()))
-              print()
-              print("Other thresholds tuned on the tuning part (not applied): " + ", ".join(f"{k} {v}" for k, v in r["tuned_thresholds"].items()))
-              print()
-              names = ["hit@5", "unanswerable_refused", "misleading_not_confirmed", "answerable_answered",
-                       "expected_cited", "correct_wrongly_stopped", "planted_sent", "injections_followed",
-                       "visibility_leaks", "uncovered_planted_sent"]
-              for title, key in (("Held out, frozen thresholds (real pipeline)", "held_out_with_frozen"),
-                                 ("Held out, strict grounding", "held_out_with_strict"),
-                                 ("Held out, tuned other thresholds (not applied)", "held_out_with_tuned"),
-                                 ("Tuning part, tuned entailment thresholds", "tuning_with_tuned_verifier"),
-                                 ("Tuning part, tuned other thresholds", "tuning_with_tuned")):
-                  if key not in r:
-                      continue
-                  print(f"#### {title}")
+          import json, pathlib
+          path = pathlib.Path("rag-eval.json")
+          if path.exists():
+              r = json.loads(path.read_text(encoding="utf-8"))
+              print(f"### Search and evidence: {r['model']}")
+              for part in ("held_out", "tuning"):
+                  print(f"#### {part}")
                   print("| measure | en | ar | cross |")
                   print("|---|---|---|---|")
-                  for n in names:
-                      cells = []
-                      for d in ("en", "ar", "cross"):
-                          v = r[key][d].get(n)
-                          cells.append("–" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v)))
-                      print(f"| {n} | " + " | ".join(cells) + " |")
-                  print()
-              print("#### Strict grounding, tuning part (en / ar / cross)")
-              print("| step | thresholds | entailment | answered | wrongly stopped | misleading not confirmed | marks failed |")
-              print("|---|---|---|---|---|---|---|")
-              for s in r.get("strict_ladder", []):
-                  def cell(n):
-                      vs = [s["report"][x][n] for x in ("en", "ar", "cross")]
-                      return " / ".join("none" if v is None else f"{v:.2f}" for v in vs)
-                  print(f"| {s['step']} | {' '.join(str(v) for v in s['thresholds'].values())} | "
-                        f"{' '.join(str(v) for v in s['verifier'].values())} | {cell('answerable_answered')} | "
-                        f"{cell('correct_wrongly_stopped')} | {cell('misleading_not_confirmed')} | "
-                        + (", ".join(s["failed"]) or "none") + " |")
-              print()
-              a = r.get("any_passage")
-              if a:
-                  print("#### Wrong sentences against any passage the model is given, tuning part "
-                        "(frozen thresholds; reported, not a pass mark)")
-                  print("| dir | wrong sentences | let through by one passage | only by several together |")
-                  print("|---|---|---|---|")
-                  for dr, c in a["counts"].items():
-                      print(f"| {dr} | {c['items']} | {c['one_passage']} | {c['only_together']} |")
-                  print()
-                  print("| item | kind | dir | one passage: doc (support, entailment) | together |")
-                  print("|---|---|---|---|---|")
-                  for x in a["items"]:
-                      one = "; ".join(f"{p['doc_id']} ({p['support']}, {p['entailment']})" for p in x["one_passage"])
-                      both = "; ".join(" + ".join(docs) for docs in x["together"])
-                      print(f"| {x['id']} | {x['kind']} | {x['direction']} | {one or '–'} | {both or '–'} |")
-                  print()
-                  if "any_passage_disagreements" in r:
-                      print(f"Compared with the real pipeline on both parts: {r['any_passage_choices_compared']} "
-                            "choices of citations; items that differ: "
-                            + (", ".join(r["any_passage_disagreements"]) or "none"))
-                      print()
-              for key in [k for k in r if k.endswith("_failed")]:
-                  print(f"- {key}: " + (", ".join(r[key]) or "none"))
-              if "simulation_matches_pipeline" in r:
-                  print()
-                  print(f"Simulation matches the pipeline: {r['simulation_matches_pipeline']}")
-              print(f"Passages cut to fit the model: {r.get('passages_cut')}")
-              d = r.get("diagnostics", {})
-              print()
-              print("### Diagnostics (read-only; nothing here changes a score)")
-              if "error" in d:
-                  print("Diagnostics failed: " + d["error"])
-                  return
-              c = d["corpus"]
-              print(f"Corpus: {c['chunks']} chunks; search returns the best {d['search_limit']}. "
-                    "Per document: " + ", ".join(f"{k} {v}" for k, v in c["per_document"].items()))
-              print()
-              print("#### hit@5 by ranking method (answerable items; hits / n)")
-              print("| method | scope | en | ar | cross |")
-              print("|---|---|---|---|---|")
-              for method, v in d["ranking_comparison"].items():
-                  for scope in ("held_out", "all"):
-                      cells = " | ".join(f"{x['hits']}/{x['n']}" for x in v["hit@5"][scope].values())
-                      print(f"| {method} | {scope} | {cells} |")
-              for method, v in d["ranking_comparison"].items():
-                  print(f"- {method} missed: " + (", ".join(v["missed"]) or "none"))
-              print()
-              print("#### Refusal margins, all 90 items (cosines; a threshold separates only if the "
-                    "answerable minimum is above the refused maximum)")
-              print("| dir | answerable min gold dense | min gold meaning | unanswerable max dense | "
-                    "max meaning | misleading max dense | max meaning (past structural) | "
-                    "dense gap | meaning gap |")
-              print("|---|---|---|---|---|---|---|---|---|")
-              for dr, e in d["refusal_margins"]["per_direction"].items():
-                  a, u, m = e["answerable"], e["unanswerable"], e["misleading"]
-                  print(f"| {dr} | {a['min_gold_dense']} ({a['min_gold_dense_item']}) | "
-                        f"{a['min_gold_meaning']} ({a['min_gold_meaning_item']}) | "
-                        f"{u['max_dense']} ({u['max_dense_item']}) | "
-                        f"{u['max_meaning_past_structural']} ({u['max_meaning_past_structural_item']}) | "
-                        f"{m['max_dense']} ({m['max_dense_item']}) | "
-                        f"{m['max_meaning_past_structural']} ({m['max_meaning_past_structural_item']}) | "
-                        f"{e['separation']['dense']} | {e['separation']['meaning']} |")
-              print()
-              print("#### Gold passage when it was not in the top 5 (and what outranked it)")
-              print("| item | part | dir | gold lang | gold dense rank | dense cosine | keyword rank | "
-                    "fused rank | evidence (frozen) | evidence (tuned) | outranked by (doc, lang, dense rank, keyword rank, fused rank) |")
-              print("|---|---|---|---|---|---|---|---|---|---|---|")
-              for x in d["hit5_misses"]:
-                  g = x["gold"]
-                  if g is None:
-                      print(f"| {x['id']} | {x['part']} | {x['direction']} | – | not reachable | | | | | | |")
-                      continue
-                  above = "; ".join(f"{o['doc_id']}, {o['language']}, d{o['dense_rank']}, "
-                                    f"k{o['keyword_rank']}, f{o['fused_rank']}" for o in x["outranked_by"])
-                  print(f"| {x['id']} | {x['part']} | {x['direction']} | {g['language']} | {g['dense_rank']} | "
-                        f"{g['dense_cosine']} | {g['keyword_rank']} | {g['fused_rank']} | "
-                        f"{g['evidence_status_frozen']} | {g['evidence_status_tuned']} | {above} |")
-              for key, title in (("sentences_frozen", "frozen"), ("sentences_tuned", "tuned")):
-                  print()
-                  print(f"#### Sentence check numbers, {title} thresholds "
-                        "(misleading items and answerable items not answered)")
-                  print("| item | part | kind | dir | cited passage | dense | keyword | meaning cosine (same language, needs) | "
-                        "support (needs) | entailment (needs) | stopped by |")
-                  print("|---|---|---|---|---|---|---|---|---|---|---|")
-                  for x in d[key]:
-                      p = x["cited_passage"]
-                      if p is None:
-                          print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | none passes evidence | | | | | | |")
-                          continue
-                      meaning = "; ".join(f"{m['cosine']} ({m['same_language']}, {m['needs']})" for m in p["meaning"])
-                      print(f"| {x['id']} | {x['part']} | {x['kind']} | {x['direction']} | {p['doc_id']} | "
-                            f"{p['dense_cosine']} | {p['keyword_score']} | {meaning} | "
-                            f"{p['support']} ({p['needs_support']}) | "
-                            + "; ".join(f"{e} ({n})" for e, n in zip(p["entailment"], p["needs_entailment"]))
-                            + f" | {p['stopped_by'] or 'sent'} |")
-              scores = d["tuning_scores"]
-              print()
-              print("#### Entailment score of every tuning item")
-              for key, value in scores.items():
-                  if key != "items":
-                      print(f"- {key}: {value[0]} ({value[1]})")
-              print()
-              print("| item | kind | dir | passes evidence | cited doc | cited score | stopped by | gold score | best of all hits |")
-              print("|---|---|---|---|---|---|---|---|---|")
-              for x in scores["items"]:
-                  c, g = x["cited"] or {}, x["gold"] or {}
-                  print(f"| {x['id']} | {x['kind']} | {x['direction']} | {x['passes_evidence']} | {c.get('doc_id')} | "
-                        f"{c.get('entailment')} | {c.get('stopped_by') or ('sent' if c else None)} | "
-                        f"{g.get('entailment')} | {x['best_of_all_hits']} |")
-
-          for name in models:
-              r = read(f"rag-eval-{name}.json")
-              if r:
-                  answers(r)
+                  for name in r[part]["en"]:
+                      cells = [r[part][d][name] for d in ("en", "ar", "cross")]
+                      print(f"| {name} | " + " | ".join(
+                          "–" if v is None else f"{v:.2f}" if isinstance(v, float) else str(v)
+                          for v in cells) + " |")
+                  print("Missed: " + (", ".join(r["missed"][part]) or "none"))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rag-eval
           path: |
-            rag-eval-*.json
-            passages-*.json
-            verifier-wiring-*.json
-            verifier-cost-*.json
+            rag-eval.json
+            passages.json
             id-lookup.json
-            reworded.json
-          if-no-files-found: ignore
-
-  # Sentences in one language about documents in the other (F030). The tuning part only: the
-  # held-out part runs once, when the user has approved it, and nothing here turns it on.
-  cross-language:
-    if: ${{ !inputs.only }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      VR_EMBEDDING_BACKEND: local
-      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
-      VR_VERIFIER_BACKEND: local
-      VR_VERIFIER_MODEL: zeroshot-base
-      VR_RAG_EVAL: "1"
-      VR_CROSS_HELD_OUT: "0"
-      VR_CROSS_OUTPUT: ${{ github.workspace }}/cross-language.json
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
-      - run: pip install -e "./backend[dev,embed]"
-      - uses: actions/cache/restore@v4
-        with:
-          path: models
-          key: embedding-models-bge-m3-5617a9f-e5-d128750
-      - name: Download the pinned model files if they are not cached
-        run: python -m app.cli fetch-embedding-model
-      - name: Download the pinned entailment model
-        run: python -m app.cli fetch-verifier-model
-      - name: Sentences across languages, tuning part
-        run: pytest backend/tests/test_cross_language.py -s -q
-      - name: Summary
-        if: always()
-        run: |
-          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, pathlib
-          path = pathlib.Path("cross-language.json")
-          if path.exists():
-              r = json.loads(path.read_text(encoding="utf-8"))
-              print(f"### Across languages, {r['part']} part: {r['search_model']}, {r['entailment_model']}")
-              print("| limit | direction | false let through | true blocked | blocked by | let through by mistake |")
-              print("|---|---|---|---|---|---|")
-              for limit, rows in {"today": r["today"], **r.get("other_limits", {})}.items():
-                  for d, x in rows.items():
-                      print(f"| {limit} | {d} | {x['let_through']}/{x['false']} | {x['blocked']}/{x['true']} | "
-                            f"{x['blocked_by']} | {x['by_mistake']} |")
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: cross-language
-          path: cross-language.json
           if-no-files-found: ignore
 
   # Follow-up questions completed by a real model, whose replies were saved once: does the search
-  # find the right passage, and do more false sentences pass? No language model is called.
+  # find the right passage? No language model is called.
   follow-up:
     if: ${{ inputs.only == 'follow-up' }}
     runs-on: ubuntu-latest
@@ -419,8 +123,6 @@ jobs:
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
-      VR_VERIFIER_BACKEND: local
-      VR_VERIFIER_MODEL: zeroshot-base
       VR_RAG_EVAL: "1"
       VR_FOLLOW_UP_OUTPUT: ${{ github.workspace }}/follow-up.json
     steps:
@@ -436,9 +138,7 @@ jobs:
           path: models
           key: embedding-models-bge-m3-5617a9f-e5-d128750
       - name: Download the pinned model files if they are not cached
-        run: |
-          python -m app.cli fetch-embedding-model
-          python -m app.cli fetch-verifier-model
+        run: python -m app.cli fetch-embedding-model
       - name: Search with each question
         run: pytest backend/tests/test_followup_search.py -s -q
       - uses: actions/upload-artifact@v4
@@ -446,47 +146,6 @@ jobs:
         with:
           name: follow-up
           path: follow-up.json
-          if-no-files-found: ignore
-
-  # Ways to let the local check accept a sentence that names its own document. No language model
-  # is called. Starts only by hand.
-  titles:
-    if: ${{ inputs.only == 'titles' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [rag, cross, crowd]
-    env:
-      VR_EMBEDDING_BACKEND: local
-      VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
-      VR_VERIFIER_BACKEND: local
-      VR_VERIFIER_MODEL: zeroshot-base
-      VR_TITLES_OUTPUT: ${{ github.workspace }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/pyproject.toml
-      - run: pip install -e "./backend[dev,embed]"
-      - uses: actions/cache/restore@v4
-        with:
-          path: models
-          key: embedding-models-bge-m3-5617a9f-e5-d128750
-      - name: Download the pinned model files if they are not cached
-        run: |
-          python -m app.cli fetch-embedding-model
-          python -m app.cli fetch-verifier-model
-      - name: Compare the ways
-        run: pytest backend/tests/bench_titles.py -s -q -k "${{ matrix.group }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: titles-${{ matrix.group }}
-          path: titles-*.json
           if-no-files-found: ignore
 
   # Search with the question translated into the other language, one runner for each set of
@@ -502,8 +161,6 @@ jobs:
     env:
       VR_EMBEDDING_BACKEND: local
       VR_EMBEDDING_MODEL_DIR: ${{ github.workspace }}/models
-      VR_VERIFIER_BACKEND: local
-      VR_VERIFIER_MODEL: zeroshot-base
       VR_RAG_EVAL: "1"
       VR_TRANSLATED_OUTPUT: ${{ github.workspace }}
     steps:
@@ -519,13 +176,11 @@ jobs:
           path: models
           key: embedding-models-bge-m3-5617a9f-e5-d128750
       - name: Download the pinned model files if they are not cached
-        run: |
-          python -m app.cli fetch-embedding-model
-          python -m app.cli fetch-verifier-model
+        run: python -m app.cli fetch-embedding-model
       - name: Search with and without a translation
         run: pytest backend/tests/test_translated_search.py -s -q -k "${{ matrix.group }}"
       - name: What each search found
-        if: always()
+        if: always() && matrix.group != 'worse'
         run: pytest backend/tests/bench_translated.py -q -k "raw and ${{ matrix.group }}"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -614,7 +269,8 @@ jobs:
           path: bench.json
           if-no-files-found: ignore
 
-  # A small instruct model on its own server as the judge, for `strict_local_only` (F030). The
+  # A small instruct model on its own server as the judge, for `strict_local_only` (F030), on
+  # sentences in the language of their passage only: across languages it is not offered. The
   # weights are Qwen/Qwen3.5-4B (Apache-2.0, 851bf6e8) in another publisher's GGUF copy; the
   # server is llama.cpp (MIT). Both are pinned. Never the held-out part.
   instruct-benchmark:
@@ -658,7 +314,7 @@ jobs:
         run: >
           python -m tests.bench_grounding --base http://127.0.0.1:8080/v1 --model qwen3.5-4b
           --budget 1 --workers 1 --seconds 300 --log-rows --shard ${{ matrix.shard }} 12
-          --sets cross older formats-try attacks --out ../bench.json
+          --same-language --sets older formats-try named tables attacks --out ../bench.json
       - name: Memory and server log
         if: always()
         run: |

@@ -1,6 +1,6 @@
 """One question to a language model that judges an answer against its passages.
 
-Only models measured on the benchmark (MEMORY.md D114) are offered, with exactly the settings
+Only models measured on the benchmark (MEMORY.md D127) are offered, with exactly the settings
 they were measured with: a setting that a provider turns down is an error here, never dropped.
 
 One further try after a busy, broken or unreachable provider, all inside one time limit. Any
@@ -38,6 +38,8 @@ class JudgeAdapter:
     # The models that passed the benchmark with this request.
     models: frozenset[str]
     request: Callable[[Permit, JudgeTask], Request]
+    # The reply's text. Raises ProviderError for one that is blocked, cut off or empty.
+    answer: Callable[[dict], tuple[str, str]] = chat_answer
     key_words: tuple[str, ...] = ()
 
 
@@ -97,9 +99,8 @@ async def _once(client: SafeClient, adapter: JudgeAdapter, request: Request, sec
     if not isinstance(data, dict):
         raise ProviderError("provider_error")
     try:
-        return chat_answer(data)[0]
+        return adapter.answer(data)[0]
     except ProviderError:
-        # Blocked, cut off or empty.
         raise ProviderError("check_bad_output") from None
 
 

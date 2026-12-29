@@ -76,7 +76,7 @@ class ChatSettingsIn(BaseModel):
     provider: Provider | None = None
     model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     paid_tier_confirmed: bool = False
-    # A language model that checks written answers. Empty: the local check.
+    # The model that checks every answer, written or spoken. Empty: questions are refused.
     check_provider: Provider | None = None
     check_model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     check_paid_tier_confirmed: bool = False

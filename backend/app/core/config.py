@@ -111,8 +111,8 @@ class Settings(BaseSettings):
     embedding_model: str = "bge-m3"
     embedding_model_dir: Path | None = None
     embedding_threads: int = Field(default=0, ge=0)
-    # The entailment check of answer sentences. Its files sit beside the embedding model's, and
-    # it uses the same number of threads.
+    # An entailment model, for benchmarks only: no answer is checked with it. Its files sit
+    # beside the embedding model's, and it uses the same number of threads.
     verifier_backend: VerifierBackend = VerifierBackend.SIMULATED
     verifier_model: str = "zeroshot-base"
     # The API process runs the ingestion worker too. Embedded Qdrant needs exactly that.
@@ -136,7 +136,7 @@ class Settings(BaseSettings):
     answer_idle_seconds: float = Field(default=30, gt=0)
     # Making a follow-up question complete. After that the question is used as it was asked.
     rewrite_seconds: float = Field(default=5, gt=0)
-    # One check of a written answer by a language model, its second try included.
+    # One check of an answer by the judge, its second try included.
     check_seconds: float = Field(default=20, gt=0)
 
     speech_backend: SpeechBackend = SpeechBackend.SIMULATED
@@ -222,10 +222,6 @@ class Settings(BaseSettings):
             problems.append("VR_LIVEKIT_API_KEY and a VR_LIVEKIT_API_SECRET of 32+ are required")
         if len(self.voice_worker_secret.get_secret_value()) < 32:
             problems.append("VR_VOICE_WORKER_SECRET must have at least 32 characters")
-        if self.verifier_backend is not VerifierBackend.LOCAL:
-            problems.append(
-                "VR_VERIFIER_BACKEND=local is required: the simulated one checks nothing"
-            )
         if problems:
             raise ValueError("; ".join(problems))
 

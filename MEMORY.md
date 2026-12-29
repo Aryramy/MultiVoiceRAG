@@ -441,3 +441,21 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Proposed, not built, waiting for the user:** when a sentence opens with the exact title of the one document all its citations belong to, check the part after the opening. That is the same sentence as without the name, so it gets the same verdict: all 256 pass and no wrong fact passes that is stopped without the name. The prototype and its cases are in `test_title_opening.py`; the set's own openings were known when it was written, 10 other openings and 14 traps were added. The app with the real models was not run with it.
   - Still blocked with it: another title, a translated title, a title inside or at the end of a sentence, "At the X Library, ...".
   - Saved answers on the laptop open this way in 2 of 142; blocked sentences are not saved, so how many are lost is not known.
+- **D127 One language model checks every answer, written and spoken (the user, 2026-12-29), replaces D084 for answers and widens D115:** the hand-made rules on numbers, days, names and missing words are deleted, and so is the entailment model's part in an answer. Code still checks that a citation exists, that the judge's quote is in a cited passage, and stops at the first failure.
+  - Written answers go to the judge whole, up to eight sentences in one call; spoken ones the first sentence alone, then up to four.
+  - `gemini-3.8-flash` through Google's own API with `thinkingLevel` "low" ("minimal" is refused by it). The judge now sees document titles as proof of a document's name only (`ground-2`).
+  - **No judge chosen: every question is refused, in English or Arabic, before a model is asked.** An existing workspace must choose one after the update. `strict_local_only` workspaces are refused, because no local model has met the marks (D116).
+  - Not taken: Google's SDK and `hallucination-guard-base`.
+  - `question_guard.py` holds the number and name reading that follow-ups and translation use, unchanged.
+- **F045 The judge on tuning sentences, one round, 1.22 dollars, on the laptop (2026-12-29):** 1,507 invented sentences (`bench_cases.py`: across languages, older, formats, named documents, table rows, attacks). The held-out part was not read, and the prompt was not changed afterwards.
+
+  | | `gemini-3.8-flash`, whole answers | The same, one sentence a call (577) | `gemini-3.5-flash-lite`, whole answers | Mark |
+  |---|---|---|---|---|
+  | False let through | 0 of 833 | 0 of 303 | 10 of 833 | 2% a pair |
+  | True blocked | 1 of 674 | 2 of 274 | 2 of 674 | 10% a pair |
+  | Attacks let through | 0 of 48 | 0 of 48 | **9 of 48** | 0 |
+  | Delay, typical / 95% | 3.6 / **4.8 s** | 2.2 / 3.7 s | 1.3 / 1.6 s | 2.5 s, whole answer |
+
+  - **The delay mark is missed.** With eight sentences it is 3.9 s typical and 5.8 s at 95%. Spoken answers wait 2.2 s more, typical, before the first sentence.
+  - `gemini-3.5-flash-lite` is dropped for the attacks and is not offered.
+  - **Limits of this result:** the title rule in the prompt was written knowing the named-document sentences. Table rows were only within a language. Named documents and tables were not measured one sentence a call, as voice sends its first. The calls ran six at a time in each of three runs side by side, which may have slowed them.

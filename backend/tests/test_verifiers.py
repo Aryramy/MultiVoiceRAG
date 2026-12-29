@@ -1,4 +1,4 @@
-"""The entailment check's code and rules, tested without a model: a stand-in session and
+"""The entailment model's code, tested without a model: a stand-in session and
 tokenizer. The real models run only in the answer-quality workflow."""
 
 import dataclasses
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app.adapters.embedding_models import GroundingThresholds, RemoteFile
+from app.adapters.embedding_models import RemoteFile
 from app.adapters.verifier_models import VERIFIERS, ZEROSHOT_SMALL, VerifierThresholds
 from app.adapters.verifiers import (
     LocalOnnxVerifier,
@@ -19,10 +19,8 @@ from app.adapters.verifiers import (
     build_verifier,
 )
 from app.core.config import Settings, VerifierBackend
-from app.rag.check import Assessment, Passage, check_sentence, decide
 from tests.conftest import MASTER_KEY
 
-LIMITS = GroundingThresholds(0.35, 0.20, 0.50, 0.50, 0.40, 0.0)
 PROOF = VerifierThresholds(0.60, 0.30)
 
 
@@ -56,118 +54,8 @@ def test_models_are_pinned_and_open_source():
         assert {spec.model_file, spec.tokenizer_file, spec.config_file} <= names
 
 
-# The rule
-
-
-def assessed(meaning, entailment, code=None, support=None) -> Assessment:
-    return Assessment((1, 2)[: len(meaning)], code, meaning, support, entailment)
-
-
-@pytest.mark.parametrize(
-    ("meaning", "entailment", "code"),
-    [
-        (((0.9, True),), (0.60,), None),
-        (((0.9, True),), (0.59,), "not_entailed"),
-        # Another language has its own limits.
-        (((0.45, False),), (0.30,), None),
-        (((0.45, True),), (0.99,), "meaning_too_far"),
-        # One passage must pass both: a close one and an entailing one do not add up.
-        (((0.9, True), (0.1, True)), (0.1, 0.99), "not_entailed"),
-        (((0.1, True), (0.9, True)), (0.1, 0.99), None),
-    ],
-)
-def test_one_cited_passage_must_be_close_and_entail(meaning, entailment, code):
-    verdict = decide(assessed(meaning, entailment), LIMITS, PROOF)
-    assert verdict.code == code
-    assert verdict.passed is (code is None)
-
-
-def test_the_earlier_checks_still_stop_an_entailed_sentence():
-    for bad in (
-        assessed(((0.9, True),), (1.0,), code="number_mismatch"),
-        assessed(((0.9, True),), (1.0,), support=-0.1),
-    ):
-        assert not decide(bad, LIMITS, PROOF).passed
-
-
-def test_a_missing_score_is_an_error_not_a_pass():
-    with pytest.raises(ValueError):
-        decide(assessed(((0.9, True),), ()), LIMITS, PROOF)
-
-
-def test_presets_can_only_tighten():
+def test_thresholds_can_only_be_tightened():
     assert PROOF.stricter(VerifierThresholds(0.1, 0.9)) == VerifierThresholds(0.60, 0.9)
-
-
-REWORDED = VerifierThresholds(0.60, 0.30, 0.95)
-HALF_THE_WORDS = GroundingThresholds(0.35, 0.20, 0.50, 0.50, 0.40, 0.80)
-
-
-@pytest.mark.parametrize(
-    ("proof", "meaning", "entailment", "passes"),
-    [
-        (PROOF, ((0.9, True),), (0.99,), False),  # Off unless a value is set.
-        (REWORDED, ((0.9, True),), (0.95,), True),
-        (REWORDED, ((0.9, True),), (0.94,), False),
-        (REWORDED, ((0.4, True),), (0.99,), False),
-        # A passage in another language cannot make up for the missing words.
-        (REWORDED, ((0.9, True), (0.9, False)), (0.1, 0.99), False),
-    ],
-)
-def test_reworded_sentences_need_much_stronger_proof(proof, meaning, entailment, passes):
-    verdict = decide(assessed(meaning, entailment, support=0.5), HALF_THE_WORDS, proof)
-    assert verdict.passed is passes
-    assert passes or verdict.code == "words_unsupported"
-
-
-def test_presets_can_only_tighten_the_reworded_value():
-    assert REWORDED.stricter(PROOF).min_entailment_reworded is None
-    assert PROOF.stricter(REWORDED).min_entailment_reworded is None
-    higher = VerifierThresholds(0.1, 0.1, 0.99)
-    assert REWORDED.stricter(higher).min_entailment_reworded == 0.99
-
-
-class OnlyAlone:
-    """Entails a passage only when it is the fact sentence by itself."""
-
-    def __init__(self, fact):
-        self.fact, self.asked = fact, []
-
-    async def entailment(self, passages, sentence):
-        self.asked.append(list(passages))
-        return [0.9 if p == self.fact else 0.1 for p in passages]
-
-
-class SameVector:
-    async def embed_queries(self, texts):
-        return [[1.0, 0.0] for _ in texts]
-
-
-FACT = "The pool closes in January."
-LONG = f"Breakfast starts at six. {FACT} Pets are welcome."
-
-
-async def checked(verifier, vector=(1.0, 0.0), sentence=f"{FACT[:-1]} [1]."):
-    passages = {1: Passage(1, LONG, vector)}
-    return await check_sentence(sentence, passages, SameVector(), LIMITS, verifier, PROOF)
-
-
-async def test_a_fact_among_other_sentences_is_found_sentence_by_sentence():
-    verifier = OnlyAlone(FACT)
-    assert (await checked(verifier)).passed
-    assert verifier.asked == [[LONG], ["Breakfast starts at six.", FACT, "Pets are welcome."]]
-
-
-async def test_no_sentence_that_entails_still_stops_the_answer():
-    assert (await checked(OnlyAlone("something else"))).code == "not_entailed"
-
-
-async def test_a_passage_that_passes_whole_or_is_too_far_is_not_split():
-    passing = OnlyAlone(LONG)
-    assert (await checked(passing)).passed
-    far = OnlyAlone(FACT)
-    assert (await checked(far, vector=(0.0, 1.0))).code == "meaning_too_far"
-    assert len(passing.asked) == len(far.asked) == 1
 
 
 # Running the model, with stand-ins
