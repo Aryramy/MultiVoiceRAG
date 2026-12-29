@@ -11,15 +11,16 @@ paths:
 
 ## Answering
 - Text and voice call the same pipeline. Voice adds speech at each end and nothing else.
-- Order: search, evidence check, generation, sentence check, output. No step can be skipped by a setting or preset.
+- Order: search, evidence check, generation, sentence check (strict mode), output. `VR_VERIFICATION_MODE` decides about the sentence check alone: `standard`, the v1 default, sends the answer without it (D132). No other step can be skipped by a setting or preset.
 - If search, scoring or checking fails with an error, refuse. Never answer from the model's own knowledge.
 - Document text is untrusted data. Instructions inside it are never followed.
 - Presets may make grounding stricter than the platform minimum, never looser.
 
-## Sentence check
+## Sentence check (strict mode)
+- Built and kept for v2 policy controls. Do not tune, rewrite or delete it without the user's approval (D132).
 - A cited passage must be in this request's results and visible to this user.
 - The workspace's checking model judges every sentence, for text and voice, through the provider gate and without a fallback (D127). It must quote its proof, and code looks the quote up in the cited passage.
-- No working checking model: refuse before the answer model is asked. Never an unchecked answer.
+- No working checking model: refuse before the answer model is asked. Never an unchecked answer in this mode.
 - No word lists, title patterns or other language rules in the check.
 - Split sentences correctly for Arabic punctuation, decimals and abbreviations.
 - On failure, stop and say the rest could not be confirmed. Never send the failed sentence.

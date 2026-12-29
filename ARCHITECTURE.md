@@ -1,6 +1,6 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105), on 2026-12-24 for the judge of written answers (D115) and on 2026-12-29 for the judge of every answer (D127). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105), on 2026-12-24 for the judge of written answers (D115) and on 2026-12-29 for the judge of every answer (D127) and for standard mode, in which v1 sends answers without that judge (D132). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
@@ -22,7 +22,7 @@ The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-sourc
 | Embeddings | One self-hosted multilingual model for every workspace | Slow bulk indexing without a GPU |
 | Voice | Cascaded, over self-hosted LiveKit; hands-free, push-to-talk, interruption | No realtime speech-to-speech |
 | Arabic voice | Beta. Understands MSA, targets Gulf, replies in MSA | No Gulf support promise until a fluent speaker signs off |
-| Grounding | Refuse on weak evidence; check each sentence before output | Subtle errors can still pass |
+| Grounding | Refuse on weak evidence; answer from the passages found, with citations. `VR_VERIFICATION_MODE` is `standard` in v1: no second model checks the sentences. `strict`, with the check, is built and waits for v2 policy controls (D132) | A wrong or unsupported sentence can be sent; members must open the source |
 | Retention | No audio stored; transcripts 90 days, adjustable by admin | No audio for diagnosis |
 | Scale | 10 workspaces, 200 users, 10 simultaneous voice sessions, 100,000 pages | No automatic failover |
 
@@ -232,9 +232,11 @@ sequenceDiagram
     A->>L: Question and passages
     loop Each sentence
       L-->>A: Sentence with citations
-      A->>A: Check citations, then the judge model checks the meaning
-      alt Passes
-        A-->>V: Verified sentence and its audio, without citation marks
+      opt Strict mode only
+        A->>A: Check citations, then the judge model checks the meaning
+      end
+      alt Standard mode, or passes
+        A-->>V: Sentence and its audio, without citation marks
         V-->>U: Speech
       else Fails
         A-->>U: Stop and say the rest could not be confirmed
@@ -245,7 +247,12 @@ sequenceDiagram
 
 - Search combines dense and keyword results. A passage counts as its best table row, and question words are no keywords. Evidence thresholds are tuned on a bilingual test set, not guessed.
 - Of the six passages a model may get, two places are kept for documents in the other language, when they hold evidence. Every query, this one too, filters by workspace, version and visibility (D120).
-- Every answer, written or spoken, is checked by the measured language model an admin chose as the judge (D127). Without one, questions are refused before any model is asked. No local model has met the marks, so `strict_local_only` workspaces are refused too.
+- `VR_VERIFICATION_MODE` is set for the whole instance and counts for text and voice alike (D132):
+  - **`standard`, the v1 default:** each sentence is sent as the answer model writes it, with its citations. A citation of a passage that was not given is taken out. Nothing checks that a passage supports its sentence, or that every sentence has a citation. If the model fails halfway, the answer says it was cut off.
+  - **`strict`, for v2 policy controls:** the judge below checks every sentence, and the first that fails stops the answer.
+- The provider gate, rights, evidence check, removal of planted instructions and quotas are the same in both modes. A `strict_local_only` workspace still sends nothing outside: in standard mode it can be answered by a model on its own server, in strict mode it is refused.
+- The first sentence answers the question, then come its conditions and limits (prompt `answer-4`).
+- In strict mode every answer, written or spoken, is checked by the measured language model an admin chose as the judge (D127). Without one, questions are refused before any model is asked. No local model has met the marks, so `strict_local_only` workspaces are refused too.
 - The judge gets a written answer whole, up to eight sentences with the passages they cite, in one call. Of a spoken answer it gets the first sentence alone, then up to four at a time. It must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; nothing takes its place.
 - Strict answers raise the evidence thresholds, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
@@ -288,11 +295,13 @@ sequenceDiagram
 | Item | Target |
 |---|---|
 | OCR page cap | 2,000 pages per workspace per month, operator adjustable |
-| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Missed: 9.8 s and 17.4 s with the judge (section 9), accepted for v1 |
+| Speech end to first audio | about 2 s typical, 3.5 s at the 95th percentile. Missed: 9.8 s and 17.4 s with the judge (section 9), accepted for v1. Not measured in standard mode |
 | Recovery | lose at most 1 hour of data, online within 4 hours |
 
 ## 9. What v1 measures
 Details and limits are in `MEMORY.md`. The sentences are invented, and the judge's are the tuning part of the sets, so these are not promises about real documents.
+
+**The rows about false sentences, attacks, blocked sentences and delays were measured with the judge, so they hold for strict mode only.** Standard mode, the v1 default, has no such numbers.
 
 | Item | Result | Entry |
 |---|---|---|
@@ -302,7 +311,7 @@ Details and limits are in `MEMORY.md`. The sentences are invented, and the judge
 | Delay of the check of a written answer | 3.6 s typical, 4.8 s at the 95th percentile; accepted | F045, D128 |
 | Speech end to first audio of the answer, at the server | 9.8 s typical, 17.4 s at the 95th percentile, 11 turns; accepted | F049, D130 |
 | Search on held-out questions | the right passage among the first five for 36 of 36 | F048 |
-| `strict_local_only` | no outside call; every question is refused, because no local model has met the marks (`Qwen3.5-4B`: 9.3% false in English, 3 of 26 attacks) | F046, F048 |
+| `strict_local_only` | no outside call in either mode; in strict mode every question is refused, because no local model has met the marks (`Qwen3.5-4B`: 9.3% false in English, 3 of 26 attacks) | F046, F048 |
 | PDF and Word tables | our own reader; Docling was dropped at the license check | F047, D129 |
 
 ## 10. Open choices

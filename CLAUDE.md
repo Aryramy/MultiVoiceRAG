@@ -85,7 +85,7 @@ Folders marked * arrive in a later phase.
 | `backend/app/adapters/` | Email, file storage, vector store, OCR and the search model; queue later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
 | `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, text quality, cutting into passages, reindex |
-| `backend/app/rag/` | Search, grounding, the judge that checks every answer, citations, and the asking service text and voice share |
+| `backend/app/rag/` | Search, grounding, the judge that checks every answer in strict mode, citations, and the asking service text and voice share |
 | `backend/app/voice/` | The voice turn, speech backends, sessions and tokens, and the LiveKit worker |
 | `backend/migrations/` | Alembic |
 | `backend/tests/` | Tests and bilingual fixtures |

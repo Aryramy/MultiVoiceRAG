@@ -43,6 +43,13 @@ class AnswerBackend(StrEnum):
     PROVIDER = "provider"
 
 
+class VerificationMode(StrEnum):
+    # The answer model's own answer, from the passages found and with citations. The v1 default.
+    STANDARD = "standard"
+    # A second model checks every sentence first, and the first that fails stops the answer.
+    STRICT = "strict"
+
+
 class SpeechBackend(StrEnum):
     # Offline and free: hears only prepared test audio and speaks a tone. For the laptop and tests.
     SIMULATED = "simulated"
@@ -125,7 +132,8 @@ class Settings(BaseSettings):
     answer_idle_seconds: float = Field(default=30, gt=0)
     # Making a follow-up question complete. After that the question is used as it was asked.
     rewrite_seconds: float = Field(default=5, gt=0)
-    # One check of an answer by the judge, its second try included.
+    verification_mode: VerificationMode = VerificationMode.STANDARD
+    # Strict mode only: one check of an answer by the judge, its second try included.
     check_seconds: float = Field(default=20, gt=0)
 
     speech_backend: SpeechBackend = SpeechBackend.SIMULATED

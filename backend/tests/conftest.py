@@ -117,7 +117,9 @@ async def ingestion(own_database, tmp_path):
 
 @pytest.fixture
 def settings(db_url, tmp_path) -> Settings:
+    """Strict mode, so the sentence check stays tested. Standard mode: test_standard_mode.py."""
     return Settings(
+        verification_mode="strict",
         _env_file=None,
         data_dir=tmp_path,
         database_url=db_url,

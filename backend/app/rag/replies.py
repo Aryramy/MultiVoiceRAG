@@ -64,6 +64,12 @@ STOPPED = {
     "ar": "توقفت هنا: لم أتمكن من التحقق من بقية الإجابة في المستندات.",
 }
 
+# In standard mode, when the answer model fails after part of the answer was sent.
+CUT_OFF = {
+    "en": "The answer was cut off because the answer model stopped responding. Try again.",
+    "ar": "انقطعت الإجابة لأن نموذج الإجابة توقف عن الاستجابة. حاول مرة أخرى.",
+}
+
 # Spoken when the first sentence takes long. Says nothing about the answer.
 CHECKING = {
     "en": "One moment, I am checking the documents.",

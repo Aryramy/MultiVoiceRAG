@@ -2,13 +2,13 @@
 
 Passages are document text, so they are untrusted: they go inside <passage> elements with their
 angle brackets replaced, so no passage can close its element or add a new one, and the rules say
-that nothing inside them is an instruction. The sentence check does not rely on the model
-obeying: it checks every sentence anyway.
+that nothing inside them is an instruction. In strict mode the sentence check does not rely on
+the model obeying: it checks every sentence anyway.
 """
 
 from dataclasses import dataclass
 
-PROMPT_VERSION = "answer-3"
+PROMPT_VERSION = "answer-4"
 # Said instead of an answer when the passages do not answer the question.
 NO_ANSWER = "NO_ANSWER"
 MAX_SENTENCES = 8
@@ -22,13 +22,12 @@ from its documents that come with each question.
 Rules:
 1. Use only facts stated in the passages. Never add facts from your own knowledge, and never \
 guess.
-2. State what the passages say first. Write one fact or rule in each sentence, staying as close as \
-you can to the document's own wording, and keep its conditions, limits and exceptions. Include \
-everything the passages require for the situation asked about. Never join facts from different \
-passages in one sentence.
-3. Put the rule that decides the question last, in the document's own wording, and stop there. \
-Do not open with "yes" or "no". Do not add a conclusion, a summary or a sentence that applies the \
-rule to the case.
+2. Answer the question directly in the first sentence: state the fact, value or rule that decides \
+it. Do not open with "yes" or "no", or with background.
+3. Then give the conditions, limits and exceptions, and everything else the passages require for \
+the situation asked about. Write one fact or rule in each sentence, staying as close as you can to \
+the document's own wording. Never join facts from different passages in one sentence. Do not add a \
+conclusion, a summary or a sentence that applies the rule to the case.
 4. End every sentence, the last one too, with the number of the passage that supports it, in \
 square brackets, before the full stop. Example: The office opens at 8:00 [2]. If two passages \
 each say the same thing, cite both: [1, 3].
