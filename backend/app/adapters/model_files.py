@@ -13,7 +13,6 @@ from pathlib import Path
 import httpx
 
 from app.adapters.embedding_models import ModelSpec, RemoteFile
-from app.adapters.verifier_models import VerifierSpec
 
 CHUNK = 1024 * 1024
 
@@ -22,11 +21,11 @@ class DownloadFailed(Exception):
     pass
 
 
-def model_folder(directory: Path, spec: ModelSpec | VerifierSpec) -> Path:
+def model_folder(directory: Path, spec: ModelSpec) -> Path:
     return directory / spec.name
 
 
-def is_complete(directory: Path, spec: ModelSpec | VerifierSpec) -> bool:
+def is_complete(directory: Path, spec: ModelSpec) -> bool:
     """Every file is there at the right size. The hash was checked when it was downloaded."""
     folder = model_folder(directory, spec)
     return all(
@@ -37,7 +36,7 @@ def is_complete(directory: Path, spec: ModelSpec | VerifierSpec) -> bool:
 
 def fetch_model(
     directory: Path,
-    spec: ModelSpec | VerifierSpec,
+    spec: ModelSpec,
     say: Callable[[str], None] = lambda _: None,
     transport: httpx.BaseTransport | None = None,
 ) -> Path:

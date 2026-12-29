@@ -1,4 +1,4 @@
-"""Every sentence of the verifier benchmark (F030), in one form for every candidate.
+"""Every sentence of the judge's benchmark (F030), in one form for every candidate.
 
 Set 1: the tuning part of the cross-language set (`cross_set`). Its labels were audited by
        `gemini-3.8-flash`, so a Gemini model may look too good on it.

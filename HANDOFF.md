@@ -4,45 +4,43 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **The user set a finish plan of four milestones** (`TASKS.md`, "Finish plan"): a stop for approval after each. Phase 7 (deployment) stays on hold
-- **Milestone 1 is merged** (pull request 28, `main` is `5febc29`): one language model checks every answer, written and spoken (D127, D128)
-- **Milestone 2 (Docling) is dropped** (F047, D129): today's PDF and Word reader stays
-- **Milestone 3 is run and approved, on branch `milestone-3` with a pull request open.** It adds only tests and notes
-- **The laptop's app runs the merged code,** with `gemini-3.8-flash` chosen to answer and to check
-- **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks (F046)
+- **v1 is complete except for its deployment.** The finish plan (`TASKS.md`) is at its last step: Milestone 4 is on branch `milestone-4` with a pull request open. The user merges
+- Milestones 1 and 3 are merged (pull requests 28 and 29, `main` is `772422e`); Milestone 2 (Docling) is dropped (F047, D129)
+- Milestone 4 removes the old local check (D131), and brings the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
+- **Strict workspaces (`strict_local_only`) are refused:** no local model has met the marks (F046). They send nothing outside (F048)
+- Last full run on the laptop, on this branch: 930 backend tests passed, 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, 9 tests and build pass
+- Phase 7 (deployment) is on hold until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
-## Milestone 3 (F048, F049)
-| | Result | |
-|---|---|---|
-| Tests, lint, website and voice on `main`, GitHub Actions | 1,296 passed, 30 skipped | met |
-| `rag-eval` on `main` | 36 of 36 held-out questions found | met |
-| 36 new sentences, as whole answers | 0 of 18 false let through, 0 of 18 true blocked | met |
-| The same, one sentence a call | 0 of 18, 1 of 18 | met |
-| Strict workspace | no outside call, refusals in both languages | met |
-| Live chat, English and Arabic | 6 of 6 right | met |
-| Live voice, Arabic | 6 of 6 heard and right | met |
-| Live voice, English | 3 of 6 right, 3 misheard and refused | **weak** |
-| Time to the first spoken answer | typical 9.8 s, 17.4 s at 95% | recorded, not tuned |
+## The numbers of v1
+In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the judge:
+
+| | Result |
+|---|---|
+| False sentences let through | 0 of 833 |
+| Attacks let through | 0 of 48 |
+| True sentences blocked | 1 of 674 |
+| Live chat, English and Arabic | 6 of 6 right |
+| Live voice | Arabic 6 of 6; English 3 of 6 with a synthetic voice, heard correctly with the user's own (F050) |
+| Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
-- A real person's voice in English: is the mishearing of F049 the synthetic voice, the way to the room, or the model? Gaps in the sound were in the recording, perhaps only there
+- English voice beyond the user's own few questions: other speakers and accents
 - Tables in a PDF in the live app (the live check used a text file)
-- No native Arabic reader has checked the labels or the new Arabic refusals
+- No native Arabic reader has checked the labels or the new Arabic refusals; Arabic voice stays "beta"
 - Real Arabic documents with tables; tables in scanned pages; a real Word file with paragraph cutting
 - The client role in a browser; phone width of the chat, documents, assistant and operator pages
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- The merge of Milestone 3, and 4 to 5 English questions in their own voice in the running app. The synthetic mishearing and the delay are not to be worked on
-- In Milestone 4, a yes to deleting what Milestone 1 left unused: `adapters/verifiers.py`, `adapters/verifier_models.py`, the `fetch-verifier-model` command, the `VR_VERIFIER_*` settings, `test_verifiers.py`, `test_verifier_wiring.py`, `test_verifier_cost.py`, `bench_local.py`, `answer_diagnostics.py`, the `verifier-benchmark` job; and the local branch `docling-license-check`
-- The user removes `lantern-agreement-test.txt` and the second food menu from the laptop's workspace
-- Remove the OpenAI key from the Default cloud environment, and the Gemini key when the measurements are done
-- Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
+- The merge of `milestone-4`
+- The worktree `zen-engelbart-55427e` belongs to a session that waits for an answer; leave it alone. After the merge, the branch `milestone-4` can go
+- Remove the OpenAI key from the Default cloud environment, and the Gemini key
+- Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. Check on GitHub that Milestone 3 is merged, and ask for the result of the voice test. Do not tune the judge, and do not run `only=instruct` or the regression set again
-2. Milestone 4: the clean-up above, the question limit back to 200 a day (the laptop's workspace has 500), a check that the repository holds no real documents, names or secrets, the last notes (also `ARCHITECTURE.md`) with the v1 numbers, all checks green, and a stop before the push. Ask before deleting a branch on GitHub
+1. Check on GitHub that `milestone-4` is merged
+2. Nothing else until the user starts Phase 7. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

@@ -82,7 +82,7 @@ Folders marked * arrive in a later phase.
 | `backend/app/api/` | HTTP routes |
 | `backend/app/core/` | Settings, sign-in, workspace limits, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
-| `backend/app/adapters/` | Email, file storage, vector store, OCR, search and entailment models; queue later |
+| `backend/app/adapters/` | Email, file storage, vector store, OCR and the search model; queue later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
 | `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, text quality, cutting into passages, reindex |
 | `backend/app/rag/` | Search, grounding, the judge that checks every answer, citations, and the asking service text and voice share |
