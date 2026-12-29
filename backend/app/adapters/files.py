@@ -35,11 +35,17 @@ class FileStore(Protocol):
     def local_path(self, key: str) -> Path:
         """A stored file on local disk, for the parser. An S3 store will copy it here first."""
 
+    def tables_path(self, key: str) -> Path:
+        """Where the tables of a stored spreadsheet are, or will be written (app.ingestion.tabular).
+        One SQLite file for each version, never in the app's own database. `delete` removes it with
+        the file it was made from."""
+
 
 class LocalFileStore:
     def __init__(self, folder: Path) -> None:
         self._quarantine = folder / "quarantine"
         self._files = folder / "files"
+        self._tables = folder / "tables"
         self._quarantine.mkdir(parents=True, exist_ok=True)
 
     def quarantine_path(self, version_id: uuid.UUID) -> Path:
@@ -63,10 +69,23 @@ class LocalFileStore:
         await asyncio.to_thread(move)
 
     async def delete(self, key: str) -> None:
-        await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+        # The tables first: they are only found through the file's key. The other two are what a
+        # crash can leave of them.
+        tables = self.tables_path(key)
+        left = [tables.with_name(tables.name + end) for end in ("", ".raw", ".new")]
+
+        def remove() -> None:
+            for path in (*left, self._path(key)):
+                path.unlink(missing_ok=True)
+
+        await asyncio.to_thread(remove)
 
     def local_path(self, key: str) -> Path:
         return self._path(key)
+
+    def tables_path(self, key: str) -> Path:
+        path = self._path(key)
+        return self._tables / path.parent.name / f"doc_{path.name}.sqlite"
 
 
 def build_files(settings: Settings) -> FileStore:

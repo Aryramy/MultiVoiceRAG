@@ -18,6 +18,7 @@ from app.rag.evidence import content_words, coverage
 from app.rag.followup import MAX_OUTPUT_TOKENS as REWRITE_TOKENS
 from app.rag.prompt import MAX_OUTPUT_TOKENS, NO_ANSWER, Source
 from app.rag.sentences import TERMINATORS, split
+from app.rag.table_sql import MAX_OUTPUT_TOKENS as SQL_TOKENS
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,9 @@ class AnswerModel(Protocol):
 
     async def rewrite(self, system: str, user: str) -> str:
         """The short call before the search (app.rag.router). Raises ProviderError."""
+
+    async def query(self, system: str, user: str) -> str:
+        """The call that writes a query on a table (app.rag.table_sql). Raises ProviderError."""
 
 
 class AnswerModels(Protocol):
@@ -63,8 +67,13 @@ class ProviderAnswerModel:
             yield piece
 
     async def rewrite(self, system: str, user: str) -> str:
-        seconds = self.settings.rewrite_seconds
-        task = chat.ChatTask(self.model, system, user, REWRITE_TOKENS, seconds, seconds)
+        return await self._short(system, user, REWRITE_TOKENS, self.settings.rewrite_seconds)
+
+    async def query(self, system: str, user: str) -> str:
+        return await self._short(system, user, SQL_TOKENS, self.settings.table_sql_seconds)
+
+    async def _short(self, system: str, user: str, tokens: int, seconds: float) -> str:
+        task = chat.ChatTask(self.model, system, user, tokens, seconds, seconds)
         return "".join([piece async for piece in chat.stream_text(self.client, self.permit, task)])
 
 
@@ -109,6 +118,9 @@ class SimulatedAnswerModel:
 
     async def rewrite(self, system: str, user: str) -> str:
         """Nothing usable, so the question is searched as it was asked."""
+        return ""
+
+    async def query(self, system: str, user: str) -> str:
         return ""
 
 

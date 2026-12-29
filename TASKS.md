@@ -233,7 +233,17 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 
 ## v1.1: questions about whole documents
 - [x] Pull request 1: router before the search, documents given whole or searched wider, answers that say nothing meets a condition (D133). Tested with scripted replies; live check done (F053): a list can still be incomplete without saying so when the router is not used, and a count can be wrong. Pull request 33, its merge approved (D134)
-- [ ] Pull request 2, after that merge: Excel and CSV
+- [ ] Pull request 2 (v1.2): Excel and CSV, answered by a checked read-only query on all rows (D135). Built on `v1-2-tabular-sql` and tested with scripted replies; not pushed, no live check with a real model yet
+
+Limits of v1.2, on purpose:
+- One question reads one spreadsheet. No queries across workbooks
+- No merged-cell layouts, no macros, no calculation of formulas: a workbook must be saved with its results
+- A "Total" row counts like any other row in a sum
+- "1,200" or "5 kg" stays text. CSV files must be UTF-8 or UTF-16
+- Arabic spellings such as أ and ا are different letters to a query
+- The search finds only the first 1,000 rows of a document as text; a query reads all
+- Hidden sheets, rows and columns are read like visible ones
+- One more model call for a question on a table, two when the query is mended
 
 ## v2: do not build now
 OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector, policy controls that switch strict mode on (D132).

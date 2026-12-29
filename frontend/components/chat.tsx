@@ -376,12 +376,18 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
                 {citation.available ? (
                   <>
                     <bdi>{citation.title}</bdi>,{" "}
-                    {citation.page_start === citation.page_end
-                      ? t("sourcePage", { page: String(citation.page_start) })
-                      : t("sourcePages", {
-                          start: String(citation.page_start),
-                          end: String(citation.page_end),
-                        })}
+                    {citation.sheet ? (
+                      <>
+                        {t("sourceSheet")} <bdi>{citation.sheet}</bdi>
+                      </>
+                    ) : citation.page_start === citation.page_end ? (
+                      t("sourcePage", { page: String(citation.page_start) })
+                    ) : (
+                      t("sourcePages", {
+                        start: String(citation.page_start),
+                        end: String(citation.page_end),
+                      })
+                    )}
                     <span className="actions">
                       <button className="link" onClick={() => show(citation)}>
                         {t("openSource")}

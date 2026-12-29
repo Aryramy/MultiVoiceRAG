@@ -4,12 +4,14 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-29
-- **v1.1, pull request 1 of 2, is pull request 33 (D133, D134); the user approved its merge once its checks are green.** One short call before the search makes the question complete, names its documents and decides whether they must be read whole. Up to 45,000 characters are given whole, otherwise up to 18 passages. Six live questions (F053): the follow-up works, but **one list came out incomplete without saying so, and one Arabic count was wrong**
-- v1 answers in standard mode (D132, pull request 32, `main` is `52a4519`; 31 is closed). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
+- **v1.2, Excel and CSV (D135, F054), is built on the local branch `v1-2-tabular-sql` and not pushed.** A question on the rows of one spreadsheet is answered by one checked, read-only `SELECT` on all rows, written by the workspace's own answer model. Tested with scripted replies only; **no live check with a real model yet**
+- v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33, `main` is `a3d5069`. Its live check found one incomplete list and one wrong Arabic count (F053)
+- The backend checks on `main` were cancelled at 15 minutes (F055). The branch raises the limit to 25
+- v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - Milestones 1 and 3 are merged (pull requests 28 and 29); Milestone 2 (Docling) is dropped (F047, D129)
 - Milestone 4 removed the old local check (D131), and brought the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run on the laptop, on `v1-1-smart-routing`: 974 backend tests passed (one of them after its expected list of usage events was updated), 40 skipped (PostgreSQL, LiveKit and real models run in GitHub Actions); lint clean; frontend lint, types, tests and build pass (2026-12-29)
+- Last full run: in a cloud container on 2026-12-29, on SQLite and PostgreSQL: 1,600 passed, 1 failed, 28 skipped (LiveKit, real models). The one failure, the order of the fields of `Plan`, was fixed, and the 19 test files around the router, pipeline and files then passed on both databases (870 passed, 5 skipped); the whole suite was not run once more. Lint clean; frontend lint, types, tests and build pass. Not run on the laptop or in GitHub Actions
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -26,6 +28,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 | Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
+- Excel and CSV with a real model: how often the query is right, in either language, and the added delay. Real workbooks from Excel or LibreOffice (the tests make theirs with `openpyxl`). The upload and the citation in a browser. A large workbook on the laptop
 - The router beyond six live questions: how often it is not used or chooses wrongly, long documents, voice
 - Why one list came out incomplete (F053)
 - Standard mode beyond its tests and one live question: how often it is wrong, planted instructions, Arabic, real voice and its delay
@@ -43,11 +46,13 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-v1.1 pull request 2, Excel and CSV, with a plan first. Do not tune the judge, the voice delay or the search
+Ask the user for two things: a small paid live check of v1.2 (3 or 4 questions on the invented workbook), and pushing `v1-2-tabular-sql` for a pull request. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
 - To run the app with real models, start the API on 8100 with `VR_ANSWER_BACKEND`, `VR_SPEECH_BACKEND` = `provider`, `VR_OCR_BACKEND` = `vision`, `VR_EMBEDDING_BACKEND` = `local`, `VR_WEB_ORIGINS` = `["http://127.0.0.1:3100"]`, `VR_EMBEDDING_THREADS` = `4`. `VR_VERIFICATION_MODE` can stay unset (`standard`). Start the voice worker after the API with the same settings, LiveKit as in `CLAUDE.md`, and the website with `npm.cmd --prefix frontend run start -- --port 3100` and `VR_API_URL` = `http://127.0.0.1:8100` (built already). They were started from a Claude session and may stop with it. Only for Ollama also: `.tools\ollama-https\bridge.py` running, `SSL_CERT_FILE` = `.tools\ollama-https\bridge-cert.crt`, `VR_ALLOW_PRIVATE_ENDPOINTS` = `true`, `VR_ANSWER_SECONDS` = `300`, `VR_ANSWER_IDLE_SECONDS` = `180`
+- After v1.2 reaches the laptop: install the backend again (new packages), back up `var/`, then migration `0012`. Saved documents need no `reindex`
+- The invented workbook and CSV file are made by `backend/tests/tabular_set.py`; no spreadsheet is committed
 - Check on GitHub that a pull request is merged before building on it
 - `var/` holds an operator, a workspace and three saved keys. Do not delete it. The last backup is from just before migration 0011 on 2026-12-28 (`VoiceRAG-backups` in the user's home folder), outside the project and without the secret files. The keys in a backup need `var/dev-secrets.json` to be readable
 - `reindex` needs the API stopped and `VR_EMBEDDING_BACKEND=local`; without that setting it uses the simulated search model

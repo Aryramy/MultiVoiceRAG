@@ -66,8 +66,9 @@ from app.ingestion.index import build_points
 from app.ingestion.leases import Lease, LeaseLost, claim, fenced, renew
 from app.ingestion.normalize import normalize
 from app.ingestion.ocr_plan import OcrBlocked, check_ocr_allowed, release, use_page, waiting
-from app.ingestion.parsing import ParseFailed, parse
+from app.ingestion.parsing import ParseFailed, parse, read_tables
 from app.ingestion.quality import ARABIC, Quality, assess
+from app.ingestion.tabular import KINDS as TABULAR
 from app.providers import ProviderError
 from app.rag import retention
 
@@ -190,8 +191,18 @@ class Worker:
         if ocr_pass:
             await self._ocr_pass(session, workspace_id, lease, space, version, document, path)
             return
+        # A spreadsheet is read once and whole: its tables cannot be made page by page. A repeat
+        # writes the same tables and the same pages.
+        whole: list[dict] | None = None
+        known: dict = {}
         try:
-            total, _ = await self._parse(path, version.kind, 0, 0)
+            if version.kind in TABULAR:
+                target = self.files.tables_path(version.storage_key)
+                total, whole, known["tables"] = await read_tables(
+                    self.settings, self.check_slot, path, version.kind, target
+                )
+            else:
+                total, _ = await self._parse(path, version.kind, 0, 0)
         except ParseFailed as error:
             await self._fail(session, lease, error.code)
             return
@@ -205,7 +216,11 @@ class Worker:
                     if total > await limits.page_room(session, document.id):
                         raise ParseFailed("page_limit_reached")
                 await self._set_version(
-                    session, version.id, state=VersionState.PROCESSING.value, page_count=total
+                    session,
+                    version.id,
+                    state=VersionState.PROCESSING.value,
+                    page_count=total,
+                    **known,
                 )
         except ParseFailed as error:
             await self._fail(session, lease, error.code)
@@ -220,7 +235,10 @@ class Worker:
                 return
             last = min(first + self.settings.ingestion_batch_pages - 1, total)
             try:
-                _, items = await self._parse(path, version.kind, first, last)
+                if whole is not None:
+                    items = whole[first - 1 : last]
+                else:
+                    _, items = await self._parse(path, version.kind, first, last)
             except ParseFailed as error:
                 await self._fail(session, lease, error.code)
                 return

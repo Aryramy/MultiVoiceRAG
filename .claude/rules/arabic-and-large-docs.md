@@ -10,9 +10,9 @@ paths:
 # Arabic and large documents
 
 ## Uploads
-- Accept PDF, DOCX, TXT and Markdown, up to 1,000 pages or 200 MB. Enforce size while streaming, not afterwards.
+- Accept PDF, DOCX, XLSX, CSV, TXT and Markdown, up to 1,000 pages or 200 MB. Enforce size while streaming, not afterwards.
 - Check the file's actual content, not just its extension.
-- For DOCX, limit entry count, expanded size and compression ratio, and disable external XML entities.
+- For DOCX and XLSX, limit entry count, expanded size and compression ratio, and disable external XML entities.
 - Build storage paths from generated IDs. Never use the uploaded file name in a path.
 - Require the patient-data confirmation before processing.
 
@@ -22,6 +22,12 @@ paths:
 - Workers hold a time-limited lease, so a crashed worker's job can be picked up. Save every batch inside `fenced` from `app/ingestion/leases.py`.
 - Keep the old version searchable until its replacement is complete.
 - Show real progress as pages processed out of total, and a clear reason when paused or failed.
+
+## Excel and CSV
+- One SQLite file for each version, outside the app's database, deleted with it. Written in the sandbox only.
+- Column types come from the cells, never from words, units or currencies in them (D135).
+- A file whose rows are not all in its text is never called complete.
+- Not built: queries across workbooks, merged-cell layouts, macros, formula calculation.
 
 ## Text quality
 - Text being present does not make it usable. Check for reversed Arabic, presentation-form characters, broken encoding and very low text.

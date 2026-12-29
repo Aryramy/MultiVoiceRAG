@@ -81,6 +81,8 @@ MEDIA_TYPES = {
     FileKind.DOCX.value: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     FileKind.TXT.value: "text/plain",
     FileKind.MD.value: "text/markdown",
+    FileKind.XLSX.value: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    FileKind.CSV.value: "text/csv",
 }
 # The gate's refusals are about permission; the rest are about the document's state.
 FORBIDDEN = {"strict_local_only", "provider_not_allowed"}

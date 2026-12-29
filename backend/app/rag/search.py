@@ -16,6 +16,7 @@ from app.adapters.embeddings import Embedder, current_space
 from app.adapters.vector_store import Hit, VectorStore, openable
 from app.db.models import Chunk, Document, DocumentVersion, EmbeddingSpace, Page, Role
 from app.ingestion.keywords import query_terms, words
+from app.rag import table_sql
 from app.rag.evidence import QUESTION_WORDS, SEARCH_LIMIT
 from app.rag.injection import speaks_to_the_assistant
 from app.rag.language import detect, other
@@ -59,12 +60,46 @@ async def find(
 async def listing(session: AsyncSession, space: EmbeddingSpace, role: Role) -> list[Listed]:
     """The documents this role may open, newest first."""
     rows = await session.execute(
-        select(Document.id, Document.title, DocumentVersion.kind, DocumentVersion.page_count)
+        select(
+            Document.id,
+            Document.title,
+            DocumentVersion.kind,
+            DocumentVersion.page_count,
+            DocumentVersion.tables,
+        )
         .join(DocumentVersion, DocumentVersion.document_id == Document.id)
         .where(*openable(space, role))
         .order_by(Document.created_at.desc(), Document.id)
     )
-    return [Listed(*row) for row in rows]
+    return [Listed(*row, tuple(table_sql.usable(sheets))) for *row, sheets in rows]
+
+
+@dataclass(frozen=True)
+class Spreadsheet:
+    document_id: uuid.UUID
+    version_id: uuid.UUID
+    storage_key: str
+    sheets: list[dict]
+
+
+async def spreadsheet(
+    session: AsyncSession, space: EmbeddingSpace, role: Role, documents: Sequence[uuid.UUID]
+) -> Spreadsheet | None:
+    """The one spreadsheet among these documents, or among all, that this role may open now. None
+    when there is none or a choice: a query reads one document."""
+    query = (
+        select(Document.id, DocumentVersion.id, DocumentVersion.storage_key, DocumentVersion.tables)
+        .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+        .where(*openable(space, role), DocumentVersion.storage_key.is_not(None))
+    )
+    if documents:
+        query = query.where(Document.id.in_(documents))
+    found = [
+        Spreadsheet(*row, sheets)
+        for *row, tables in await session.execute(query)
+        if (sheets := table_sql.usable(tables))
+    ]
+    return found[0] if len(found) == 1 and len(documents) <= 1 else None
 
 
 @dataclass(frozen=True)
@@ -72,8 +107,9 @@ class Whole:
     """All passages of some documents, in reading order, each with its document."""
 
     passages: list[tuple[uuid.UUID, Chunk]]
-    # False when something is missing: a page that could not be read, or a passage that was left
-    # out because it speaks to the assistant. Then nobody may say what the documents do not hold.
+    # False when something is missing: a page that could not be read, a row of a long spreadsheet
+    # that is not in its text, or a passage that was left out because it speaks to the assistant.
+    # Then nobody may say what the documents do not hold.
     complete: bool
 
 
@@ -86,14 +122,16 @@ async def read_whole(
 ) -> Whole | None:
     """These documents, or all this role may open, or None when they are too long."""
     query = (
-        select(DocumentVersion.id, Document.id)
+        select(DocumentVersion.id, Document.id, DocumentVersion.tables)
         .join(Document, Document.id == DocumentVersion.document_id)
         .where(*openable(space, role))
         .order_by(Document.created_at, Document.id)
     )
     if documents:
         query = query.where(Document.id.in_(documents))
-    versions = {version: document for version, document in await session.execute(query)}
+    rows = (await session.execute(query)).all()
+    versions = {version: document for version, document, _ in rows}
+    every_row = all(table_sql.complete(sheets) for *_, sheets in rows)
     if not versions:
         return None
     size = await session.scalar(
@@ -114,4 +152,6 @@ async def read_whole(
     order = {version: n for n, version in enumerate(versions)}
     found = sorted(chunks, key=lambda c: order[c.version_id])
     kept = [c for c in found if not speaks_to_the_assistant(c.text)]
-    return Whole([(versions[c.version_id], c) for c in kept], not unread and kept == found)
+    return Whole(
+        [(versions[c.version_id], c) for c in kept], not unread and every_row and kept == found
+    )

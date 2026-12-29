@@ -22,7 +22,15 @@ from app.ingestion import sandbox
 log = logging.getLogger(__name__)
 
 WRITE_SIZE = 1024 * 1024
-KINDS = {".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".md": "md", ".markdown": "md"}
+KINDS = {
+    ".pdf": "pdf",
+    ".docx": "docx",
+    ".txt": "txt",
+    ".md": "md",
+    ".markdown": "md",
+    ".xlsx": "xlsx",
+    ".csv": "csv",
+}
 OPEN_STATES = (VersionState.AWAITING_UPLOAD.value, VersionState.RECEIVING.value)
 
 

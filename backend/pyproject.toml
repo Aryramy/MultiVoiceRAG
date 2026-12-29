@@ -23,6 +23,11 @@ dependencies = [
   "psutil>=7,<8",
   # BSD-3-Clause. The API accepts the voice worker over it, and the worker connects with it.
   "websockets>=17,<18",
+  # MIT. Reads Excel files, in the sandbox only. Needs et-xmlfile (MIT, with some code from Python
+  # under the PSF licence).
+  "openpyxl>=3.1.5,<4",
+  # MIT, no dependencies. Checks a query on a table before SQLite sees it.
+  "sqlglot>=30.41,<31",
 ]
 
 [project.optional-dependencies]

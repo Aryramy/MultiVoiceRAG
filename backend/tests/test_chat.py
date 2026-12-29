@@ -528,6 +528,7 @@ async def test_a_deleted_source_is_shown_as_removed(site):
         "marker": 1,
         "document_id": None,
         "title": None,
+        "sheet": None,
         "page_start": 1,
         "page_end": 1,
         "available": False,

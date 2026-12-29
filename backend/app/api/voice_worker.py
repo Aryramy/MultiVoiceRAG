@@ -105,6 +105,7 @@ def _cited(passage: CitedPassage) -> dict:
         "marker": passage.number,
         "document_id": str(passage.document_id),
         "title": passage.title,
+        "sheet": passage.sheet,
         "page_start": passage.page_start,
         "page_end": passage.page_end,
     }
