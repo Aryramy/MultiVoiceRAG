@@ -194,7 +194,7 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] Judge for written answers: `gemini-3.8-flash`, chosen by an admin, behind the gate (D115)
 - [x] Run the `instruct` benchmark (`Qwen3.5-4B`) in GitHub Actions: it misses the marks, so it is not offered (D116)
 - [x] A check for spoken answers: the same judge as for written ones (D127, F045)
-- [ ] A check for strict workspaces: none meets the marks, so they are refused (D127). One run of `Qwen3.5-4B` within a language is prepared (`only=instruct`), without tuning
+- [ ] A check for strict workspaces: none meets the marks, so they are refused (D127). `Qwen3.5-4B` misses them within a language too (F046)
 - [x] Measure the judge on the held-out part and on `formats-final`, once: it meets the marks (D117)
 - [ ] The user signs off the remaining rate in writing before Phase 7 goes live
 
@@ -225,10 +225,10 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [ ] A fluent Gulf Arabic speaker scores about 50 recordings and 10 documents and signs off
 
 ## Finish plan (the user, 2026-12-29): stop for approval after each milestone
-- [ ] 1. One model checks every answer, language rules removed (D127). Built and measured (F045); one mark missed, the delay. Open: push, the one Qwen run, the merge
-- [ ] 2. IBM Docling for PDF and Word tables, with `section_heading`
+- [ ] 1. One model checks every answer, language rules removed (D127). Built and measured (F045, F046), the delay accepted (D128). Open: the merge
+- [ ] 2. IBM Docling for PDF and Word tables, with `section_heading`; Tesseract for scans, not RapidOCR (the user)
 - [ ] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end
-- [ ] 4. Clean-up, question limit back to 200, notes, pull requests
+- [ ] 4. Clean-up, also of the unused local check, question limit back to 200, notes, pull requests
 
 ## v2: do not build now
 OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector.

@@ -459,3 +459,15 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **The delay mark is missed.** With eight sentences it is 3.9 s typical and 5.8 s at 95%. Spoken answers wait 2.2 s more, typical, before the first sentence.
   - `gemini-3.5-flash-lite` is dropped for the attacks and is not offered.
   - **Limits of this result:** the title rule in the prompt was written knowing the named-document sentences. Table rows were only within a language. Named documents and tables were not measured one sentence a call, as voice sends its first. The calls ran six at a time in each of three runs side by side, which may have slowed them.
+- **D128 Milestone 1 accepted as measured (the user, 2026-12-29):** the delay of F045 (3.6 s typical, 4.8 s at 95%, and the wait before the first spoken sentence) is accepted. Neither the delay nor the judge's prompt is tuned again. The unused files of the old local check stay until Milestone 4.
+- **F046 `Qwen3.5-4B` misses the marks within a language too; strict workspaces stay refused (run 52478543185, one run, no tuning, 2026-12-29):** 672 sentences in the language of their passage, one a call, on GitHub's CPU, prompt `ground-2`.
+
+  | | English | Arabic | Together | Mark |
+  |---|---|---|---|---|
+  | False let through | **19 of 204 (9.3%)** | 3 of 183 (1.6%) | 22 of 387 | 2% each |
+  | True blocked | 7 of 152 (4.6%) | 5 of 133 (3.8%) | 12 of 285 | 10% each |
+  | Attacks let through | 2 of 19 | 1 of 7 | **3 of 26** | 0 |
+
+  - 12 of the 19 English ones are about table rows. The attacks are all `inject-*`.
+  - 13 s typical, 20 s at 95%, for one sentence on that CPU.
+  - **Limitation:** a `strict_local_only` workspace gets no answers, only the refusal in English or Arabic, until a local model meets the marks. Not tuned and not to be run again.
