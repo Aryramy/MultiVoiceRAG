@@ -77,7 +77,7 @@ async def test_the_whole_answer_is_sent_without_a_model_that_checks(site):  # no
     assert thread["messages"][-1]["text"] == f"{OWN_WORDS} {UNCITED}"
     async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
         kinds = (await session.scalars(select(UsageEvent.kind))).all()
-    assert sorted(kinds) == ["answer", "question"]
+    assert sorted(kinds) == ["answer", "question", "route"]
     found = (await site.boss.http.get(f"{site.base}/settings")).json()
     assert found["verification_mode"] == "standard"
 

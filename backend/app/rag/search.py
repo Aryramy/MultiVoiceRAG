@@ -1,18 +1,25 @@
-"""Hybrid search for one question: dense similarity and keyword terms, merged.
+"""Hybrid search for one question: dense similarity and keyword terms, merged. And whole documents,
+for a question that no single passage answers (app.rag.router).
 
-The vector-store module does the filtering by workspace, role, visibility and saved chunks.
+The vector-store module does the filtering by workspace, role, visibility and saved chunks. What is
+listed or read here goes by the same conditions (`openable`).
 """
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.embeddings import Embedder, current_space
-from app.adapters.vector_store import Hit, VectorStore
-from app.db.models import Role
+from app.adapters.vector_store import Hit, VectorStore, openable
+from app.db.models import Chunk, Document, DocumentVersion, EmbeddingSpace, Page, Role
 from app.ingestion.keywords import query_terms, words
 from app.rag.evidence import QUESTION_WORDS, SEARCH_LIMIT
+from app.rag.injection import speaks_to_the_assistant
 from app.rag.language import detect, other
+from app.rag.router import Listed
 
 
 async def find(
@@ -25,10 +32,11 @@ async def find(
     question: str,
     limit: int = SEARCH_LIMIT,
     translated: bool = False,
+    documents: Sequence[uuid.UUID] = (),
 ) -> list[Hit]:
     """The best `limit` passages, then the nearest ones in the other language that are not among
     them (app.rag.evidence keeps places for those). A question that was translated to search the
-    documents in its new language finds only those."""
+    documents in its new language finds only those. `documents`: search only these."""
     space = await current_space(session, embedder)
     vector = (await embedder.embed_queries([question]))[0]
     # "How long does ... take" says nothing about the subject, but matches every introduction.
@@ -44,4 +52,66 @@ async def find(
         limit=limit,
         also_language="" if translated else other(language),
         only_language=language if translated else "",
+        documents=documents,
     )
+
+
+async def listing(session: AsyncSession, space: EmbeddingSpace, role: Role) -> list[Listed]:
+    """The documents this role may open, newest first."""
+    rows = await session.execute(
+        select(Document.id, Document.title, DocumentVersion.kind, DocumentVersion.page_count)
+        .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+        .where(*openable(space, role))
+        .order_by(Document.created_at.desc(), Document.id)
+    )
+    return [Listed(*row) for row in rows]
+
+
+@dataclass(frozen=True)
+class Whole:
+    """All passages of some documents, in reading order, each with its document."""
+
+    passages: list[tuple[uuid.UUID, Chunk]]
+    # False when something is missing: a page that could not be read, or a passage that was left
+    # out because it speaks to the assistant. Then nobody may say what the documents do not hold.
+    complete: bool
+
+
+async def read_whole(
+    session: AsyncSession,
+    space: EmbeddingSpace,
+    role: Role,
+    documents: Sequence[uuid.UUID],
+    most_chars: int,
+) -> Whole | None:
+    """These documents, or all this role may open, or None when they are too long."""
+    query = (
+        select(DocumentVersion.id, Document.id)
+        .join(Document, Document.id == DocumentVersion.document_id)
+        .where(*openable(space, role))
+        .order_by(Document.created_at, Document.id)
+    )
+    if documents:
+        query = query.where(Document.id.in_(documents))
+    versions = {version: document for version, document in await session.execute(query)}
+    if not versions:
+        return None
+    size = await session.scalar(
+        select(func.sum(func.length(Chunk.text))).where(Chunk.version_id.in_(list(versions)))
+    )
+    if not size or size > most_chars:
+        return None
+    unread = await session.scalar(
+        select(func.count())
+        .select_from(Page)
+        .where(Page.version_id.in_(list(versions)), Page.source == "skipped")
+    )
+    chunks = await session.scalars(
+        select(Chunk)
+        .where(Chunk.version_id.in_(list(versions)))
+        .order_by(Chunk.page_start, Chunk.ordinal)
+    )
+    order = {version: n for n, version in enumerate(versions)}
+    found = sorted(chunks, key=lambda c: order[c.version_id])
+    kept = [c for c in found if not speaks_to_the_assistant(c.text)]
+    return Whole([(versions[c.version_id], c) for c in kept], not unread and kept == found)

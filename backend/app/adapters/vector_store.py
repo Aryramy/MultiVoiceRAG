@@ -151,6 +151,17 @@ def _require(**values: object) -> None:
         raise VectorAccessError(f"Missing {', '.join(missing)}")
 
 
+def openable(space: EmbeddingSpace, role: Role) -> tuple:
+    """The conditions on `Document` joined with `DocumentVersion` for what this role may search
+    and read. The session limits both to its workspace."""
+    return (
+        DocumentVersion.state == VersionState.SEARCHABLE.value,
+        DocumentVersion.embedding_space_id == space.id,
+        Document.visibility.in_([v.value for v in VISIBLE_TO[Role(role)]]),
+        Document.deleted_at.is_(None),
+    )
+
+
 class VectorStore:
     def __init__(self, *, path: Path | None = None, url: str = "", api_key: str = "") -> None:
         if bool(path) == bool(url):
@@ -386,21 +397,20 @@ class VectorStore:
 
     @staticmethod
     async def _versions(
-        session: AsyncSession, space: EmbeddingSpace, role: Role
+        session: AsyncSession,
+        space: EmbeddingSpace,
+        role: Role,
+        documents: Sequence[uuid.UUID] = (),
     ) -> Sequence[uuid.UUID]:
-        """The searchable versions this role may see."""
-        return (
-            await session.scalars(
-                select(DocumentVersion.id)
-                .join(Document, Document.id == DocumentVersion.document_id)
-                .where(
-                    DocumentVersion.state == VersionState.SEARCHABLE.value,
-                    DocumentVersion.embedding_space_id == space.id,
-                    Document.visibility.in_([v.value for v in VISIBLE_TO[Role(role)]]),
-                    Document.deleted_at.is_(None),
-                )
-            )
-        ).all()
+        """The searchable versions this role may see, of these documents or of all."""
+        query = (
+            select(DocumentVersion.id)
+            .join(Document, Document.id == DocumentVersion.document_id)
+            .where(*openable(space, role))
+        )
+        if documents:
+            query = query.where(Document.id.in_(documents))
+        return (await session.scalars(query)).all()
 
     @staticmethod
     def _conditions(
@@ -456,12 +466,14 @@ class VectorStore:
         limit: int = 10,
         also_language: str = "",
         only_language: str = "",
+        documents: Sequence[uuid.UUID] = (),
     ) -> list[Hit]:
         """Passages of searchable versions this role may see, best first. With `words`, the
         keyword ranking is merged with the dense one. With `also_language`, the passages of that
         language closest in meaning follow after the first `limit`, where they are not among
         them: passages in the question's own language can fill every place. With `only_language`,
-        nothing but passages of that language is searched."""
+        nothing but passages of that language is searched. With `documents`, only those of them
+        that this role may see are searched."""
         _require(workspace_id=workspace_id, role=role, space=space)
         scope = session.info.get("scope")
         if scope is None or scope.workspace_id != workspace_id:
@@ -469,7 +481,7 @@ class VectorStore:
         if len(vector) != space.embedding_dim:
             raise DimensionMismatch("The question vector does not match its embedding space")
         self._require_current(space)
-        versions = await self._versions(session, space, role)
+        versions = await self._versions(session, space, role, documents)
         if not versions:
             return []
         if not await self._exists(space, workspace_id):

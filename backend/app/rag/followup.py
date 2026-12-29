@@ -3,6 +3,8 @@
 "And for children?" finds nothing by itself. From the second question of a conversation on, the
 workspace's answer model rewrites it from the member's own last questions. It is never given
 earlier answers: they hold document text that the member may no longer be allowed to open.
+Since D133 app.rag.router asks for it, in one call with the rest. The checks here are the same; the
+prompt here is the one the measurements of F040 to F043 were made with.
 
 The model is not trusted. Its reply is used only when it is one short question in the same
 language that brings no number, date or name of its own. Otherwise the question stays as asked.

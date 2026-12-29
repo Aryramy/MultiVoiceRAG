@@ -45,6 +45,7 @@ from app.rag.pipeline import (
     Started,
     Understood,
 )
+from app.rag.router import Turn
 from app.voice.speech import Voice, Voices
 
 log = logging.getLogger(__name__)
@@ -265,7 +266,7 @@ class VoiceTurn:
         await self._answer(voice, question, asked.earlier)
         self._complete = True
 
-    async def _answer(self, voice: Voice, question: str, earlier: Sequence[str]) -> None:
+    async def _answer(self, voice: Voice, question: str, earlier: Sequence[Turn]) -> None:
         # Read ahead: the next sentence is written and checked while this one is spoken.
         ready: asyncio.Queue[Part | None] = asyncio.Queue()
         reader = asyncio.create_task(self._read(question, earlier, ready))
@@ -291,7 +292,7 @@ class VoiceTurn:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
 
-    async def _read(self, question: str, earlier: Sequence[str], ready: asyncio.Queue) -> None:
+    async def _read(self, question: str, earlier: Sequence[Turn], ready: asyncio.Queue) -> None:
         try:
             async with aclosing(self.pipeline.answer(self.asker, question, earlier)) as events:
                 async for event in events:

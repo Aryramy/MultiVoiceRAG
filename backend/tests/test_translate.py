@@ -27,7 +27,7 @@ from tests.test_chat import (  # noqa: F401 (site is a fixture)
     ready,
     site,
 )
-from tests.test_followup import COMPLETE, FIRST, FOLLOW_UP, Rewriting, shown, thread
+from tests.test_followup import COMPLETE, FIRST, FOLLOW_UP, Rewriting, routed, shown, thread
 from tests.test_search_index import ask as search
 from tests.test_voice import answers, listen, new_turn, voice_ready
 from tests.test_worker import run_all
@@ -169,7 +169,7 @@ async def test_only_what_the_member_may_open_counts_as_the_other_language(ingest
 
 
 async def test_a_first_question_is_translated_for_the_search_only(site, monkeypatch):  # noqa: F811
-    model = await with_model(site, ARABIC_FIRST)
+    model = await with_model(site, routed(FIRST, ARABIC_FIRST))
     searches = spy(site, monkeypatch)
     reply = await ask(site.boss, site, FIRST)
     assert searches == [("ar", ""), ("", "ar")]
@@ -180,8 +180,9 @@ async def test_a_first_question_is_translated_for_the_search_only(site, monkeypa
 
 
 async def test_one_call_completes_and_translates_a_follow_up(site, monkeypatch):  # noqa: F811
-    model = await with_model(site, f"{COMPLETE}\n{ARABIC_COMPLETE}")
+    model = await with_model(site, routed(FIRST))
     first = await ask(site.boss, site, FIRST)
+    model.reply = routed(COMPLETE, ARABIC_COMPLETE)
     searches = spy(site, monkeypatch)
     model.asked.clear()
     reply = await ask(site.boss, site, FOLLOW_UP, first.conversation)
@@ -191,27 +192,33 @@ async def test_one_call_completes_and_translates_a_follow_up(site, monkeypatch):
     assert ARABIC_COMPLETE not in json.dumps(reply.events, ensure_ascii=False)
 
 
-async def test_without_documents_in_the_other_language_nothing_is_asked(site, monkeypatch):  # noqa: F811
+async def test_without_documents_in_the_other_language_no_translation_is_asked(site, monkeypatch):  # noqa: F811
     documents = ((HOURS, "public"), (ARABIC_HOURS, "admin_only"))
-    model = await with_model(site, ARABIC_FIRST, *documents)
+    model = await with_model(site, routed(FIRST, ARABIC_FIRST), *documents)
     client_member = await site.world.join(site.boss, site.workspace_id, "client")
     searches = spy(site, monkeypatch)
     await ask(client_member, site, FIRST)
-    assert model.asked == [] and searches == [("ar", "")]
+    assert "translated_query" not in model.asked[0][0] and searches == [("ar", "")]
+    await ask(site.boss, site, FIRST)
+    assert "translated_query" in model.asked[1][0]
+
+
+PARKING = "What does parking at the Northwind clinic cost per hour?"
 
 
 @pytest.mark.parametrize(
-    "reply", [ProviderError("provider_unreachable"), RuntimeError("broken"), "", FIRST]
+    "reply",
+    [ProviderError("provider_unreachable"), RuntimeError("broken"), "", routed(PARKING, FIRST)],
 )
 async def test_without_a_usable_translation_the_search_is_as_before(site, monkeypatch, reply):  # noqa: F811
     await with_model(site, reply)
     searches = spy(site, monkeypatch)
-    answer = await ask(site.boss, site, "What does parking at the Northwind clinic cost per hour?")
+    answer = await ask(site.boss, site, PARKING)
     assert answer.refusal is None and searches == [("ar", "")]
 
 
 async def test_a_failed_second_search_refuses(site, monkeypatch):  # noqa: F811
-    await with_model(site, ARABIC_FIRST)
+    await with_model(site, routed(FIRST, ARABIC_FIRST))
     real = site.services.vectors.search
 
     async def broken(*args, **more):
@@ -225,11 +232,13 @@ async def test_a_failed_second_search_refuses(site, monkeypatch):  # noqa: F811
 
 async def test_a_translation_opens_no_hidden_document(site):  # noqa: F811
     documents = ((HOURS, "public"), (ARABIC_HOURS, "public"), (SECRET, "admin_only"))
-    model = await with_model(site, "What bonus did the Northwind board approve?", *documents)
+    question = "ما المكافأة التي وافق عليها مجلس نورثويند؟"
+    reply = routed(question, "What bonus did the Northwind board approve?")
+    model = await with_model(site, reply, *documents)
     # It would pass the check if the member's passages held it.
     model.pieces = [SECRET.replace(".", " [1].")]
     client_member = await site.world.join(site.boss, site.workspace_id, "client")
-    reply = await ask(client_member, site, "ما المكافأة التي وافق عليها مجلس نورثويند؟")
+    reply = await ask(client_member, site, question)
     assert len(model.asked) == 1
     # The number and the title of the hidden document.
     assert "9000" not in shown(reply) and "doc-2.txt" not in shown(reply)
@@ -237,19 +246,21 @@ async def test_a_translation_opens_no_hidden_document(site):  # noqa: F811
 
 async def test_the_translation_is_counted_apart_and_never_logged(site, caplog):  # noqa: F811
     with caplog.at_level(logging.DEBUG, logger="app"):
-        await with_model(site, ARABIC_FIRST)
+        await with_model(site, routed(FIRST, ARABIC_FIRST))
         await ask(site.boss, site, FIRST)
         await ask(site.boss, site, "Thank you!")
-    assert "Translation:" in caplog.text
+    assert "Route:" in caplog.text
     assert "عيادة" not in caplog.text and "Sunday" not in caplog.text
     async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
         kinds = list(await session.scalars(select(UsageEvent.kind)))
-    assert (kinds.count("question"), kinds.count("translate")) == (1, 1)
+    assert (kinds.count("question"), kinds.count("route")) == (1, 1)
 
 
 async def test_a_spoken_question_is_translated_too(site, monkeypatch):  # noqa: F811
     await voice_ready(site, *BOTH)
-    model = Rewriting(ARABIC_FIRST, ["The Northwind clinic opens at 8:00 on Sunday [1]."])
+    model = Rewriting(
+        routed(FIRST, ARABIC_FIRST), ["The Northwind clinic opens at 8:00 on Sunday [1]."]
+    )
     site.services.pipeline.answers = model
     searches = spy(site, monkeypatch)
     events = await listen(await new_turn(site), recording_of(FIRST))

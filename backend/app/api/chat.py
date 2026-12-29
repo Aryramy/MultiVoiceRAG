@@ -64,6 +64,7 @@ from app.rag.pipeline import (
     Stopped,
     Understood,
 )
+from app.rag.router import Turn
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/chat", tags=["chat"])
 
@@ -458,7 +459,7 @@ async def _answer_stream(
     asker: Asker,
     conversation_id: uuid.UUID,
     question: str,
-    earlier: Sequence[str] = (),
+    earlier: Sequence[Turn] = (),
 ):
     delivery = Delivery(asker, conversation_id)
     saved = False

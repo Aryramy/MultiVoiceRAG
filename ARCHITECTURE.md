@@ -224,6 +224,8 @@ sequenceDiagram
   V->>A: Audio of the question
   A->>A: Transcript from the customer's speech provider
   Note over U,A: Text chat sends directly to the API
+  A->>L: Question, earlier questions, titles the member may open
+  L-->>A: Complete question, its documents, search or read whole
   A->>S: Query, workspace, role
   S-->>A: Passages and scores
   alt Evidence is weak
@@ -251,13 +253,17 @@ sequenceDiagram
   - **`standard`, the v1 default:** each sentence is sent as the answer model writes it, with its citations. A citation of a passage that was not given is taken out. Nothing checks that a passage supports its sentence, or that every sentence has a citation. If the model fails halfway, the answer says it was cut off.
   - **`strict`, for v2 policy controls:** the judge below checks every sentence, and the first that fails stops the answer.
 - The provider gate, rights, evidence check, removal of planted instructions and quotas are the same in both modes. A `strict_local_only` workspace still sends nothing outside: in standard mode it can be answered by a model on its own server, in strict mode it is refused.
-- The first sentence answers the question, then come its conditions and limits (prompt `answer-4`).
+- The first sentence answers the question, then come its conditions and limits (prompt `answer-5`).
 - In strict mode every answer, written or spoken, is checked by the measured language model an admin chose as the judge (D127). Without one, questions are refused before any model is asked. No local model has met the marks, so `strict_local_only` workspaces are refused too.
 - The judge gets a written answer whole, up to eight sentences with the passages they cite, in one call. Of a spoken answer it gets the first sentence alone, then up to four at a time. It must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; nothing takes its place.
 - Strict answers raise the evidence thresholds, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
-- From the second question of a conversation on, the workspace's answer model first makes the question complete, from the member's own last three questions and never from earlier answers (D121). A reply that adds a number, date or name, an error, or more than `VR_REWRITE_SECONDS`: the question is used as asked. The chat shows "Understood as".
-- When the member may open documents in the other language, the answer model also translates the question: in the same call for a follow-up, in one of its own for a first question (D121, D125). The translation only searches the documents in its language. What it finds passes the same evidence check and takes at least two of the six places. An error or a wrong-looking translation: searched without it.
+- Before every search that follows a question, not a greeting, the workspace's answer model says in one short call what it asks for (`app/rag/router.py`, D133): the question made complete, its translation when the member may open documents in the other language, the documents it is about, and whether it needs all of them. It is given the member's last three questions, the titles of the documents their answers cited, and title, kind and pages of up to 100 documents the member may open now. Never document text and never an earlier answer.
+- Its reply is checked: a completed question may bring no number, date or name of its own, except from the title of a document it chose, and the documents are looked up again with the member's rights. No usable reply, or more than `VR_REWRITE_SECONDS`: the question is searched as asked. The chat shows "Understood as".
+- **A particular fact:** the search above, first in the documents the question is about, then in all when those hold no evidence.
+- **A list, filter, comparison, count or summary:** the documents are given whole, up to `VR_FULL_DOC_CHARS` together, without the evidence check: how close a passage is says nothing about a question on all of them. Longer ones: up to 18 passages of them that pass the evidence check.
+- Only when the code finds a document complete, with no unread page and no passage left out, may the model say that nothing in it meets the condition. A written answer from a complete document may then have 20 sentences in standard mode, otherwise 8.
+- A translation only searches the documents in its language. What it finds passes the same evidence check and takes at least two of the places (D121, D125). A wrong-looking translation: searched without it.
 - Interruption cancels speech, generation and queued sentences. The transcript records only the sentences played in full, and marks the answer as interrupted.
 - Silence and noise ask nothing: quiet audio is never sent to a provider, and a transcript without words is dropped.
 - If no sentence is ready about 1.5 s after the question, a fixed phrase says the documents are being checked. It is timed on its own and never counts as first audio.

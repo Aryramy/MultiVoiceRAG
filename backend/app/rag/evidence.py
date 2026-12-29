@@ -23,6 +23,8 @@ from app.rag.language import detect
 
 # The passages a model may be given and cite, at most.
 MAX_PASSAGES = 6
+# The same for a question that needs a whole document which is too long to give (app.rag.router).
+MAX_WIDE = 18
 # The passages of a search that compete for them. Later ones are there for `KEPT` only.
 SEARCH_LIMIT = 12
 # The places kept for the other language.
@@ -84,31 +86,39 @@ def select(
     limits: GroundingThresholds,
     kept: int = KEPT,
     translated: tuple[list[Hit], str] | None = None,
+    most: int = MAX_PASSAGES,
 ) -> list[Evidence]:
     """The passages that count as evidence, best first. Empty means refuse. A passage that
     tries to instruct the assistant never counts (app.rag.injection). `translated`: what the
-    question found in the other language's documents, and its translation."""
+    question found in the other language's documents, and its translation. `most`: how many
+    passages to give."""
     passing = _counting(hits, question, limits)
     language = detect(question)
     other = [detect(hit.chunk.text) != language for hit in hits]
-    chosen = [passing[n] for n in pick(list(passing), other, [hit.dense for hit in hits], kept)]
+    chosen = [passing[n] for n in pick(list(passing), other, [h.dense for h in hits], kept, most)]
     found = list(_counting(*translated, limits).values()) if translated else []
     if not found:
         return chosen
     own = [e for e in chosen if detect(e.hit.chunk.text) == language]
     ids = {e.hit.chunk.id for e in found}
     found += [e for e in chosen if e not in own and e.hit.chunk.id not in ids]
-    found = found[: max(kept, MAX_PASSAGES - len(own))]
-    return own[: MAX_PASSAGES - len(found)] + found
+    found = found[: max(kept, most - len(own))]
+    return own[: most - len(found)] + found
 
 
-def pick(passing: list[int], other: list[bool], dense: list[float], kept: int = KEPT) -> list[int]:
+def pick(
+    passing: list[int],
+    other: list[bool],
+    dense: list[float],
+    kept: int = KEPT,
+    most: int = MAX_PASSAGES,
+) -> list[int]:
     """Which of the hits that count are given, by their place in the search result."""
-    chosen = [n for n in passing if n < SEARCH_LIMIT][:MAX_PASSAGES]
+    chosen = [n for n in passing if n < max(SEARCH_LIMIT, most)][:most]
     nearest = sorted((n for n in passing if other[n]), key=lambda n: (-dense[n], n))[:kept]
     have = sum(other[n] for n in chosen)
     for n in [n for n in nearest if n not in chosen][: max(kept - have, 0)]:
-        if len(chosen) == MAX_PASSAGES:
+        if len(chosen) == most:
             chosen.remove([m for m in chosen if not other[m]][-1])
         chosen.append(n)
     return chosen
