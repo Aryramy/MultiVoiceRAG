@@ -226,7 +226,7 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 
 ## Finish plan (the user, 2026-12-29): stop for approval after each milestone
 - [ ] 1. One model checks every answer, language rules removed (D127). Built and measured (F045, F046), the delay accepted (D128). Open: the merge
-- [ ] 2. IBM Docling for PDF and Word tables, with `section_heading`; Tesseract for scans, not RapidOCR (the user)
+- [ ] 2. IBM Docling for PDF and Word tables, with `section_heading`; Tesseract for scans, not RapidOCR (the user). **Stopped at the license check (F047):** open is the user's word, no Docling or a written exception
 - [ ] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end
 - [ ] 4. Clean-up, also of the unused local check, question limit back to 200, notes, pull requests
 

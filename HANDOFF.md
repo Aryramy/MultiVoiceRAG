@@ -32,14 +32,14 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - From 5C: a noisy room, loudspeaker echo, push-to-talk with a real voice, OpenAI and OpenRouter speech, other browsers, real phones, restrictive networks
 
 ## Waiting on the user
-- The merge of Milestone 1, and a yes to the plan and packages of Milestone 2
+- The merge of Milestone 1, and the decision on Docling (F047)
 - In Milestone 4, a yes to deleting what the change left unused: `adapters/verifiers.py`, `adapters/verifier_models.py`, the `fetch-verifier-model` command, the `VR_VERIFIER_*` settings, `test_verifiers.py`, `test_verifier_wiring.py`, `test_verifier_cost.py`, `bench_local.py`, `answer_diagnostics.py`, the `verifier-benchmark` job
 - Remove the OpenAI key from the Default cloud environment, and the Gemini key when the measurements are done
 - Phase 7: the server vendor, which costs money, and a lawyer for the terms and privacy wording
 
 ## Next Exact Task
 1. Check on GitHub that the Milestone 1 pull request is merged. Do not run `only=instruct` again, and do not tune the judge
-2. After approval of its plan: Milestone 2, IBM Docling for PDF and Word tables, on a new branch from `main`. Only Docling's own parts, no hand-made parser. Tesseract (`tesserocr`, `ara` and `eng`) for scanned pages only; no RapidOCR and no LGPL package. If normal PDF tables and Word files pass, do not chase Docling's OCR faults
+2. Milestone 2 (Docling) stopped at the license check (F047): `torch` contains Intel's closed math library, `tesserocr` an LGPL library. Nothing was installed. Ask the user: go on to Milestone 3 with today's reader, or a written exception in `AGENTS.md` and the test of Docling
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`

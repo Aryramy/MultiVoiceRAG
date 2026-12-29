@@ -471,3 +471,9 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - 12 of the 19 English ones are about table rows. The attacks are all `inject-*`.
   - 13 s typical, 20 s at 95%, for one sentence on that CPU.
   - **Limitation:** a `strict_local_only` workspace gets no answers, only the refusal in English or Arabic, until a local model meets the marks. Not tuned and not to be run again.
+- **F047 Docling stopped at the license check (2026-12-29):** the user approved Milestone 2 with a go or no-go test first, to stop if a bundled license breaks `AGENTS.md`. The files of `docling-slim` 2.159.2 (with its layout and table models' packages) and `tesserocr` 2.13.0 for Windows were downloaded and searched, not installed, and then deleted.
+  - **`torch` 2.16.0 (needed for Docling's layout and TableFormer models):** `torch_cpu.dll` has Intel's Math Kernel Library built in (its version text of 2026-09-15 and its own `MKL_VERBOSE` messages), and `libiomp5md.dll` is Intel's own build of its OpenMP library. The Math Kernel Library is closed source. The license list of the package names neither. Not known: the Linux package, which a server would use.
+  - **`tesserocr` 2.13.0:** contains GNU libiconv (LGPL-2.1, the license text is in the package), which its libarchive and libxml2 need.
+  - Nothing else outside the rule was found among the 87 files; numpy and scipy contain the GCC runtime with its exception.
+  - **Not measured, because of the stop:** memory, table rows, tables across pages, contents pages, scans. This says nothing about how well Docling reads.
+  - Today's PDF and Word reader stays (F037: the right row for 135 of 135 questions).
