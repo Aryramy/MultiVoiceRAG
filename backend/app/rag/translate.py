@@ -14,9 +14,9 @@ import re
 
 from app.ingestion.keywords import words
 from app.rag import followup
-from app.rag.check import calendar, digits, numbers
 from app.rag.language import detect, other
 from app.rag.prompt import LANGUAGE_NAMES, safe
+from app.rag.question_guard import calendar, digits, numbers
 
 TRANSLATE_VERSION = "translate-2"
 MAX_CHARS = followup.MAX_CHARS

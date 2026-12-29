@@ -2,7 +2,8 @@
 
 Order, with no step that a setting can skip:
 1. greeting check: a greeting, thanks or goodbye gets a fixed reply, with no search;
-2. quota, answer model and data rules;
+2. quota, answer model, the model that checks answers, and data rules. Without a model that
+   checks, nothing is answered;
 3. for a follow-up question: the workspace's model makes it complete from the member's own earlier
    questions (app.rag.followup). If that fails, the question is used as it was asked. When the
    member may open documents in the other language, it also translates any question for them
@@ -11,8 +12,9 @@ Order, with no step that a setting can skip:
    translation in the documents of its language;
 5. evidence check: no passage close enough means a refusal, before an answer is written;
 6. generation by the workspace's model, from the passages only;
-7. sentence check of every sentence as it completes. For a written answer the workspace may have
-   chosen a language model as the judge instead: it then checks up to four sentences at a time;
+7. sentence check: citations by code, support by the judge the workspace chose. A written answer
+   is checked whole, in one call. Of a spoken one the first sentence is checked by itself, so it
+   can be said while the rest is written and checked;
 8. output of the sentences that passed. The first that fails stops the answer.
 
 Any error in search, checking or generation refuses, or stops after what was already sent. The
@@ -36,18 +38,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder, current_space
 from app.adapters.vector_store import VectorStore
-from app.adapters.verifier_models import VerifierThresholds
-from app.adapters.verifiers import Verifier
 from app.db.models import ChatSettings, Document, Membership, Preset, Provider, Role, UsageEvent
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
 from app.rag import evidence, followup, replies, translate
-from app.rag.check import WORD, Passage, Verdict, check_sentence, citations, without_marks
+from app.rag.check import Verdict, citation_problem, citations, without_marks
 from app.rag.greetings import greeting_kind
 from app.rag.grounding import Claim
 from app.rag.grounding import Source as Proof
-from app.rag.judges import JUDGED_TOGETHER, Judge, Judges
+from app.rag.judges import Judge, Judges
 from app.rag.language import detect, other
 from app.rag.models import AnswerModel, AnswerModels, AnswerRequest
 from app.rag.prompt import MAX_SENTENCES, NO_ANSWER, Source, system_text, user_text
@@ -62,6 +62,10 @@ DEFAULT_DAILY_QUOTA = 200
 RULE_CODES = {"strict_local_only", "provider_not_allowed"}
 # The judge could not be asked, or gave no usable answer.
 JUDGE_FAILED = "judge_failed"
+# Sentences judged in one call: the first group and the later ones. A caller that is not listed
+# is served like text.
+WHOLE = (MAX_SENTENCES, MAX_SENTENCES)
+TOGETHER = {"voice": (1, 4)}
 
 
 @dataclass(frozen=True)
@@ -142,20 +146,15 @@ class _Allowed:
 
     chosen: ChatSettings
     limits: GroundingThresholds
-    proof: VerifierThresholds
-    judged: bool
 
 
 @dataclass(frozen=True)
 class _Ready:
     model: AnswerModel
     request: AnswerRequest
-    passages: dict[int, Passage]
     cited: dict[int, CitedPassage]
-    limits: GroundingThresholds
-    proof: VerifierThresholds
-    # Checks a written answer in place of the local check, when the workspace chose one.
-    judge: Judge | None = None
+    judge: Judge
+    together: tuple[int, int]
 
 
 class Pipeline:
@@ -165,8 +164,7 @@ class Pipeline:
         vectors: VectorStore,
         embedder: Embedder,
         answers: AnswerModels,
-        verifier: Verifier,
-        judges: Judges | None = None,
+        judges: Judges,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -174,7 +172,7 @@ class Pipeline:
             embedder,
             answers,
         )
-        self.verifier, self.judges = verifier, judges
+        self.judges = judges
 
     async def answer(
         self, asker: Asker, question: str, earlier: Sequence[str] = ()
@@ -208,7 +206,7 @@ class Pipeline:
 
         yield Searched()
         sent, outcome = 0, "answered"
-        stream = self._one_by_one(prepared) if prepared.judge is None else self._judged(prepared)
+        stream = self._judged(prepared)
         try:
             async for sentence, verdict in stream:
                 if verdict.code == NO_ANSWER:
@@ -241,8 +239,7 @@ class Pipeline:
                 elapsed,
             )
             await self._record(asker, "answer", elapsed, prepared.model.provider)
-            if prepared.judge is not None:
-                await self._record(asker, "check", None, prepared.judge.provider)
+            await self._record(asker, "check", None, prepared.judge.provider)
 
     # Steps
 
@@ -257,33 +254,34 @@ class Pipeline:
                 return self._refused("search_failed", language)
             if chosen is None or not chosen.provider or not chosen.model:
                 return self._refused("no_answer_model", language)
-            limits, proof = self.embedder.thresholds, self.verifier.thresholds
-            if limits is None or proof is None:
+            limits = self.embedder.thresholds
+            if limits is None:
                 return self._refused("search_failed", language)
             if await session.scalar(select(Preset.strict)):
                 # A preset may raise the platform's thresholds, never lower them. Strict values
                 # that are missing for this model mean a refusal, not the normal ones.
-                if self.embedder.strict is None or self.verifier.strict is None:
+                if self.embedder.strict is None:
                     return self._refused("search_failed", language)
                 limits = limits.stricter(self.embedder.strict)
-                proof = proof.stricter(self.verifier.strict)
             try:
+                workspace = await current_workspace(session)
                 provider = Provider(chosen.provider)
-                check_outside(await current_workspace(session), provider)
+                check_outside(workspace, provider)
                 if provider is Provider.GEMINI and not chosen.paid_tier_confirmed:
                     raise ProviderError("gemini_paid_tier_required")
             except ProviderError:
                 return self._refused("model_not_allowed", language)
-            judged = asker.source == "text" and chosen.check_provider is not None
-            if judged:
-                try:
-                    provider = Provider(chosen.check_provider)
-                    check_outside(await current_workspace(session), provider)
-                    if provider is Provider.GEMINI and not chosen.check_paid_tier_confirmed:
-                        raise ProviderError("gemini_paid_tier_required")
-                except (ProviderError, ValueError):
-                    return self._refused("check_not_allowed", language)
-        return _Allowed(chosen, limits, proof, judged)
+            if not chosen.check_provider or not chosen.check_model:
+                code = "no_local_check" if workspace.strict_local_only else "no_check_model"
+                return self._refused(code, language)
+            try:
+                provider = Provider(chosen.check_provider)
+                check_outside(workspace, provider)
+                if provider is Provider.GEMINI and not chosen.check_paid_tier_confirmed:
+                    raise ProviderError("gemini_paid_tier_required")
+            except (ProviderError, ValueError):
+                return self._refused("check_not_allowed", language)
+        return _Allowed(chosen, limits)
 
     async def _reword(
         self, asker: Asker, allowed: _Allowed, question: str, earlier: list[str], language: str
@@ -386,12 +384,11 @@ class Pipeline:
                     )
                 ).all()
             )
-            sources, passages, cited = [], {}, {}
+            sources, cited = [], {}
             for number, found in enumerate(chosen_hits, start=1):
                 chunk = found.hit.chunk
                 title = titles.get(found.hit.document_id, "")
                 sources.append(Source(number, title, chunk.page_start, chunk.text))
-                passages[number] = Passage(number, chunk.text, found.hit.vector)
                 cited[number] = CitedPassage(
                     number,
                     chunk.id,
@@ -406,48 +403,17 @@ class Pipeline:
             except ProviderError as error:
                 code = "model_not_allowed" if error.code in RULE_CODES else "generation_failed"
                 return self._refused(code, language)
-            judge = None
-            if allowed.judged:
-                # Never the local check instead: the admin chose this one.
-                try:
-                    if self.judges is None:
-                        raise ProviderError("check_not_available")
-                    judge = await self.judges.judge(session, chosen)
-                except ProviderError as error:
-                    ruled = error.code in RULE_CODES
-                    return self._refused(
-                        "check_not_allowed" if ruled else "check_unavailable", language
-                    )
+            try:
+                judge = await self.judges.judge(session, chosen)
+            except ProviderError as error:
+                code = "check_not_allowed" if error.code in RULE_CODES else "check_unavailable"
+                return self._refused(code, language)
             # No transaction stays open while the model writes.
             await session.commit()
         request = AnswerRequest(
             system_text(language), user_text(question, sources), question, language, tuple(sources)
         )
-        return _Ready(model, request, passages, cited, limits, allowed.proof, judge)
-
-    async def _one_by_one(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
-        """Each sentence with the local check's verdict, as it completes."""
-        stream = self._sentences(prepared)
-        try:
-            async for sentence in stream:
-                if NO_ANSWER in sentence:
-                    yield sentence, Verdict(False, NO_ANSWER)
-                    return
-                try:
-                    verdict = await check_sentence(
-                        sentence,
-                        prepared.passages,
-                        self.embedder,
-                        prepared.limits,
-                        self.verifier,
-                        prepared.proof,
-                    )
-                except Exception as error:
-                    log.error("Sentence check failed: %s", type(error).__name__)
-                    verdict = Verdict(False, "check_failed")
-                yield sentence, verdict
-        finally:
-            await stream.aclose()
+        return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE))
 
     async def _judged(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
         """Each sentence with the judge's verdict, in order. A group is judged while the model
@@ -475,7 +441,7 @@ class Pipeline:
                         end = Verdict(False, NO_ANSWER)
                         break
                     group.append(sentence)
-                    if len(group) == JUDGED_TOGETHER:
+                    if len(group) == prepared.together[bool(done)]:
                         hand_in()
                     if len(done) + len(group) >= MAX_SENTENCES:
                         break
@@ -508,13 +474,7 @@ class Pipeline:
         claims, end = [], []
         for sentence in sentences:
             cited, text = tuple(citations(sentence)), without_marks(sentence)
-            code = None
-            if not cited:
-                code = "no_citation"
-            elif any(n not in prepared.passages for n in cited):
-                code = "unknown_citation"
-            elif not WORD.search(text):
-                code = "empty_sentence"
+            code = citation_problem(cited, text, prepared.cited)
             if code is not None:
                 end = [(sentence, Verdict(False, code, cited))]
                 break

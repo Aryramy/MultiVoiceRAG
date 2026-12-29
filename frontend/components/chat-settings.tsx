@@ -13,7 +13,7 @@ export function ChatSettings({ id }: { id: string }) {
   const [provider, setProvider] = useState<Provider | "">("");
   const [model, setModel] = useState("");
   const [paid, setPaid] = useState(false);
-  // "provider/model", or empty for the built-in check.
+  // "provider/model", or empty for none.
   const [check, setCheck] = useState("");
   const [checkPaid, setCheckPaid] = useState(false);
   const [days, setDays] = useState(90);
@@ -117,6 +117,7 @@ export function ChatSettings({ id }: { id: string }) {
               )}
             </>
           )}
+          {settings.check_choices.length === 0 && <p>{t("checkNoChoices")}</p>}
           {(settings.check_choices.length > 0 || check) && (
             <>
               <div className="field">
@@ -130,7 +131,7 @@ export function ChatSettings({ id }: { id: string }) {
                     setCheckPaid(false);
                   }}
                 >
-                  <option value="">{t("checkLocal")}</option>
+                  <option value="">{t("checkNone")}</option>
                   {settings.check_choices.flatMap((choice) =>
                     choice.models.map((name) => (
                       <option key={name} value={`${choice.provider}/${name}`}>

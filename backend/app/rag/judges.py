@@ -1,5 +1,5 @@
-"""Who judges a written answer, when a workspace has chosen a model for it. `VR_ANSWER_BACKEND`
-picks the simulated judge or the workspace's model; the pipeline never checks which one it has.
+"""Who judges an answer: the model a workspace has chosen for it. `VR_ANSWER_BACKEND` picks the
+simulated judge or the workspace's model; the pipeline never checks which one it has.
 """
 
 import json
@@ -15,8 +15,7 @@ from app.providers import judge
 from app.providers.gate import Permit, stored_key_permit
 from app.rag.grounding import SCHEMA, SYSTEM, Claim, Result, Source, read, spelled, user_text
 
-# Up to four sentences for each call, as measured (D114). Their JSON, quotes and low thinking.
-JUDGED_TOGETHER = 4
+# The JSON and quotes of a whole answer, and low thinking.
 MAX_OUTPUT_TOKENS = 6000
 
 
@@ -71,7 +70,7 @@ class SimulatedJudge:
         for number, claim in enumerate(claims, start=1):
             text = claim.text.rstrip(".!?؟۔")
             found = [n for n in claim.cited if spelled(text) in held[n]]
-            quotes = [{"passage": n, "text": text} for n in found[:1]]
+            quotes = [text] if found else []
             verdict = "supported" if found else "not_stated"
             rows.append({"sentence": number, "quotes": quotes, "verdict": verdict})
         return read(json.dumps({"results": rows}), claims, sources)

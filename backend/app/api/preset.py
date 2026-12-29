@@ -49,8 +49,7 @@ ENDINGS = ("en", "ar")
 
 
 def _strict_available(services: Services) -> bool:
-    pipeline = services.pipeline
-    return pipeline.embedder.strict is not None and pipeline.verifier.strict is not None
+    return services.pipeline.embedder.strict is not None
 
 
 def _out(found: Preset | None, services: Services) -> PresetOut:

@@ -20,7 +20,7 @@ class RemoteFile:
 
 @dataclass(frozen=True)
 class GroundingThresholds:
-    """Evidence and sentence-check limits for one embedding model. Similarities are cosines of
+    """Evidence limits for one embedding model. Similarities are cosines of
     this model's vectors, so every model needs its own values, tuned on the bilingual test set
     (backend/tests/rag_set.py) and recorded in MEMORY.md. Presets may raise them, never lower.
     """
@@ -30,13 +30,6 @@ class GroundingThresholds:
     # or with this lower similarity when it also holds this share of the question's words.
     min_dense_with_words: float
     min_coverage: float
-    # An answer sentence must be this similar to a passage it cites, in the same language,
-    min_meaning: float
-    # or in another language.
-    min_meaning_cross: float
-    # The share of its content words a sentence must find in a cited passage of its own
-    # language. Not model-specific, but tuned with the rest.
-    min_support: float
 
     def stricter(self, other: "GroundingThresholds") -> "GroundingThresholds":
         """The higher value of each: how a preset may tighten the platform minimum."""
@@ -45,14 +38,7 @@ class GroundingThresholds:
         )
 
     def as_tuple(self) -> tuple[float, ...]:
-        return (
-            self.min_dense,
-            self.min_dense_with_words,
-            self.min_coverage,
-            self.min_meaning,
-            self.min_meaning_cross,
-            self.min_support,
-        )
+        return (self.min_dense, self.min_dense_with_words, self.min_coverage)
 
 
 @dataclass(frozen=True)
@@ -105,15 +91,11 @@ BGE_M3 = ModelSpec(
             "6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790",
         ),
     ),
-    # Tuned on the tuning part of the bilingual set (D077), frozen with the entailment check
-    # (D084). Meant to be used with that check, not without it.
+    # Tuned on the tuning part of the bilingual set (D077) and frozen (D084).
     thresholds=GroundingThresholds(
         min_dense=0.45,
         min_dense_with_words=0.45,
         min_coverage=0.67,
-        min_meaning=0.45,
-        min_meaning_cross=0.45,
-        min_support=0.80,
     ),
 )
 

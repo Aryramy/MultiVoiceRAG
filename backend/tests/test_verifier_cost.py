@@ -16,7 +16,6 @@ import pytest
 from app.adapters.embeddings import build_embedder
 from app.adapters.verifiers import build_verifier
 from app.core.config import Settings
-from app.rag.check import Passage, assess
 from app.rag.sentences import split
 from tests import rag_set
 from tests.benchmark_data import long_passages
@@ -73,7 +72,7 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
     )
     embedder, verifier = build_embedder(settings), build_verifier(settings)
     passages = long_passages("en", 8) + long_passages("ar", 8)
-    vectors = await embedder.embed(passages)
+    await embedder.embed(passages)
     embedder_only = memory_mb()
     await verifier.entailment(passages[:3], "The centre opens at eight.")
     both = memory_mb()
@@ -86,19 +85,12 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
     # Sentences of the tuning part only, against passages as long as the worker makes them.
     sentences = [i.answer for i in rag_set.split()[0]]
     cited = {count: [] for count in (1, 3)}
-    whole = []
     for index, sentence in enumerate(sentences):
         for count, times in cited.items():
             chosen = [passages[(index + k) % len(passages)] for k in range(count)]
             started = time.perf_counter()
             await verifier.entailment(chosen, sentence)
             times.append(time.perf_counter() - started)
-        # The whole check as the pipeline makes it, with one cited passage. The passage's own
-        # text is the sentence's source here, so no structural check ends it early.
-        passage = {1: Passage(1, sentence, vectors[0])}
-        started = time.perf_counter()
-        await assess(f"{sentence} [1]", passage, embedder, verifier)
-        whole.append(time.perf_counter() - started)
 
     measured_memory = memory_mb()
     # The slowest path of the check: the whole passage is not enough, so its sentences are
@@ -132,7 +124,6 @@ async def test_memory_and_time_beside_the_embedding_model(tmp_path):
         "fallback_three_passages": percentiles(fallback[3]),
         "fallback_sentences_per_passage": round(statistics.mean(pieces), 1),
         "memory_after_fallback": memory_mb(),
-        "whole_check_time_short_passage": percentiles(whole),
         "sanity": scores,
     }
     save(report)

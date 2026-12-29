@@ -12,15 +12,11 @@ import pytest
 
 from app.db.models import Role
 from app.db.session import Scope
-from app.ingestion import chunking
 from app.rag import evidence
 from app.rag.language import detect
 from app.rag.search import find
-from tests.followup_set import TALKS
-from tests.test_followup_search import FALSE
-from tests.test_passage_cut import fill, let_through, site, wrong_sentences  # noqa: F401
 from tests.test_table_search import Library, holds, real_model_only
-from tests.test_translated_search import DOCUMENTS, SAVED, given, used
+from tests.test_translated_search import DOCUMENTS, SAVED, used
 from tests.translated_set import AGREEMENTS, ASKED, PLANS
 
 
@@ -72,28 +68,3 @@ async def test_raw(group, own_database, tmp_path):
         }
     await library.close()
     save(group, rows)
-
-
-@real_model_only
-async def test_raw_worse(site, monkeypatch):  # noqa: F811
-    """Which passages let the wrong sentences through."""
-    workspace_id, where = await fill(site, monkeypatch, chunking.passages)
-    site.embedder.thresholds = site.limits
-    tried = [
-        (t.id, FALSE[t.false], Role.ADMIN, *used(f"talk:{t.id}", t.question, t.earlier))
-        for t in TALKS
-        if t.false
-    ]
-    tried += [
-        (w["id"], w["sentence"], w["role"], *used(f"wrong:{w['question']}", w["question"]))
-        for w in wrong_sentences()
-    ]
-    rows = {}
-    for name, sentence, role, question, translated in tried:
-        for way, text in (("without", None), ("with", translated)):
-            chosen = await given(site, question, text, workspace_id, role)
-            rows[f"{name} {way}"] = {
-                "given": [[where[e.hit.chunk.id], detect(e.hit.chunk.text)] for e in chosen],
-                "cites": await let_through(site, sentence, chosen),
-            }
-    save("worse", rows)

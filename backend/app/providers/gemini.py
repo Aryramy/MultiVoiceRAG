@@ -241,15 +241,46 @@ chat.register(
 )
 
 
-# The judge is asked at Gemini's chat-completions address, because that is the request that was
-# measured. "low" is the least thinking this model accepts.
+# How much each measured model thinks before it judges. "low" is the least that 3.8 Flash takes.
+JUDGE_THINKING = {"gemini-3.8-flash": "low"}
+
+
+def _nested(rule: dict) -> dict:
+    """Any JSON Schema of ours in the form Gemini takes, with the fields in a fixed order."""
+    out: dict = {"type": rule["type"].upper()}
+    if "enum" in rule:
+        out["enum"] = rule["enum"]
+    if "items" in rule:
+        out["items"] = _nested(rule["items"])
+    if "properties" in rule:
+        out["properties"] = {name: _nested(r) for name, r in rule["properties"].items()}
+        out["required"] = out["propertyOrdering"] = list(rule["properties"])
+    return out
+
+
+def _judge_request(permit: Permit, task: judge.JudgeTask) -> vision.Request:
+    payload = {
+        "systemInstruction": {"parts": [{"text": task.system}]},
+        "contents": [{"role": "user", "parts": [{"text": task.user}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseSchema": _nested(task.schema),
+            "maxOutputTokens": task.max_output_tokens,
+            "candidateCount": 1,
+            "thinkingConfig": {"thinkingLevel": JUDGE_THINKING[task.model]},
+        },
+    }
+    return vision.Request(
+        f"{BASE}/models/{task.model}:generateContent", {"x-goog-api-key": permit.api_key}, payload
+    )
+
+
 judge.register(
     Provider.GEMINI,
     judge.JudgeAdapter(
-        models=frozenset({"gemini-3.8-flash"}),
-        request=lambda permit, task: judge.chat_request(
-            f"{BASE}/openai/chat/completions", permit, task, {"reasoning_effort": "low"}
-        ),
+        models=frozenset(JUDGE_THINKING),
+        request=_judge_request,
+        answer=_answer,
         key_words=KEY_WORDS,
     ),
 )

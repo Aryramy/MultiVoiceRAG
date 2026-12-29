@@ -18,11 +18,11 @@ paths:
 
 ## Sentence check
 - A cited passage must be in this request's results and visible to this user.
-- Numbers, dates and names must match the cited passage. Compare Arabic-Indic and Western digits as equal.
-- Meaning must be close enough, including when question and document are in different languages.
+- The workspace's checking model judges every sentence, for text and voice, through the provider gate and without a fallback (D127). It must quote its proof, and code looks the quote up in the cited passage.
+- No working checking model: refuse before the answer model is asked. Never an unchecked answer.
+- No word lists, title patterns or other language rules in the check.
 - Split sentences correctly for Arabic punctuation, decimals and abbreviations.
 - On failure, stop and say the rest could not be confirmed. Never send the failed sentence.
-- The local check makes no LLM call. Only the judge an admin chose for written answers may (D115), through the provider gate and without a fallback.
 
 ## Thresholds
 - Tune on the bilingual test set and record results in `MEMORY.md`. Do not adjust a value to make one example pass.

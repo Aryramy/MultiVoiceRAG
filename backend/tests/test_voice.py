@@ -25,10 +25,10 @@ from tests.test_chat import (  # noqa: F401 (site is a fixture)
     BAD_FIRST_SENTENCES,
     HOURS,
     SECRET,
-    Doubting,
     Scripted,
     add_key,
     ask,
+    choose,
     ready,
     site,
 )
@@ -255,12 +255,12 @@ async def test_a_later_sentence_that_fails_stops_the_spoken_answer(site):  # noq
     assert (await saved_messages(site))[-1].stopped is True
 
 
-@pytest.mark.parametrize("score", [0.1, None])
-async def test_what_the_verifier_does_not_confirm_is_never_spoken(site, score):  # noqa: F811
+async def test_without_a_model_that_checks_nothing_is_spoken_but_the_reason(site):  # noqa: F811
     await voice_ready(site, (HOURS, "internal"))
-    site.services.pipeline.verifier = Doubting(score)
-    await listen(await new_turn(site), recording_of(QUESTION))
-    assert (await saved_messages(site))[-1].refusal == "answer_unconfirmed"
+    await choose(site, check_provider=None, check_model=None)
+    events = await listen(await new_turn(site), recording_of(QUESTION))
+    saved = (await saved_messages(site))[-1]
+    assert saved.refusal == "no_check_model" and [s.text for s in answers(events)] == [saved.text]
 
 
 async def test_voice_finds_only_what_the_role_may_open(site):  # noqa: F811

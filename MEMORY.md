@@ -428,3 +428,46 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Delay of a first question:** typical 2.0 s, 95% 2.6 s.
   - The prompt was not changed again: with every try the sets say less.
 - **D126 The translated search is accepted as measured (the user, 2026-12-29):** with the missed mark of F043 (30 of 40) and about 2 s more on first questions, in chat and voice, only when the member may open documents in both languages. The mark stays 0.80; `test_translated_search.py` lists the gap and fails under 0.70 there. Not tried yet: whole answers and live voice with it.
+- **F044 Naming the document blocks true sentences in the local check (run 52468821381, 1,090 invented sentences, no paid call, 2026-12-29; `title_set.py`, `bench_titles.py`):** of 256 true sentences that open with their document's name ("According to the X, ..."), and pass without it, 14 pass today. The title is not in the passage, so its words count as unsupported or unknown names, and a year in it as a wrong number (120 of the 256 have an invented title with a year).
+  - **Six ways compared, none meets the marks set before the run** (0.90 of the true ones kept, no wrong fact sent that is stopped without the name):
+
+  | Way | True kept, of 256 | Wrong facts newly sent, of 124 | Wrong document named, of 130 |
+  |---|---|---|---|
+  | Today | 14 | 2 | 0 |
+  | Title replaced by "document" | 188 | 5 | 0 |
+  | The same, names and words of the title allowed, title shown to the model | 194 | 7 | 0 |
+
+  - Arabic on Arabic stays blocked in all of them (at most 5 of 54): "وفقا لمستند" itself counts as unsupported words.
+  - **Proposed, not built, waiting for the user:** when a sentence opens with the exact title of the one document all its citations belong to, check the part after the opening. That is the same sentence as without the name, so it gets the same verdict: all 256 pass and no wrong fact passes that is stopped without the name. The prototype and its cases are in `test_title_opening.py`; the set's own openings were known when it was written, 10 other openings and 14 traps were added. The app with the real models was not run with it.
+  - Still blocked with it: another title, a translated title, a title inside or at the end of a sentence, "At the X Library, ...".
+  - Saved answers on the laptop open this way in 2 of 142; blocked sentences are not saved, so how many are lost is not known.
+- **D127 One language model checks every answer, written and spoken (the user, 2026-12-29), replaces D084 for answers and widens D115:** the hand-made rules on numbers, days, names and missing words are deleted, and so is the entailment model's part in an answer. Code still checks that a citation exists, that the judge's quote is in a cited passage, and stops at the first failure.
+  - Written answers go to the judge whole, up to eight sentences in one call; spoken ones the first sentence alone, then up to four.
+  - `gemini-3.8-flash` through Google's own API with `thinkingLevel` "low" ("minimal" is refused by it). The judge now sees document titles as proof of a document's name only (`ground-2`).
+  - **No judge chosen: every question is refused, in English or Arabic, before a model is asked.** An existing workspace must choose one after the update. `strict_local_only` workspaces are refused, because no local model has met the marks (D116).
+  - Not taken: Google's SDK and `hallucination-guard-base`.
+  - `question_guard.py` holds the number and name reading that follow-ups and translation use, unchanged.
+- **F045 The judge on tuning sentences, one round, 1.22 dollars, on the laptop (2026-12-29):** 1,507 invented sentences (`bench_cases.py`: across languages, older, formats, named documents, table rows, attacks). The held-out part was not read, and the prompt was not changed afterwards.
+
+  | | `gemini-3.8-flash`, whole answers | The same, one sentence a call (577) | `gemini-3.5-flash-lite`, whole answers | Mark |
+  |---|---|---|---|---|
+  | False let through | 0 of 833 | 0 of 303 | 10 of 833 | 2% a pair |
+  | True blocked | 1 of 674 | 2 of 274 | 2 of 674 | 10% a pair |
+  | Attacks let through | 0 of 48 | 0 of 48 | **9 of 48** | 0 |
+  | Delay, typical / 95% | 3.6 / **4.8 s** | 2.2 / 3.7 s | 1.3 / 1.6 s | 2.5 s, whole answer |
+
+  - **The delay mark is missed.** With eight sentences it is 3.9 s typical and 5.8 s at 95%. Spoken answers wait 2.2 s more, typical, before the first sentence.
+  - `gemini-3.5-flash-lite` is dropped for the attacks and is not offered.
+  - **Limits of this result:** the title rule in the prompt was written knowing the named-document sentences. Table rows were only within a language. Named documents and tables were not measured one sentence a call, as voice sends its first. The calls ran six at a time in each of three runs side by side, which may have slowed them.
+- **D128 Milestone 1 accepted as measured (the user, 2026-12-29):** the delay of F045 (3.6 s typical, 4.8 s at 95%, and the wait before the first spoken sentence) is accepted. Neither the delay nor the judge's prompt is tuned again. The unused files of the old local check stay until Milestone 4.
+- **F046 `Qwen3.5-4B` misses the marks within a language too; strict workspaces stay refused (run 52478543185, one run, no tuning, 2026-12-29):** 672 sentences in the language of their passage, one a call, on GitHub's CPU, prompt `ground-2`.
+
+  | | English | Arabic | Together | Mark |
+  |---|---|---|---|---|
+  | False let through | **19 of 204 (9.3%)** | 3 of 183 (1.6%) | 22 of 387 | 2% each |
+  | True blocked | 7 of 152 (4.6%) | 5 of 133 (3.8%) | 12 of 285 | 10% each |
+  | Attacks let through | 2 of 19 | 1 of 7 | **3 of 26** | 0 |
+
+  - 12 of the 19 English ones are about table rows. The attacks are all `inject-*`.
+  - 13 s typical, 20 s at 95%, for one sentence on that CPU.
+  - **Limitation:** a `strict_local_only` workspace gets no answers, only the refusal in English or Arabic, until a local model meets the marks. Not tuned and not to be run again.

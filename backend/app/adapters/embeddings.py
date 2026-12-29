@@ -36,7 +36,7 @@ class Embedder(Protocol):
         """Passages to be searched."""
 
     async def embed_queries(self, texts: list[str]) -> list[list[float]]:
-        """Questions, and answer sentences checked against passages."""
+        """Questions."""
 
 
 class FakeEmbedder:
@@ -52,17 +52,11 @@ class FakeEmbedder:
         min_dense=0.35,
         min_dense_with_words=0.20,
         min_coverage=0.50,
-        min_meaning=0.45,
-        min_meaning_cross=0.45,
-        min_support=0.60,
     )
     strict = GroundingThresholds(
         min_dense=0.60,
         min_dense_with_words=0.45,
         min_coverage=0.75,
-        min_meaning=0.60,
-        min_meaning_cross=0.60,
-        min_support=0.80,
     )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:

@@ -4,30 +4,16 @@ keyword terms, language and evidence. No database."""
 import pytest
 
 from app.adapters.embedding_models import GroundingThresholds
-from app.adapters.embeddings import FakeEmbedder
 from app.adapters.vector_store import KEYWORD_BOOST, fuse
-from app.adapters.verifiers import SimulatedVerifier
 from app.ingestion.keywords import passage_terms, query_terms, term_id, variants, words
 from app.rag import replies
-from app.rag.check import (
-    Passage,
-    check_sentence,
-    citations,
-    forms,
-    names,
-    numbers,
-    passage_numbers,
-    word_support,
-)
+from app.rag.check import citation_problem, citations, without_marks
 from app.rag.greetings import greeting_kind
 from app.rag.injection import speaks_to_the_assistant
 from app.rag.language import detect
 from app.rag.prompt import Source, user_text
+from app.rag.question_guard import names, numbers
 from app.rag.sentences import SentenceBuffer, split
-
-# The meaning check off: hashed fake vectors can have a cosine below zero.
-LIMITS = GroundingThresholds(0.35, 0.20, 0.50, -1.0, -1.0, 0.0)
-
 
 # Sentences
 
@@ -72,7 +58,7 @@ def test_a_sentence_without_an_end_is_cut_at_its_limit():
     assert found and all(len(s) <= 1500 for s in found)
 
 
-# The sentence check
+# Citations, and the numbers and names of a question
 
 
 def test_citations_and_numbers_are_read_in_both_scripts():
@@ -83,7 +69,7 @@ def test_citations_and_numbers_are_read_in_both_scripts():
 
 
 def test_an_address_with_a_port_does_not_break_the_number_check():
-    assert passage_numbers("Open http://127.0.0.1:8000 at 08:30.") >= {"127.0.0.1:8000", "8:30"}
+    assert numbers("Open http://127.0.0.1:8000 at 08:30.") >= {"127.0.0.1:8000", "8:30"}
     assert numbers("a ratio of 1.5:2") == {"1.5:2"}
     # Times still compare as before.
     assert numbers("08:00") == numbers("٨:٠٠") != numbers("8:05")
@@ -98,97 +84,25 @@ def test_names_are_capitalised_words_after_the_first():
     assert names("NHS staff follow Plan B.") == {"nhs", "plan", "b"}
 
 
-async def _verdict(sentence, *texts, limits=LIMITS):
-    embedder = FakeEmbedder()
-    vectors = await embedder.embed(list(texts))
-    pairs = zip(texts, vectors, strict=True)
-    passages = {n: Passage(n, t, v) for n, (t, v) in enumerate(pairs, start=1)}
-    verifier = SimulatedVerifier()
-    return await check_sentence(sentence, passages, embedder, limits, verifier, verifier.thresholds)
-
-
-PASSAGE = "The Northwind clinic opens at 8:30 on Sunday and costs 1,200 riyals in March."
-
-
 @pytest.mark.parametrize(
     ("sentence", "code"),
     [
-        ("The Northwind clinic opens at 8:30 on Sunday [1].", None),
-        ("It costs 1200 riyals [1].", None),
-        ("It opens at ٨:٣٠ [1].", None),
-        ("The clinic opens at 9:30 [1].", "number_mismatch"),
-        ("The clinic opens at 8:30 on Monday [1].", "date_mismatch"),
-        ("The clinic opens in April [1].", "date_mismatch"),
-        ("The Lakeside clinic opens at 8:30 [1].", "name_mismatch"),
+        ("The clinic opens at 8:30 [1].", None),
+        ("تفتح العيادة الساعة ٨:٣٠ [1].", None),
         ("The clinic opens at 8:30.", "no_citation"),
         ("The clinic opens at 8:30 [2].", "unknown_citation"),
+        ("The clinic opens at 8:30 [1, 2].", "unknown_citation"),
         ("[1].", "empty_sentence"),
     ],
 )
-async def test_the_sentence_check(sentence, code):
-    verdict = await _verdict(sentence, PASSAGE)
-    assert verdict.code == code
-    assert verdict.passed is (code is None)
-
-
-async def test_the_meaning_check_uses_the_threshold():
-    strict = GroundingThresholds(0.35, 0.20, 0.50, 0.99, 0.99, 0.0)
-    verdict = await _verdict("The Northwind clinic opens at 8:30 [1].", PASSAGE, limits=strict)
-    assert verdict.code == "meaning_too_far"
-
-
-@pytest.mark.parametrize(
-    "one, other, same",
-    [
-        ("reconcile", "reconciled", True),
-        ("advance", "advances", True),
-        ("company", "companies", True),
-        ("carry", "carried", True),
-        ("book", "booking", True),
-        ("stop", "stopped", True),
-        ("use", "using", True),
-        # Another word, not another form.
-        ("free", "fee", False),
-        ("included", "excluded", False),
-        ("approved", "unapproved", False),
-        ("manage", "manager", False),
-        ("business", "busy", False),
-    ],
-)
-def test_forms_of_one_word_match_and_other_words_do_not(one, other, same):
-    assert (not forms(one).isdisjoint(forms(other))) is same
-
-
-def test_support_counts_word_forms_but_not_added_claims():
-    passage = "Advances must be reconciled within 10 business days after the trip ends."
-    assert word_support(["reconcile", "advance", "trip"], passage) == 1.0
-    assert word_support(["reconcile", "free"], passage) == 0.5
-    assert word_support([], passage) == 1.0
-    # Arabic keeps its own rule: joined short words only.
-    assert word_support(["مركز"], "يفتح المركز") == 1.0
-
-
-async def test_a_claim_the_passage_never_makes_is_unsupported():
-    limits = GroundingThresholds(0.35, 0.20, 0.50, -1.0, -1.0, 0.8)
-    verdict = await _verdict("Parking is free for patients [1].", PASSAGE, limits=limits)
-    assert verdict.code == "words_unsupported"
-    copied = await _verdict("The Northwind clinic opens at 8:30 [1].", PASSAGE, limits=limits)
-    assert copied.passed
-    # Across languages the words cannot be compared, so only the meaning check applies.
-    across = await _verdict("العيادة مجانية [1].", PASSAGE, limits=limits)
-    assert across.passed
+def test_a_sentence_must_cite_a_passage_of_this_request(sentence, code):
+    found = tuple(citations(sentence))
+    assert citation_problem(found, without_marks(sentence), {1: "given"}) == code
 
 
 def test_presets_can_only_tighten():
-    base = GroundingThresholds(0.5, 0.4, 0.5, 0.6, 0.55, 0.6)
-    preset = GroundingThresholds(0.6, 0.1, 0.5, 0.5, 0.7, 0.0)
-    assert base.stricter(preset).as_tuple() == (0.6, 0.4, 0.5, 0.6, 0.7, 0.6)
-
-
-async def test_arabic_digits_and_months_match_their_passage():
-    passage = "تفتح العيادة في الساعة 8:30 يوم الأحد في شهر مارس."
-    assert (await _verdict("تفتح العيادة الساعة ٨:٣٠ [1].", passage)).passed
-    assert (await _verdict("تفتح العيادة في أبريل [1].", passage)).code == "date_mismatch"
+    base, preset = GroundingThresholds(0.5, 0.4, 0.5), GroundingThresholds(0.6, 0.1, 0.5)
+    assert base.stricter(preset).as_tuple() == (0.6, 0.4, 0.5)
 
 
 # Greetings

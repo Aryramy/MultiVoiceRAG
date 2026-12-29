@@ -21,6 +21,18 @@ REFUSALS = {
         "en": "The chosen answer model is not allowed by this workspace's data rules.",
         "ar": "نموذج الإجابة المختار غير مسموح به وفق قواعد البيانات في مساحة العمل هذه.",
     },
+    "no_check_model": {
+        "en": "Questions cannot be answered yet: an admin needs to choose a model that checks "
+        "every answer against the documents.",
+        "ar": "لا يمكن الإجابة عن الأسئلة بعد: يجب أن يختار أحد المشرفين نموذجًا يتحقق من كل إجابة "
+        "في المستندات.",
+    },
+    "no_local_check": {
+        "en": "This workspace uses only its own servers, and no model that runs there can check "
+        "answers reliably enough yet, so I cannot answer.",
+        "ar": "تستخدم مساحة العمل هذه خوادمها فقط، ولا يوجد بعد نموذج يعمل عليها ويتحقق من "
+        "الإجابات بدرجة موثوقة كافية، لذلك لا أستطيع الإجابة.",
+    },
     "check_not_allowed": {
         "en": "The model chosen to check answers is not allowed by this workspace's data rules.",
         "ar": "نموذج التحقق من الإجابات غير مسموح به وفق قواعد البيانات في مساحة العمل هذه.",

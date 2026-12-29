@@ -1,4 +1,4 @@
-"""A language model as the judge of written answers (F030): the settings, the gate, the pipeline
+"""A language model as the judge of every answer (F030): the settings, the gate, the pipeline
 and the call. No provider is called. Runs on both databases."""
 
 import asyncio
@@ -17,12 +17,12 @@ from app.providers.base import ProviderError
 from app.providers.gate import stored_key_permit
 from app.rag.grounding import SCHEMA, Result
 from app.rag.judges import ProviderJudges
-from app.rag.pipeline import Asker, SentenceOut
+from app.rag.pipeline import Asker, Refused, SentenceOut
 from tests.ingestion_support import change_workspace
 from tests.test_chat import (
     CHAT_MODEL,
     HOURS,
-    Doubting,
+    JUDGE,
     Scripted,
     Slow,
     add_key,
@@ -31,7 +31,6 @@ from tests.test_chat import (
     site,  # noqa: F401 - a fixture
 )
 
-JUDGE = "gemini-3.8-flash"
 QUESTION = "When does the Northwind clinic open on Sunday?"
 OPENS = "The Northwind clinic opens at 8:00 on Sunday [1]."
 PARKING = "Parking at the Northwind clinic costs 5 dollars per hour [1]."
@@ -76,11 +75,6 @@ class FakeJudge:
 
 async def judged(site, writer, judge) -> None:  # noqa: F811
     await ready(site, (HOURS, "internal"))
-    await add_key(site, "gemini", JUDGE)
-    saved = await site.boss.http.put(f"{site.base}/settings", json=chosen())
-    assert saved.status_code == 200, saved.text
-    # The local check would stop every sentence, so what passes was passed by the judge.
-    site.services.pipeline.verifier = Doubting(0.0)
     site.services.pipeline.answers = writer
     site.services.pipeline.judges = judge
 
@@ -105,7 +99,7 @@ async def test_only_a_measured_model_with_a_key_can_be_chosen(site):  # noqa: F8
     found = (await site.boss.http.get(f"{site.base}/settings")).json()
     assert (found["check_provider"], found["check_model"]) == ("gemini", JUDGE)
     assert found["check_choices"] == [{"provider": "gemini", "models": [JUDGE]}]
-    # Left out: back to the local check.
+    # Left out: no judge, so questions are refused.
     await site.boss.http.put(
         f"{site.base}/settings", json={"provider": "openai", "model": CHAT_MODEL}
     )
@@ -159,24 +153,21 @@ async def test_a_missing_or_unknown_citation_stops_without_asking(site, second):
     assert judge.asked == [[OPENS.replace(" [1]", "")]]
 
 
-async def test_long_answers_are_judged_in_groups_and_sent_in_order(site):  # noqa: F811
+async def test_a_written_answer_is_judged_whole_in_one_call(site):  # noqa: F811
     judge = FakeJudge(seconds=0.02)
     lines = [f"The Northwind clinic rule {n} holds [1]." for n in range(1, 11)]
     await judged(site, Scripted([line + " " for line in lines]), judge)
     reply = await ask(site.boss, site, QUESTION)
     assert [s["text"] for s in reply.sentences] == lines[:8]
-    assert [len(group) for group in judge.asked] == [4, 4]
-    assert judge.contexts[0] == "" and "rule 4" in judge.contexts[1]
+    assert [len(group) for group in judge.asked] == [8] and judge.contexts == [""]
 
 
 @pytest.mark.parametrize("error", [ProviderError("provider_unreachable"), RuntimeError("broke")])
 async def test_a_judge_that_fails_stops_the_answer(site, error):  # noqa: F811
-    """Never unchecked, and never the local check instead."""
+    """Never unchecked."""
     await judged(site, Scripted([OPENS]), FakeJudge(error=error))
-    local = site.services.pipeline.verifier = Doubting(1.0)
     reply = await ask(site.boss, site, QUESTION)
     assert reply.refusal == "check_unavailable" and reply.sentences == []
-    assert local.calls == 0
 
 
 async def test_what_was_written_before_a_failure_is_judged_and_sent(site):  # noqa: F811
@@ -209,15 +200,31 @@ async def test_strict_mode_set_later_blocks_a_saved_judge(site):  # noqa: F811
     assert writer.calls == 0 and judge.asked == []
 
 
-async def test_spoken_answers_keep_the_local_check(site):  # noqa: F811
+async def test_the_first_spoken_sentence_is_judged_by_itself(site):  # noqa: F811
+    """So it can be said while the rest is written and judged."""
     judge = FakeJudge()
-    await judged(site, Scripted([OPENS]), judge)
-    site.services.pipeline.verifier = Doubting(1.0)
-    workspace_id = uuid.UUID(site.workspace_id)
-    asker = Asker(workspace_id, uuid.uuid4(), Role.ADMIN, source="voice")
+    lines = [f"The Northwind clinic rule {n} holds [1]." for n in range(1, 11)]
+    await judged(site, Scripted([line + " " for line in lines]), judge)
+    asker = Asker(uuid.UUID(site.workspace_id), uuid.uuid4(), Role.ADMIN, source="voice")
     events = [e async for e in site.services.pipeline.answer(asker, QUESTION)]
-    assert any(isinstance(e, SentenceOut) for e in events), events
-    assert judge.asked == [] and site.services.pipeline.verifier.calls == 1
+    assert [e.text for e in events if isinstance(e, SentenceOut)] == lines[:8]
+    assert [len(group) for group in judge.asked] == [1, 4, 3]
+    assert judge.contexts[0] == "" and "rule 1" in judge.contexts[1]
+
+
+@pytest.mark.parametrize(
+    ("judge", "refusal"),
+    [
+        (FakeJudge("clinic"), "answer_unconfirmed"),
+        (FakeJudge(error=RuntimeError("broke")), "check_unavailable"),
+    ],
+)
+async def test_a_spoken_sentence_that_is_not_confirmed_is_never_said(site, judge, refusal):  # noqa: F811
+    await judged(site, Scripted([OPENS, " ", PARKING]), judge)
+    asker = Asker(uuid.UUID(site.workspace_id), uuid.uuid4(), Role.ADMIN, source="voice")
+    events = [e async for e in site.services.pipeline.answer(asker, QUESTION)]
+    assert not [e for e in events if isinstance(e, SentenceOut)]
+    assert [e.code for e in events if isinstance(e, Refused)] == [refusal]
 
 
 async def test_leaving_stops_the_writer_and_the_judge(site):  # noqa: F811
@@ -245,13 +252,18 @@ async def test_leaving_stops_the_writer_and_the_judge(site):  # noqa: F811
 # The call
 
 
-def reply(verdict="supported", quote="opens at 8:00", finish="stop") -> dict:
-    row = {"sentence": 1, "quotes": [{"passage": 1, "text": quote}], "verdict": verdict}
-    text = json.dumps({"results": [row]})
-    return {"choices": [{"message": {"content": text}, "finish_reason": finish}]}
+def reply(verdict="supported", quote="opens at 8:00", finish="STOP") -> dict:
+    row = {"sentence": 1, "quotes": [quote], "verdict": verdict}
+    return said(json.dumps({"results": [row]}), finish)
 
 
-NOT_THE_SCHEMA = {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}
+def said(text: str, finish="STOP") -> dict:
+    # A summary of the thinking comes first and is not the answer.
+    parts = [{"text": "Let me look.", "thought": True}, {"text": text}]
+    return {"candidates": [{"content": {"parts": parts}, "finishReason": finish}]}
+
+
+NOT_THE_SCHEMA = said("{}")
 
 
 class Server:
@@ -286,13 +298,17 @@ async def test_the_whole_way_to_gemini(site, monkeypatch, settings):  # noqa: F8
     answer = await through_the_app(site, server, monkeypatch, settings)
     assert [s["text"] for s in answer.sentences] == [OPENS]
     [request] = server.requests
-    assert request.url.path == "/v1beta/openai/chat/completions"
-    assert request.headers["authorization"] == "Bearer fake-key-for-chat-tests"
+    assert request.url.path == f"/v1beta/models/{JUDGE}:generateContent"
+    assert request.headers["x-goog-api-key"] == "fake-key-for-chat-tests"
     assert "key" not in str(request.url.query)
     sent = json.loads(request.content)
-    assert sent["model"] == JUDGE and sent["reasoning_effort"] == "low"
-    assert sent["response_format"]["json_schema"]["schema"] == SCHEMA
-    assert 'cites="1"' in sent["messages"][1]["content"]
+    config = sent["generationConfig"]
+    # A token budget is refused by this model, and so is "minimal".
+    assert config["thinkingConfig"] == {"thinkingLevel": "low"}
+    row = config["responseSchema"]["properties"]["results"]["items"]
+    assert row["propertyOrdering"] == ["sentence", "quotes", "verdict"]
+    assert row["properties"]["verdict"]["enum"] == ["supported", "contradicted", "not_stated"]
+    assert 'cites="1"' in sent["contents"][0]["parts"][0]["text"]
 
 
 @pytest.mark.parametrize(
@@ -307,7 +323,7 @@ async def test_the_whole_way_to_gemini(site, monkeypatch, settings):  # noqa: F8
         # Asking again would not help.
         ([(403, {})], "check_unavailable", 1),
         ([(400, {"error": "thinking level not supported"})], "check_unavailable", 1),
-        ([(200, reply(finish="length"))], "check_unavailable", 1),
+        ([(200, reply(finish="MAX_TOKENS"))], "check_unavailable", 1),
         # Answers that do not prove the sentence.
         ([(200, reply("contradicted"))], "answer_unconfirmed", 1),
         ([(200, reply(quote="opens at 9:30"))], "answer_unconfirmed", 1),

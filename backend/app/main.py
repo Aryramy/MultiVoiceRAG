@@ -12,7 +12,6 @@ from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.vector_store import build_vector_store
-from app.adapters.verifiers import build_verifier
 from app.api.activity import router as activity_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
@@ -52,7 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     embedder = build_embedder(settings)
     answers = build_answer_models(settings, box, http)
     judges = build_judges(settings, box, http)
-    pipeline = Pipeline(database, vectors, embedder, answers, build_verifier(settings), judges)
+    pipeline = Pipeline(database, vectors, embedder, answers, judges)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

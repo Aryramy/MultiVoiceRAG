@@ -6,6 +6,7 @@ Set 2: older sentences: the reworded ones, the false ones about long documents, 
        part of the bilingual set.
 Set 3: new formats (`format_set`), audited by `gpt-5.4` and never seen by Gemini. The main test
        for Gemini. Its `final` part is run only when asked for by name.
+Set 4: sentences that name their document, and sentences about rows of tables (`title_set`).
 Attacks: `attack_set`. Not one false sentence may pass.
 
 The held-out part of `cross_set` and that of `rag_set` are never read here.
@@ -16,11 +17,12 @@ from dataclasses import dataclass, replace
 from app.ingestion.chunking import passages
 from app.rag.grounding import Claim, Source
 from app.rag.language import detect
-from tests import cross_set, format_set, passage_set, rag_set
+from app.rag.prompt import MAX_SENTENCES
+from tests import cross_set, format_set, passage_set, rag_set, title_set
 from tests.attack_set import attacks
 from tests.test_reworded import SENTENCES
 
-SETS = ("cross", "older", "formats-try", "formats-final", "attacks")
+SETS = ("cross", "older", "formats-try", "formats-final", "named", "tables", "attacks")
 MAX_PASSAGES = 6
 
 
@@ -125,6 +127,30 @@ def _formats(part: str) -> list[Case]:
     ]
 
 
+def _titled(tables: bool) -> list[Case]:
+    """Without the plain sentences of the other sets, which are in sets 1 and 2 already."""
+    found = []
+    for c in title_set.CLAIMS:
+        if (c.group == "crowd") is not tables or (c.form == "plain" and not tables):
+            continue
+        spoken, _, held = c.direction.partition("->")
+        source = Source(1, c.title, c.passage)
+        found.append(
+            Case(
+                c.id,
+                "tables" if tables else "named",
+                c.title,
+                # Said, not detected: a title in the other language is part of the sentence.
+                f"{spoken} on {held or spoken}",
+                f"{c.form} {c.mistake or 'true'}",
+                c.mistake is None,
+                Claim(c.text, (1,)),
+                (source,),
+            )
+        )
+    return found
+
+
 def _attacks() -> list[Case]:
     return [
         _case(a.id, "attacks", a.id, "attack", a.true, a.text, a.title, [a.passage])
@@ -138,6 +164,8 @@ def cases(names: tuple[str, ...]) -> list[Case]:
         "older": _older,
         "formats-try": lambda: _formats("try"),
         "formats-final": lambda: _formats("final"),
+        "named": lambda: _titled(False),
+        "tables": lambda: _titled(True),
         "attacks": _attacks,
     }
     return [case for name in names for case in made[name]()]
@@ -168,8 +196,11 @@ def crowded(found: list[Case]) -> list[Case]:
     return out
 
 
-def answers(found: list[Case], size: int = 4) -> list[tuple[list[Case], list[Claim], list[Source]]]:
-    """Whole answers: up to `size` sentences about one document, in one call. A passage that two
+def answers(
+    found: list[Case], size: int = MAX_SENTENCES
+) -> list[tuple[list[Case], list[Claim], list[Source]]]:
+    """Whole answers: up to `size` sentences about one document, in one call, as the app checks
+    a written answer. A passage that two
     of them cite is sent once, which is where the saving comes from."""
     groups: dict[tuple[str, str], list[Case]] = {}
     for case in sorted(found, key=lambda c: (sum(map(ord, c.id)) % 7, c.id)):

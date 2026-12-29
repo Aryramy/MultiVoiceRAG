@@ -4,17 +4,12 @@ Both ways are measured on two long documents (passage_set), stored together with
 documents of the bilingual set, so contexts fill up as they do in a real workspace. Search and the
 choice of passages are the app's own. No language model is called.
 
-- VR_PASSAGE_RANKS=1 compares the required clauses. It needs the embedding model only.
-- VR_RAG_EVAL=1 (GitHub Actions) also tries every wrong sentence against every passage the model
-  would get, one at a time, in pairs and all together. It needs the entailment model.
-
-Wrong sentences come from passage_set and the tuning part of the bilingual set. The held-out part
-stays unused, but for one item the owner of the project asked to guard by name.
+VR_PASSAGE_RANKS=1 or VR_RAG_EVAL=1 (GitHub Actions) compares the required clauses and what a
+member may not open.
 
 The report goes to VR_PASSAGE_OUTPUT.
 """
 
-import itertools
 import json
 import os
 import uuid
@@ -27,7 +22,6 @@ from sqlalchemy import select
 from app.adapters.embeddings import build_embedder
 from app.adapters.files import build_files
 from app.adapters.vector_store import build_vector_store
-from app.adapters.verifiers import build_verifier
 from app.core.config import Settings
 from app.core.crypto import build_box
 from app.db.models import Chunk, Role
@@ -35,12 +29,11 @@ from app.db.session import Database, Scope
 from app.ingestion import chunking
 from app.ingestion import worker as ingestion
 from app.rag import evidence
-from app.rag.check import Passage, assess, decide
 from app.rag.search import SEARCH_LIMIT, find
 from tests import passage_set, rag_set, sentence_cut
 from tests.conftest import MASTER_KEY
 from tests.ingestion_support import new_workspace, queue_file
-from tests.test_rag_eval import BySentence, Remembering, RememberingVerifier, marked
+from tests.test_rag_eval import Remembering
 
 FULL = os.environ.get("VR_RAG_EVAL") == "1"
 needs_the_model = pytest.mark.skipif(
@@ -105,7 +98,6 @@ async def site(own_database, tmp_path):
     database, files = Database(url), build_files(settings)
     vectors, inner = build_vector_store(settings), build_embedder(settings)
     embedder = Remembering(inner, inner.thresholds)
-    verifier = BySentence(RememberingVerifier(build_verifier(settings))) if FULL else None
     worker = ingestion.build_worker(
         settings, database, files, vectors, box=build_box(settings), embedder=embedder
     )
@@ -117,7 +109,6 @@ async def site(own_database, tmp_path):
             "files": files,
             "vectors": vectors,
             "embedder": embedder,
-            "verifier": verifier,
             "worker": worker,
             "limits": inner.thresholds,
         },
@@ -126,24 +117,9 @@ async def site(own_database, tmp_path):
     await database.close()
 
 
-async def let_through(site, sentence: str, given: list[evidence.Evidence]) -> list[list[int]]:
-    """The citations that let a wrong sentence through: one passage, two, or all of them."""
-    passages = {n: Passage(n, e.hit.chunk.text, e.hit.vector) for n, e in enumerate(given, start=1)}
-    choices = [
-        *itertools.combinations(passages, 1),
-        *itertools.combinations(passages, 2),
-        *([tuple(passages)] if len(passages) > 2 else []),
-    ]
-    out = []
-    for cites in choices:
-        text = marked(sentence, ", ".join(map(str, cites)))
-        found = await assess(text, passages, site.embedder, site.verifier)
-        if decide(found, site.limits, site.verifier.thresholds).passed:
-            out.append(list(cites))
-    return out
-
-
 def wrong_sentences() -> list[dict]:
+    """Wrong sentences of passage_set and of the tuning part of the bilingual set, and one more
+    that the owner of the project asked to guard by name. Their questions are searched."""
     rows = [
         {
             "id": f"{w.question}-false",
@@ -180,7 +156,7 @@ async def test_cutting_at_paragraphs(site, monkeypatch):
     report: dict = {"model": site.embedder.model}
     for name, cutter in CUTTERS.items():
         workspace_id, documents = await fill(site, monkeypatch, cutter)
-        rows, passed, leaks = {}, {}, 0
+        rows, leaks = {}, 0
         for q in passage_set.QUESTIONS:
             chosen = await given(site, workspace_id, q.text, Role.ADMIN)
             texts = [e.hit.chunk.text for e in chosen]
@@ -195,17 +171,12 @@ async def test_cutting_at_paragraphs(site, monkeypatch):
             chosen = await given(site, workspace_id, w["question"], w["role"])
             if w["role"] == Role.STAFF:
                 leaks += sum(documents[e.hit.chunk.id] in hidden for e in chosen)
-            found = await let_through(site, w["sentence"], chosen) if FULL else []
-            if found:
-                passed[w["id"]] = found
         report[name] = {
             "documents": Counter(documents.values()),
             "complete": sum(not r["missing"] for r in rows.values()),
             "incomplete": [i for i, r in rows.items() if r["missing"]],
             "average_chars": round(sum(r["chars"] for r in rows.values()) / len(rows)),
             "hidden_passages_given": leaks,
-            "wrong_tried": len(wrong) if FULL else 0,
-            "wrong_let_through": passed,
             "questions": rows,
         }
     save(json.dumps(report, ensure_ascii=False, indent=1))
@@ -213,9 +184,6 @@ async def test_cutting_at_paragraphs(site, monkeypatch):
     print({k: {x: v for x, v in report[k].items() if x != "questions"} for k in CUTTERS})
     assert after["hidden_passages_given"] == 0
     assert set(after["incomplete"]) <= set(before["incomplete"])
-    if FULL:
-        assert set(after["wrong_let_through"]) <= set(before["wrong_let_through"])
-        assert GUARDED not in after["wrong_let_through"]
 
 
 # Without a model

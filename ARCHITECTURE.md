@@ -1,6 +1,6 @@
 # Architecture
 
-The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105) and on 2026-12-24 for the judge of written answers (D115). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
+The v1 design as approved on 2026-12-20, amended on 2026-12-21 by the open-source rule (D036 to D040), on 2026-12-22 for voice (D086), on 2026-12-23 for password-only sign-in (D105) on 2026-12-24 for the judge of written answers (D115) and on 2026-12-29 for the judge of every answer (D127). Changing a locked decision needs the user's approval and an entry in `MEMORY.md`.
 
 ## 1. Locked decisions
 
@@ -232,7 +232,7 @@ sequenceDiagram
     A->>L: Question and passages
     loop Each sentence
       L-->>A: Sentence with citations
-      A->>A: Check citations, numbers, names, meaning
+      A->>A: Check citations, then the judge model checks the meaning
       alt Passes
         A-->>V: Verified sentence and its audio, without citation marks
         V-->>U: Speech
@@ -245,9 +245,9 @@ sequenceDiagram
 
 - Search combines dense and keyword results. A passage counts as its best table row, and question words are no keywords. Evidence thresholds are tuned on a bilingual test set, not guessed.
 - Of the six passages a model may get, two places are kept for documents in the other language, when they hold evidence. Every query, this one too, filters by workspace, version and visibility (D120).
-- The local sentence check asks no language model, and it is the only one for spoken answers and for `strict_local_only`.
-- For written answers an admin may choose a measured language model as the judge instead (D115). It gets up to four sentences and the passages they cite in one call, while the answer model writes on, and must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; the local check never takes its place.
-- Strict answers raise the evidence and sentence thresholds together, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
+- Every answer, written or spoken, is checked by the measured language model an admin chose as the judge (D127). Without one, questions are refused before any model is asked. No local model has met the marks, so `strict_local_only` workspaces are refused too.
+- The judge gets a written answer whole, up to eight sentences with the passages they cite, in one call. Of a spoken answer it gets the first sentence alone, then up to four at a time. It must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; nothing takes its place.
+- Strict answers raise the evidence thresholds, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.
 - Greetings skip search and cannot make factual claims.
 - From the second question of a conversation on, the workspace's answer model first makes the question complete, from the member's own last three questions and never from earlier answers (D121). A reply that adds a number, date or name, an error, or more than `VR_REWRITE_SECONDS`: the question is used as asked. The chat shows "Understood as".
 - When the member may open documents in the other language, the answer model also translates the question: in the same call for a follow-up, in one of its own for a first question (D121, D125). The translation only searches the documents in its language. What it finds passes the same evidence check and takes at least two of the six places. An error or a wrong-looking translation: searched without it.

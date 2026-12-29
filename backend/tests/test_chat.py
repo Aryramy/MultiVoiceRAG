@@ -11,18 +11,20 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select, update
 
-from app.adapters.verifier_models import VerifierThresholds
 from app.api.chat import HEARTBEAT, _answer_stream
 from app.core.secrets_context import provider_key_context
-from app.db.models import Chunk, Conversation, Message, ProviderKey, Role, UsageEvent
+from app.db.models import ChatSettings, Chunk, Conversation, Message, ProviderKey, Role, UsageEvent
 from app.db.session import Scope
 from app.ingestion.worker import build_worker
 from app.providers.base import ProviderError
+from app.rag import replies
 from app.rag.pipeline import Asker
 from tests.ingestion_support import change_workspace
 from tests.test_document_lifecycle import process, upload
 
 CHAT_MODEL = "chat-model-x"
+JUDGE = "gemini-3.8-flash"
+CHECKED = {"check_provider": "gemini", "check_model": JUDGE, "check_paid_tier_confirmed": True}
 HOURS = (
     "The Northwind clinic opens at 8:00 on Sunday. "
     "Parking at the Northwind clinic costs 5 dollars per hour."
@@ -77,10 +79,12 @@ async def add_key(site, provider="openai", model=CHAT_MODEL) -> None:
 
 
 async def ready(site, *documents: tuple[str, str]) -> None:
-    """A chosen answer model and these documents, searchable."""
+    """A chosen answer model, a chosen judge and these documents, searchable. The simulated judge
+    passes a sentence that its passage holds word for word."""
     await add_key(site)
+    await add_key(site, "gemini", JUDGE)
     chosen = await site.boss.http.put(
-        f"{site.base}/settings", json={"provider": "openai", "model": CHAT_MODEL}
+        f"{site.base}/settings", json={"provider": "openai", "model": CHAT_MODEL, **CHECKED}
     )
     assert chosen.status_code == 200, chosen.text
     for index, (text, visibility) in enumerate(documents):
@@ -282,59 +286,39 @@ async def test_a_later_sentence_that_fails_stops_the_answer_after_what_passed(si
     assert "free" not in saved["text"] and "5 dollars" not in saved["text"]
 
 
-class Doubting:
-    """An entailment model that gives the same score to every pair, or fails."""
-
-    model = "doubting"
-    thresholds = VerifierThresholds(0.5, 0.5)
-
-    def __init__(self, score: float | None) -> None:
-        self.score, self.calls = score, 0
-
-    async def entailment(self, passages, sentence):
-        self.calls += 1
-        if self.score is None:
-            raise RuntimeError("the model broke")
-        return [self.score] * len(passages)
+async def choose(site, **values) -> None:
+    """Settings as they may have been saved before a rule changed."""
+    async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
+        await session.execute(update(ChatSettings).values(**values))
+        await session.commit()
 
 
-@pytest.mark.parametrize("score", [0.1, None])
-async def test_a_sentence_the_verifier_does_not_confirm_is_never_sent(site, score):
+@pytest.mark.parametrize(
+    ("question", "language"),
+    [("When does the Northwind clinic open on Sunday?", "en"), ("متى تفتح العيادة؟", "ar")],
+)
+async def test_without_a_model_that_checks_nothing_is_answered(site, question, language):
     await ready(site, (HOURS, "internal"))
-    site.services.pipeline.verifier = Doubting(score)
-    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
-    assert reply.refusal == "answer_unconfirmed"
-    assert reply.sentences == []
+    await choose(site, check_provider=None, check_model=None)
+    writer = site.services.pipeline.answers = Scripted([HOURS])
+    reply = await ask(site.boss, site, question)
+    assert reply.refusal == "no_check_model" and writer.calls == 0
+    said = next(data["text"] for kind, data in reply.events if kind == "refusal")
+    assert said == replies.REFUSALS["no_check_model"][language]
 
 
-async def test_an_untuned_verifier_refuses_before_the_model_is_asked(site):
+async def test_a_strict_workspace_is_refused_while_no_local_model_can_check(site):
+    """Never a model elsewhere, and never an unchecked answer."""
     await ready(site, (HOURS, "internal"))
-    verifier = Doubting(1.0)
-    verifier.thresholds = None
-    site.services.pipeline.verifier = verifier
-    site.services.pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
-    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
-    assert reply.refusal == "search_failed"
-    assert site.services.pipeline.answers.calls == 0
-
-
-async def test_sentences_are_verified_under_strict_local_only(site):
-    """The verifier runs in this process, so the rule about outside calls does not stop it."""
     await add_key(site, "compatible")
-    chosen = await site.boss.http.put(
-        f"{site.base}/settings", json={"provider": "compatible", "model": CHAT_MODEL}
-    )
-    assert chosen.status_code == 200, chosen.text
-    await upload(site.boss, site.workspace_id, "hours.txt", HOURS.encode(), "internal")
-    await process(site)
+    await choose(site, provider="compatible", check_provider=None, check_model=None)
     await change_workspace(
         site.services.database, uuid.UUID(site.workspace_id), strict_local_only=True
     )
-    verifier = Doubting(1.0)
-    site.services.pipeline.verifier = verifier
-    site.services.pipeline.answers = Scripted(["The clinic opens at 8:00 on Sunday [1]."])
+    writer = site.services.pipeline.answers = Scripted([HOURS])
     reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
-    assert reply.refusal is None and verifier.calls == 1
+    assert reply.refusal == "no_local_check" and writer.calls == 0
+    assert (await site.boss.http.get(f"{site.base}/settings")).json()["check_choices"] == []
 
 
 async def test_a_provider_failure_mid_answer_keeps_what_was_sent(site):

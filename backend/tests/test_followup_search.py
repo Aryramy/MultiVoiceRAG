@@ -4,8 +4,7 @@ The replies of a real model were saved once (`followup_calls`); no language mode
 Each conversation is searched three ways: with the question as asked, with the one the app would
 use, and with the complete question a person wrote, which shows what the search itself can find.
 
-Needs the real search model (VR_PASSAGE_RANKS=1). With VR_RAG_EVAL=1 false sentences are also
-tried against the passages. Both run in GitHub Actions only.
+Needs the real search model (VR_PASSAGE_RANKS=1 or VR_RAG_EVAL=1), in GitHub Actions only.
 """
 
 import json
@@ -20,10 +19,8 @@ from app.rag import followup
 from tests import passage_set, rag_set
 from tests.followup_set import BY_ID, COMPLETE, FOLLOW_UP, HIDDEN, TALKS, documents
 from tests.test_passage_cut import (  # noqa: F401 (site is a fixture)
-    FULL,
     fill,
     given,
-    let_through,
     needs_the_model,
     site,
 )
@@ -64,8 +61,6 @@ async def test_completed_questions_find_the_right_passage(site, monkeypatch):  #
             row[way] = sum(any(c in t for t in texts) for c in talk.clauses)
             if role is Role.STAFF:
                 leaks += sum(where[e.hit.chunk.id] in hidden for e in chosen)
-            if FULL and talk.false:
-                row[f"{way}_false"] = bool(await let_through(site, FALSE[talk.false], chosen))
         rows[talk.id] = row
     report: dict = {"hidden_passages_given": leaks}
     for language in ("en", "ar"):
@@ -76,13 +71,6 @@ async def test_completed_questions_find_the_right_passage(site, monkeypatch):  #
     complete = {i: r for i, r in rows.items() if r["kind"] == COMPLETE}
     report["complete"] = len(complete)
     report["complete_worse"] = [i for i, r in complete.items() if r["used"] < r["asked"]]
-    if FULL:
-        tried = [r for r in rows.values() if "used_false" in r]
-        report["false_tried"] = len(tried)
-        report["false_let_through"] = {
-            way: [i for i, r in rows.items() if r.get(f"{way}_false")]
-            for way in ("asked", "used", "ideal")
-        }
     text = json.dumps(report, ensure_ascii=False, indent=1)
     print("\nFOLLOW-UPS", text)
     save(json.dumps(report | {"rows": rows}, indent=1))
@@ -91,9 +79,6 @@ async def test_completed_questions_find_the_right_passage(site, monkeypatch):  #
     for language in ("en", "ar"):
         found = report[language]
         assert found["used"] / found["of"] >= SAME_LANGUAGE_FOUND, (language, found)
-    if FULL:
-        passed = report["false_let_through"]
-        assert len(passed["used"]) <= len(passed["ideal"])
 
 
 # Without a model

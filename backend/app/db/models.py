@@ -447,8 +447,7 @@ class ChatSettings(TenantMixin, Base):
     model: Mapped[str | None] = mapped_column(String(200))
     # Gemini only, as for OCR: Google may use free-tier content to improve its products.
     paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # The language model that checks written answers. Empty: the local check. Spoken answers
-    # always have the local check.
+    # The model that checks every answer, written or spoken. Empty: questions are refused.
     check_provider: Mapped[str | None] = mapped_column(String(20))
     check_model: Mapped[str | None] = mapped_column(String(200))
     check_paid_tier_confirmed: Mapped[bool] = mapped_column(default=False, server_default=false())

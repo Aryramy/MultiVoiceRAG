@@ -12,10 +12,10 @@ Everything after this, from the search to the sentence check, is the same for bo
 import re
 
 from app.ingestion.keywords import words
-from app.rag.check import calendar, names, numbers
 from app.rag.greetings import greeting_kind
 from app.rag.language import detect, other
 from app.rag.prompt import LANGUAGE_NAMES, safe
+from app.rag.question_guard import calendar, names, numbers
 
 REWRITE_VERSION = "follow-up-1"
 # The member's questions the model is given, besides the new one.
