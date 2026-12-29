@@ -29,6 +29,16 @@ def without_marks(sentence: str) -> str:
     return re.sub(r"\s+([.!?؟۔…,،])", r"\1", MARK.sub("", sentence)).strip()
 
 
+def only_given(sentence: str, given: Container[int]) -> str:
+    """The sentence without the marks of passages that are not among `given`."""
+
+    def keep(mark: re.Match[str]) -> str:
+        numbers = [str(n) for n in citations(mark[0]) if n in given]
+        return f"[{', '.join(numbers)}]" if numbers else ""
+
+    return MARK.sub(keep, sentence).strip()
+
+
 def citation_problem(cited: tuple[int, ...], text: str, given: Container[int]) -> str | None:
     """Why this sentence cannot be judged, or None. `text`: the sentence without its marks."""
     if not cited:

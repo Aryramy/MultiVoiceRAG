@@ -27,7 +27,7 @@ from tests.test_chat import (  # noqa: F401 (site is a fixture)
     ready,
     site,
 )
-from tests.test_followup import COMPLETE, FIRST, FOLLOW_UP, Rewriting, thread
+from tests.test_followup import COMPLETE, FIRST, FOLLOW_UP, Rewriting, shown, thread
 from tests.test_search_index import ask as search
 from tests.test_voice import answers, listen, new_turn, voice_ready
 from tests.test_worker import run_all
@@ -226,9 +226,13 @@ async def test_a_failed_second_search_refuses(site, monkeypatch):  # noqa: F811
 async def test_a_translation_opens_no_hidden_document(site):  # noqa: F811
     documents = ((HOURS, "public"), (ARABIC_HOURS, "public"), (SECRET, "admin_only"))
     model = await with_model(site, "What bonus did the Northwind board approve?", *documents)
+    # It would pass the check if the member's passages held it.
+    model.pieces = [SECRET.replace(".", " [1].")]
     client_member = await site.world.join(site.boss, site.workspace_id, "client")
     reply = await ask(client_member, site, "ما المكافأة التي وافق عليها مجلس نورثويند؟")
-    assert len(model.asked) == 1 and "9000" not in json.dumps(reply.events)
+    assert len(model.asked) == 1
+    # The number and the title of the hidden document.
+    assert "9000" not in shown(reply) and "doc-2.txt" not in shown(reply)
 
 
 async def test_the_translation_is_counted_apart_and_never_logged(site, caplog):  # noqa: F811

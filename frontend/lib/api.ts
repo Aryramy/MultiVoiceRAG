@@ -109,6 +109,7 @@ export type ChatSettings = {
   retention_days: number;
   daily_question_quota: number;
   choices: { provider: Provider; models: string[] }[];
+  verification_mode: "standard" | "strict";
   check_provider: Provider | null;
   check_model: string | null;
   check_paid_tier_confirmed: boolean;

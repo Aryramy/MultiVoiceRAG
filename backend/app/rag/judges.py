@@ -1,5 +1,6 @@
-"""Who judges an answer: the model a workspace has chosen for it. `VR_ANSWER_BACKEND` picks the
-simulated judge or the workspace's model; the pipeline never checks which one it has.
+"""Who judges an answer in strict mode: the model a workspace has chosen for it.
+`VR_ANSWER_BACKEND` picks the simulated judge or the workspace's model; the pipeline never checks
+which one it has. In standard mode (`VR_VERIFICATION_MODE`) there is no judge.
 """
 
 import json
@@ -7,7 +8,7 @@ from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import AnswerBackend, Settings
+from app.core.config import AnswerBackend, Settings, VerificationMode
 from app.core.crypto import SecretBox
 from app.core.safe_http import SafeClient
 from app.db.models import ChatSettings, Provider
@@ -81,7 +82,10 @@ class SimulatedJudges:
         return SimulatedJudge()
 
 
-def build_judges(settings: Settings, box: SecretBox, client: SafeClient) -> Judges:
+def build_judges(settings: Settings, box: SecretBox, client: SafeClient) -> Judges | None:
+    """None in standard mode: answers are sent without a second check."""
+    if settings.verification_mode is VerificationMode.STANDARD:
+        return None
     if settings.answer_backend is AnswerBackend.PROVIDER:
         return ProviderJudges(box, client, settings)
     return SimulatedJudges()

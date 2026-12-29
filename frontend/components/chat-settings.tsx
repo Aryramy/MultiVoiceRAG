@@ -37,8 +37,15 @@ export function ChatSettings({ id }: { id: string }) {
   }, [load, run]);
 
   const models = settings?.choices.find((choice) => choice.provider === provider)?.models ?? [];
-  const slash = check.indexOf("/");
-  const checkProvider = check ? (check.slice(0, slash) as Provider) : null;
+  const strict = settings?.verification_mode === "strict";
+  // The field is hidden in standard mode, so a choice that is no longer allowed is dropped there:
+  // the admin could not see what to change.
+  const allowed = settings?.check_choices.some((choice) =>
+    choice.models.some((name) => check === `${choice.provider}/${name}`),
+  );
+  const sent = strict || allowed ? check : "";
+  const slash = sent.indexOf("/");
+  const checkProvider = sent ? (sent.slice(0, slash) as Provider) : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSaved(false);
@@ -49,8 +56,8 @@ export function ChatSettings({ id }: { id: string }) {
           model: provider ? model : null,
           paid_tier_confirmed: paid,
           check_provider: checkProvider,
-          check_model: check ? check.slice(slash + 1) : null,
-          check_paid_tier_confirmed: checkPaid,
+          check_model: sent ? sent.slice(slash + 1) : null,
+          check_paid_tier_confirmed: Boolean(sent) && checkPaid,
           retention_days: days,
           daily_question_quota: quota,
         }),
@@ -117,8 +124,9 @@ export function ChatSettings({ id }: { id: string }) {
               )}
             </>
           )}
-          {settings.check_choices.length === 0 && <p>{t("checkNoChoices")}</p>}
-          {(settings.check_choices.length > 0 || check) && (
+          {!strict && <p className="muted">{t("standardText")}</p>}
+          {strict && settings.check_choices.length === 0 && <p>{t("checkNoChoices")}</p>}
+          {strict && (settings.check_choices.length > 0 || check) && (
             <>
               <div className="field">
                 <label htmlFor="chat-check">{t("checkModel")}</label>

@@ -1,9 +1,9 @@
 """The one answering pipeline, for text and voice.
 
-Order, with no step that a setting can skip:
+Order. `VR_VERIFICATION_MODE` decides about step 7 alone; no setting can skip another step:
 1. greeting check: a greeting, thanks or goodbye gets a fixed reply, with no search;
-2. quota, answer model, the model that checks answers, and data rules. Without a model that
-   checks, nothing is answered;
+2. quota, answer model and data rules. In strict mode also the model that checks answers:
+   without one, nothing is answered;
 3. for a follow-up question: the workspace's model makes it complete from the member's own earlier
    questions (app.rag.followup). If that fails, the question is used as it was asked. When the
    member may open documents in the other language, it also translates any question for them
@@ -12,13 +12,15 @@ Order, with no step that a setting can skip:
    translation in the documents of its language;
 5. evidence check: no passage close enough means a refusal, before an answer is written;
 6. generation by the workspace's model, from the passages only;
-7. sentence check: citations by code, support by the judge the workspace chose. A written answer
-   is checked whole, in one call. Of a spoken one the first sentence is checked by itself, so it
-   can be said while the rest is written and checked;
-8. output of the sentences that passed. The first that fails stops the answer.
+7. strict mode only, the sentence check: citations by code, support by the judge the workspace
+   chose. A written answer is checked whole, in one call. Of a spoken one the first sentence is
+   checked by itself, so it can be said while the rest is written and checked;
+8. output. In standard mode every sentence as the model writes it, with its citations. In strict
+   mode the sentences that passed: the first that fails stops the answer.
 
 Any error in search, checking or generation refuses, or stops after what was already sent. The
-model's own knowledge is never used: a sentence must be backed by a passage of this request.
+model is told to use the passages only. Strict mode also checks that it did; standard mode does
+not, so a wrong sentence can be sent there.
 
 The caller saves what it delivered. Voice saves only what was played.
 """
@@ -28,6 +30,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from datetime import time as day_start
@@ -43,7 +46,7 @@ from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
 from app.rag import evidence, followup, replies, translate
-from app.rag.check import Verdict, citation_problem, citations, without_marks
+from app.rag.check import Verdict, citation_problem, citations, only_given, without_marks
 from app.rag.greetings import greeting_kind
 from app.rag.grounding import Claim
 from app.rag.grounding import Source as Proof
@@ -131,7 +134,7 @@ class Refused:
 
 @dataclass(frozen=True)
 class Stopped:
-    """After at least one sentence: the rest could not be confirmed."""
+    """After at least one sentence: the rest could not be confirmed, or written."""
 
     code: str
     text: str
@@ -153,7 +156,8 @@ class _Ready:
     model: AnswerModel
     request: AnswerRequest
     cited: dict[int, CitedPassage]
-    judge: Judge
+    # None in standard mode.
+    judge: Judge | None
     together: tuple[int, int]
 
 
@@ -164,7 +168,7 @@ class Pipeline:
         vectors: VectorStore,
         embedder: Embedder,
         answers: AnswerModels,
-        judges: Judges,
+        judges: Judges | None,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -172,6 +176,7 @@ class Pipeline:
             embedder,
             answers,
         )
+        # None: standard mode, no second check.
         self.judges = judges
 
     async def answer(
@@ -206,7 +211,7 @@ class Pipeline:
 
         yield Searched()
         sent, outcome = 0, "answered"
-        stream = self._judged(prepared)
+        stream = self._judged(prepared) if prepared.judge else self._direct(prepared)
         try:
             async for sentence, verdict in stream:
                 if verdict.code == NO_ANSWER:
@@ -227,7 +232,10 @@ class Pipeline:
                 yield self._refused("answer_unconfirmed", language)
         except ProviderError as error:
             outcome = error.code
-            yield self._stopped(error.code, language, sent, provider=True)
+            if sent and prepared.judge is None:
+                yield Stopped(error.code, replies.CUT_OFF[language])
+            else:
+                yield self._stopped(error.code, language, sent, provider=True)
         finally:
             await stream.aclose()
             elapsed = int((time.monotonic() - started) * 1000)
@@ -239,7 +247,8 @@ class Pipeline:
                 elapsed,
             )
             await self._record(asker, "answer", elapsed, prepared.model.provider)
-            await self._record(asker, "check", None, prepared.judge.provider)
+            if prepared.judge:
+                await self._record(asker, "check", None, prepared.judge.provider)
 
     # Steps
 
@@ -271,6 +280,8 @@ class Pipeline:
                     raise ProviderError("gemini_paid_tier_required")
             except ProviderError:
                 return self._refused("model_not_allowed", language)
+            if self.judges is None:
+                return _Allowed(chosen, limits)
             if not chosen.check_provider or not chosen.check_model:
                 code = "no_local_check" if workspace.strict_local_only else "no_check_model"
                 return self._refused(code, language)
@@ -404,7 +415,7 @@ class Pipeline:
                 code = "model_not_allowed" if error.code in RULE_CODES else "generation_failed"
                 return self._refused(code, language)
             try:
-                judge = await self.judges.judge(session, chosen)
+                judge = await self.judges.judge(session, chosen) if self.judges else None
             except ProviderError as error:
                 code = "check_not_allowed" if error.code in RULE_CODES else "check_unavailable"
                 return self._refused(code, language)
@@ -414,6 +425,17 @@ class Pipeline:
             system_text(language), user_text(question, sources), question, language, tuple(sources)
         )
         return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE))
+
+    async def _direct(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
+        """Standard mode: each sentence as soon as the model has written it. A citation of a passage
+        that was not given is taken out, because it points nowhere."""
+        async with aclosing(self._sentences(prepared)) as sentences:
+            async for sentence in sentences:
+                if NO_ANSWER in sentence:
+                    yield "", Verdict(False, NO_ANSWER)
+                    return
+                if text := only_given(sentence, prepared.cited):
+                    yield text, Verdict(True, None, tuple(citations(text)))
 
     async def _judged(self, prepared: _Ready) -> AsyncIterator[tuple[str, Verdict]]:
         """Each sentence with the judge's verdict, in order. A group is judged while the model

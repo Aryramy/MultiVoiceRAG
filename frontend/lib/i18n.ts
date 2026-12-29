@@ -205,6 +205,8 @@ const en = {
     "I confirm this Gemini key is on a paid plan. Google may use content sent on the free tier to improve its products.",
   retentionDays: "Keep conversations for (days)",
   dailyQuota: "Questions per member per day",
+  standardText:
+    "Answers come from the passages found in your documents and name their sources. No second model checks them, so open the source before relying on an answer.",
   checkModel: "Model that checks answers",
   checkNone: "No model chosen: questions are refused",
   checkNoChoices:
@@ -216,7 +218,7 @@ const en = {
   spokenAnswerCut: "This spoken answer was cut short. Only what was played is kept.",
   voiceSettings: "Voice models",
   voiceSettingsText:
-    "One model writes down spoken questions and another reads the checked answers aloud. They can come from different providers. Voice stays off until both are chosen, and recordings are never stored.",
+    "One model writes down spoken questions and another reads the answers aloud. They can come from different providers. Voice stays off until both are chosen, and recordings are never stored.",
   voiceArabicBeta: "Arabic voice is in beta. Answers are spoken in Modern Standard Arabic.",
   voiceNoHearing:
     "No saved key lists a model that writes down speech. Add or test a key under AI providers.",
@@ -664,6 +666,8 @@ const ar: Record<Key, string> = {
     "أؤكد أن مفتاح Gemini هذا ضمن باقة مدفوعة. قد تستخدم Google المحتوى المرسل في الباقة المجانية لتحسين منتجاتها.",
   retentionDays: "مدة حفظ المحادثات (بالأيام)",
   dailyQuota: "عدد الأسئلة لكل عضو في اليوم",
+  standardText:
+    "تُكتب الإجابات من المقاطع التي عُثر عليها في مستنداتك مع ذكر مصادرها. لا يتحقق منها نموذج ثانٍ، لذلك افتح المصدر قبل الاعتماد على الإجابة.",
   checkModel: "النموذج الذي يتحقق من الإجابات",
   checkNone: "لم يُختر أي نموذج: تُرفض الأسئلة",
   checkNoChoices:
@@ -675,7 +679,7 @@ const ar: Record<Key, string> = {
   spokenAnswerCut: "انقطعت هذه الإجابة الصوتية. لم يُحفظ إلا ما تم تشغيله.",
   voiceSettings: "نماذج الصوت",
   voiceSettingsText:
-    "نموذج يحوّل الأسئلة المنطوقة إلى نص، وآخر يقرأ الإجابات بعد التحقق منها. يمكن أن يكونا من مزوّدين مختلفين. يبقى الصوت متوقفًا حتى تختار الاثنين، ولا تُحفظ التسجيلات أبدًا.",
+    "نموذج يحوّل الأسئلة المنطوقة إلى نص، وآخر يقرأ الإجابات بصوت مسموع. يمكن أن يكونا من مزوّدين مختلفين. يبقى الصوت متوقفًا حتى تختار الاثنين، ولا تُحفظ التسجيلات أبدًا.",
   voiceArabicBeta: "الصوت العربي في مرحلة تجريبية. تُنطق الإجابات بالعربية الفصحى.",
   voiceNoHearing:
     "لا يوجد مفتاح محفوظ يتيح نموذجًا يحوّل الكلام إلى نص. أضف مفتاحًا أو اختبره ضمن مزوّدي الذكاء الاصطناعي.",

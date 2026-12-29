@@ -196,7 +196,7 @@ Compliance risk: 3 of 4 false cross-language sentences pass the sentence check w
 - [x] A check for spoken answers: the same judge as for written ones (D127, F045)
 - [ ] A check for strict workspaces: none meets the marks, so they are refused (D127). `Qwen3.5-4B` misses them within a language too (F046)
 - [x] Measure the judge on the held-out part and on `formats-final`, once: it meets the marks (D117)
-- [ ] The user signs off the remaining rate in writing before Phase 7 goes live
+- [ ] The user signs off the remaining risk in writing before Phase 7 goes live. In standard mode, the v1 default, no check stops a false sentence, and its rate is not measured (D132)
 
 ## Must be settled before production: tables and contents pages in PDFs (P0, F032)
 On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage without its service name, next to the name of the following row. The model can then give a wrong value, and the sentence check accepts it because the number is in the passage.
@@ -228,7 +228,8 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] 1. One model checks every answer, language rules removed (D127). Measured (F045, F046), the delay accepted (D128), merged (pull request 28)
 - [x] 2. IBM Docling: **dropped** by the user after the license check (F047, D129). Today's reader stays, no `section_heading` in v1
 - [x] 3. Final evaluation, proof of 0 outbound calls in strict mode, voice end to end (F048, F049), approved and merged (D130, pull request 29); the user's own English voice was heard correctly (F050)
-- [ ] 4. Clean-up of the unused local check (D131), question limit back to 200, repository check (F051), final notes, approved. Open: the merge
+- [x] 4. Clean-up of the unused local check (D131), question limit back to 200, repository check (F051), final notes; merged (pull request 30, `9f8adc7`). v1 engineering is complete; Phase 7 is on hold
+- [ ] 5. Standard mode as the v1 default, strict mode kept for v2 (D132), and the answer in the first sentence. Built and tested on branch `standard-mode`; open: the merge
 
 ## v2: do not build now
-OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector.
+OpenAI Realtime and Gemini Live, public widget, single sign-on, version rollback, analytics dashboards, diagnostics screen, preset library, custom themes, billing, patient-data support, customer-run local model connector, policy controls that switch strict mode on (D132).

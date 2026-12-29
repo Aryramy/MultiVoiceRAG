@@ -6,7 +6,7 @@ citation is checked against the member's current role and the document's current
 is opened, so an old answer never opens a document the member can no longer see.
 
 Answers stream as server-sent events: `conversation`, `started`, `understood` with the complete
-question when a follow-up question was rewritten, then `sentence` for each checked sentence, then
+question when a follow-up question was rewritten, then `sentence` for each sentence, then
 `refusal` or `stopped` when it applies, and `done` with the saved message. What was sent is saved,
 also when the browser goes away halfway. While nothing is ready, a comment line is sent every few
 seconds: a proxy on the way closes a connection that stays silent, and a self-hosted model can
@@ -29,6 +29,7 @@ from sqlalchemy import delete, func, select
 
 from app.adapters.vector_store import VISIBLE_TO
 from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
+from app.core.config import VerificationMode
 from app.core.errors import fail
 from app.db.models import (
     AnswerReport,
@@ -76,7 +77,8 @@ class ChatSettingsIn(BaseModel):
     provider: Provider | None = None
     model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     paid_tier_confirmed: bool = False
-    # The model that checks every answer, written or spoken. Empty: questions are refused.
+    # Used in strict mode: the model that checks every answer, written or spoken. Empty: questions
+    # are refused there.
     check_provider: Provider | None = None
     check_model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     check_paid_tier_confirmed: bool = False
@@ -96,6 +98,8 @@ class ChatSettingsOut(BaseModel):
     retention_days: int
     daily_question_quota: int
     choices: list[Choice]
+    # Set for the whole instance. The check fields below count in strict mode only.
+    verification_mode: VerificationMode
     check_provider: Provider | None
     check_model: str | None
     check_paid_tier_confirmed: bool
@@ -113,7 +117,7 @@ def _language_models(key: ProviderKey) -> list[str]:
 
 
 @router.get("/settings")
-async def read_settings(access: AdminDep) -> ChatSettingsOut:
+async def read_settings(access: AdminDep, services: ServicesDep) -> ChatSettingsOut:
     chosen = await access.session.scalar(select(ChatSettings))
     workspace = await current_workspace(access.session)
     choices, check_choices = [], []
@@ -136,6 +140,7 @@ async def read_settings(access: AdminDep) -> ChatSettingsOut:
         retention_days=chosen.retention_days if chosen else 90,
         daily_question_quota=chosen.daily_question_quota if chosen else 200,
         choices=choices,
+        verification_mode=services.settings.verification_mode,
         check_provider=chosen.check_provider if chosen else None,
         check_model=chosen.check_model if chosen else None,
         check_paid_tier_confirmed=bool(chosen and chosen.check_paid_tier_confirmed),
@@ -165,7 +170,9 @@ async def _usable(access: Access, provider: Provider | None, model: str | None, 
 
 
 @router.put("/settings")
-async def save_settings(body: ChatSettingsIn, access: AdminDep) -> ChatSettingsOut:
+async def save_settings(
+    body: ChatSettingsIn, access: AdminDep, services: ServicesDep
+) -> ChatSettingsOut:
     await _usable(access, body.provider, body.model, body.paid_tier_confirmed)
     await _usable(access, body.check_provider, body.check_model, body.check_paid_tier_confirmed)
     if body.check_provider and body.check_model not in judge.measured(body.check_provider):
@@ -189,7 +196,7 @@ async def save_settings(body: ChatSettingsIn, access: AdminDep) -> ChatSettingsO
     if chosen.paid_tier_confirmed or chosen.check_paid_tier_confirmed:
         access.audit("chat_settings.gemini_paid_tier_confirmed", chosen.id)
     await access.session.commit()
-    return await read_settings(access)
+    return await read_settings(access, services)
 
 
 @router.put("/quotas/{membership_id}", status_code=204)
