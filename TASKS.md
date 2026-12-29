@@ -216,7 +216,8 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Run `reindex` on the laptop after the merge, with a backup first
 - [x] Follow-up questions, part 1: rewrite them before searching, in chat and voice (D121 to D124, F040, pull request 26)
 - [x] Questions translated to search the other language (D121, part 2; D125, D126, F043, pull request 27)
-- [ ] The local check blocks a correct sentence that names the document, because the title is not in the passage. Measured, a fix proposed (F044); open: the user's yes
+- [ ] The local check blocks a correct sentence that names the document, because the title is not in the passage. Measured, a fix proposed (F044); open: the user's yes (paused 2026-12-29)
+- [ ] Final live test on the laptop with the user's documents, before Phase 7: English and Arabic, chat and voice, tables, follow-ups, across languages (paid, ask first)
 - [ ] Try a few real Arabic documents with tables, locally only
 
 ## Before removing the Arabic "beta" label
