@@ -506,3 +506,9 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **The limit stays 5 s** (D124), not the 3 s first asked for: 8 of 92 shorter calls took longer than 3 s (F040).
   - **Limits:** 45,000 characters together (`VR_FULL_DOC_CHARS`), else 18 passages; 20 sentences for a written answer from complete documents in standard mode, else 8.
   - **Price:** first questions without documents in the other language now wait for a call too. Nothing checks a count or a comparison in standard mode. The figures of F040 to F043 were measured with the older prompts, and `route-1` was not measured: tested with scripted replies only.
+- **F053 The router with a real model (2026-12-29, approved by the user, six questions):** `gemini-3.8-flash`, standard mode, one three-page menu of 34 items among three documents, in the browser. Checked against the text of the menu's pages.
+  - **Right:** a price; the follow-up "Any item below 149" (understood as the menu, none, the closest named with its price); how many cost less than 200, and which (4).
+  - **A list that was not complete:** "List every item" gave 16 of 34 items the first time and did not say that some were missing. The passages it cited look like an ordinary search. Whether the router ran out of time or chose the search is not known: the app's log lines were not printed in that run. The same question again was read whole and gave all 34, with the right prices.
+  - **A wrong count:** the Arabic answer named the right four items and called them three. Nothing checks this in standard mode.
+  - **Delay:** two calls of the router were timed, 2.3 and 2.7 s; the whole answers took 6.4 and 5.0 s.
+  - Not tried: voice, a document over the limit, a wrong choice of document. Nothing was tuned after it.
