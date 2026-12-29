@@ -171,10 +171,14 @@ def _canonical(token: str) -> str:
         return token
 
 
+def digits(text: str) -> set[str]:
+    """The numbers written in digits."""
+    return {_canonical(t) for t in NUMBER.findall(normalize(text))}
+
+
 def numbers(text: str) -> set[str]:
-    normalised = normalize(text)
-    found = {_canonical(t) for t in NUMBER.findall(normalised)}
-    for word in WORD.findall(normalised):
+    found = digits(text)
+    for word in WORD.findall(normalize(text)):
         if word in NUMBER_WORDS:
             found.add(str(NUMBER_WORDS[word]))
     return found

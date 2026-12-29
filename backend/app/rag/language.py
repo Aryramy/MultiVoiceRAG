@@ -11,6 +11,10 @@ LATIN = re.compile(r"[A-Za-z]")
 LANGUAGES = ("en", "ar")
 
 
+def other(language: str) -> str:
+    return next(x for x in LANGUAGES if x != language)
+
+
 def detect(text: str, fallback: str = "en") -> str:
     """Arabic when Arabic letters are at least as many as Latin ones. English terms inside an
     Arabic question are common, so a few Latin letters do not make it English."""

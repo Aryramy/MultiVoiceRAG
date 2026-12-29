@@ -8,6 +8,9 @@ counting, the question is refused before any model is asked.
 
 Two of the places are kept for documents in the other language, when they hold evidence. Without
 that, passages in the question's own language that only look alike take every place (D120).
+
+When the question was also searched in the other language (app.rag.translate), what that search
+found is judged by the translated question and comes first in the places of the other language.
 """
 
 from dataclasses import dataclass
@@ -60,11 +63,7 @@ def coverage(question_words: list[str], passage: str) -> float:
     return matched / len(question_words)
 
 
-def select(
-    hits: list[Hit], question: str, limits: GroundingThresholds, kept: int = KEPT
-) -> list[Evidence]:
-    """The passages that count as evidence, best first. Empty means refuse. A passage that
-    tries to instruct the assistant never counts (app.rag.injection)."""
+def _counting(hits: list[Hit], question: str, limits: GroundingThresholds) -> dict[int, Evidence]:
     asked = content_words(question)
     passing: dict[int, Evidence] = {}
     for n, hit in enumerate(hits):
@@ -76,9 +75,31 @@ def select(
         )
         if strong:
             passing[n] = Evidence(hit, share)
+    return passing
+
+
+def select(
+    hits: list[Hit],
+    question: str,
+    limits: GroundingThresholds,
+    kept: int = KEPT,
+    translated: tuple[list[Hit], str] | None = None,
+) -> list[Evidence]:
+    """The passages that count as evidence, best first. Empty means refuse. A passage that
+    tries to instruct the assistant never counts (app.rag.injection). `translated`: what the
+    question found in the other language's documents, and its translation."""
+    passing = _counting(hits, question, limits)
     language = detect(question)
     other = [detect(hit.chunk.text) != language for hit in hits]
-    return [passing[n] for n in pick(list(passing), other, [hit.dense for hit in hits], kept)]
+    chosen = [passing[n] for n in pick(list(passing), other, [hit.dense for hit in hits], kept)]
+    found = list(_counting(*translated, limits).values()) if translated else []
+    if not found:
+        return chosen
+    own = [e for e in chosen if detect(e.hit.chunk.text) == language]
+    ids = {e.hit.chunk.id for e in found}
+    found += [e for e in chosen if e not in own and e.hit.chunk.id not in ids]
+    found = found[: max(kept, MAX_PASSAGES - len(own))]
+    return own[: MAX_PASSAGES - len(found)] + found
 
 
 def pick(passing: list[int], other: list[bool], dense: list[float], kept: int = KEPT) -> list[int]:

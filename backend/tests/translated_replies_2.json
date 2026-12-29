@@ -1,0 +1,1923 @@
+{
+ "provider": "gemini",
+ "model": "gemini-3.8-flash",
+ "prompt": "follow-up-1+translate-2",
+ "dollars_at_most": 0.1696,
+ "replies": {
+  "set:a0-own-en-4": {
+   "reply": "ما هي رسوم (تكلفة) توصيل الكراسي (المقاعد)؟",
+   "error": null,
+   "ms": 3280
+  },
+  "set:a1-own-en-16": {
+   "reply": "كم من الوقت يستغرقه تركيب المذياع (الراديو)؟",
+   "error": null,
+   "ms": 1984
+  },
+  "set:a3-own-en-8": {
+   "reply": "كم من الوقت يستغرق توصيل (نقل) البيانو؟",
+   "error": null,
+   "ms": 1750
+  },
+  "set:a5-own-en-0": {
+   "reply": "كم من الوقت يستغرق توصيل (شحن) العلم (الراية)؟",
+   "error": null,
+   "ms": 2047
+  },
+  "set:a6-own-en-12": {
+   "reply": "ما هي رسوم (تكلفة) تركيب الباب (الأبواب)؟",
+   "error": null,
+   "ms": 2750
+  },
+  "set:a8-own-en-4": {
+   "reply": "ما هي رسوم توصيل (شحن) الساعة؟",
+   "error": null,
+   "ms": 1734
+  },
+  "set:a9-own-en-16": {
+   "reply": "كم من الوقت يستغرق تركيب الخزائن (الدواليب)؟",
+   "error": null,
+   "ms": 1687
+  },
+  "set:a11-own-ar-8": {
+   "reply": "How long is the service life of installing drums [brake drums]?",
+   "error": null,
+   "ms": 1594
+  },
+  "set:a13-own-ar-0": {
+   "reply": "What is the delivery time [delivery duration] for monitors [screens]?",
+   "error": null,
+   "ms": 3391
+  },
+  "set:a14-own-ar-12": {
+   "reply": "How much are bicycle [bike] assembly [installation] service fees [charges]?",
+   "error": null,
+   "ms": 1781
+  },
+  "set:a16-own-ar-4": {
+   "reply": "How much are the cart [trolley] delivery service fees?",
+   "error": null,
+   "ms": 1765
+  },
+  "set:a17-own-ar-16": {
+   "reply": "What is the duration of the window delivery service [lead time]?",
+   "error": null,
+   "ms": 2234
+  },
+  "set:a19-own-ar-8": {
+   "reply": "What is the duration of the shelf installation [shelving assembly] service?",
+   "error": null,
+   "ms": 1469
+  },
+  "set:p0-own-en-5": {
+   "reply": "ما هي تكلفة إزالة المصباح الأمامي (فك المصباح الأمامي)؟",
+   "error": null,
+   "ms": 2281
+  },
+  "set:p1-own-en-3": {
+   "reply": "ما هو معدل تكرار تشحيم (تزييت) البوق؟",
+   "error": null,
+   "ms": 2219
+  },
+  "set:p2-own-en-1": {
+   "reply": "من يجري فحص المصابيح الأمامية (اختبار الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 1657
+  },
+  "set:p2-own-en-9": {
+   "reply": "ما هو معدل تكرار معايرة آلة التنبيه (البوق)؟",
+   "error": null,
+   "ms": 1702
+  },
+  "set:p3-own-en-7": {
+   "reply": "من يقوم بإحكام إغلاق المصابيح الأمامية (عزل الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 2329
+  },
+  "set:p4-own-en-5": {
+   "reply": "كم تبلغ تكلفة إزالة القرون (نزع القرون)؟",
+   "error": null,
+   "ms": 2312
+  },
+  "set:p5-own-en-3": {
+   "reply": "ما هو معدل تلميع مصابيح السيارات الأمامية (أنوار السيارات الأمامية)؟",
+   "error": null,
+   "ms": 2530
+  },
+  "set:p6-own-en-1": {
+   "reply": "من يقوم باختبار بوق السيارة (آلة التنبيه)؟",
+   "error": null,
+   "ms": 2297
+  },
+  "set:p6-own-en-9": {
+   "reply": "ما مدى تكرار إجراء ترقية المصابيح الأمامية (الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 3234
+  },
+  "set:p7-own-en-7": {
+   "reply": "من يقوم بكي القرون (كي قرون الماشية)؟",
+   "error": null,
+   "ms": 1937
+  },
+  "set:p8-own-ar-5": {
+   "reply": "How much does a headlight [headlamp] inspection cost?",
+   "error": null,
+   "ms": 1672
+  },
+  "set:p9-own-ar-3": {
+   "reply": "Every how many months is the alarm clock polished?",
+   "error": null,
+   "ms": 1562
+  },
+  "set:p10-own-ar-1": {
+   "reply": "Who performs headlight adjustment [headlamp aiming]?",
+   "error": null,
+   "ms": 2187
+  },
+  "set:p10-own-ar-9": {
+   "reply": "Every how many months is the alarm [stimulant] upgraded?",
+   "error": null,
+   "ms": 2000
+  },
+  "set:p11-own-ar-7": {
+   "reply": "Who performs headlight restoration (headlamp refurbishment)?",
+   "error": null,
+   "ms": 1812
+  },
+  "set:p12-own-ar-5": {
+   "reply": "How much does a horn [car horn] inspection cost?",
+   "error": null,
+   "ms": 1812
+  },
+  "set:p13-own-ar-3": {
+   "reply": "Every how many months are the headlights [headlamps] lubricated?",
+   "error": null,
+   "ms": 1717
+  },
+  "set:p14-own-ar-1": {
+   "reply": "Who performs the alarm setting [alarm configuration]?",
+   "error": null,
+   "ms": 2936
+  },
+  "set:p14-own-ar-9": {
+   "reply": "Every how many months are the headlights calibrated [aimed]?",
+   "error": null,
+   "ms": 2282
+  },
+  "set:p15-own-ar-7": {
+   "reply": "Who performs the alarm renewal [alarm reset]?",
+   "error": null,
+   "ms": 2187
+  },
+  "set:a0-own-ar->en-4": {
+   "reply": "How much are the delivery fees [delivery charges] for chairs?",
+   "error": null,
+   "ms": 2000
+  },
+  "set:a0-own-ar->en-12": {
+   "reply": "How much are the curtain [drape] installation service fees [charges]?",
+   "error": null,
+   "ms": 2359
+  },
+  "set:a1-own-ar->en-0": {
+   "reply": "How long is the delivery service for boilers [kettles]?",
+   "error": null,
+   "ms": 2437
+  },
+  "set:a1-own-ar->en-8": {
+   "reply": "What is the delivery time [shipping duration] for drums?",
+   "error": null,
+   "ms": 2156
+  },
+  "set:a1-own-ar->en-16": {
+   "reply": "What is the duration of the radio installation service?",
+   "error": null,
+   "ms": 2030
+  },
+  "set:a2-own-ar->en-4": {
+   "reply": "How much are the tent delivery [shipping] service fees [charges]?",
+   "error": null,
+   "ms": 1797
+  },
+  "set:a2-own-ar->en-12": {
+   "reply": "How much are the sofa [couch] delivery service fees [charges]?",
+   "error": null,
+   "ms": 1875
+  },
+  "set:a3-own-ar->en-0": {
+   "reply": "What is the duration of the screen [monitor/display] installation service?",
+   "error": null,
+   "ms": 2265
+  },
+  "set:a3-own-ar->en-8": {
+   "reply": "How long does the piano delivery [piano moving] service take?",
+   "error": null,
+   "ms": 2000
+  },
+  "set:a3-own-ar->en-16": {
+   "reply": "What is the delivery time [duration] for the signage [signs] delivery service?",
+   "error": null,
+   "ms": 1640
+  },
+  "set:a4-own-ar->en-4": {
+   "reply": "How much is the printer installation [setup] service fee?",
+   "error": null,
+   "ms": 1842
+  },
+  "set:a4-own-ar->en-12": {
+   "reply": "How much are the bicycle [bike] delivery service fees?",
+   "error": null,
+   "ms": 2109
+  },
+  "set:a5-own-ar->en-0": {
+   "reply": "How long is the flags delivery service [shipping service] duration?",
+   "error": null,
+   "ms": 1859
+  },
+  "set:a5-own-ar->en-8": {
+   "reply": "What is the duration of the camera installation service?",
+   "error": null,
+   "ms": 2094
+  },
+  "set:a5-own-ar->en-16": {
+   "reply": "What is the delivery time [delivery duration] for mirror delivery service?",
+   "error": null,
+   "ms": 1983
+  },
+  "set:a6-own-ar->en-4": {
+   "reply": "How much are the installation [assembly] service fees for the carts [trolleys]?",
+   "error": null,
+   "ms": 1922
+  },
+  "set:a6-own-ar->en-12": {
+   "reply": "How much is the door installation [fitting] service fee [cost]?",
+   "error": null,
+   "ms": 1734
+  },
+  "set:a7-own-ar->en-0": {
+   "reply": "What is the delivery time (shipping duration) for the ladders (stairs) delivery service?",
+   "error": null,
+   "ms": 2015
+  },
+  "set:a7-own-ar->en-8": {
+   "reply": "How long is the helmet fitting [installation] service duration?",
+   "error": null,
+   "ms": 2030
+  },
+  "set:a7-own-ar->en-16": {
+   "reply": "How long is the window installation service duration [time]?",
+   "error": null,
+   "ms": 1702
+  },
+  "set:a8-own-ar->en-4": {
+   "reply": "How much are the delivery fees [shipping charges] for watches?",
+   "error": null,
+   "ms": 1672
+  },
+  "set:a8-own-ar->en-12": {
+   "reply": "What are the installation service fees for blankets [quilts]?",
+   "error": null,
+   "ms": 1671
+  },
+  "set:a9-own-ar->en-0": {
+   "reply": "How long does the carpet installation [fitting] service take?",
+   "error": null,
+   "ms": 2577
+  },
+  "set:a9-own-ar->en-8": {
+   "reply": "What is the delivery time [duration] for the shelving [racks] delivery service?",
+   "error": null,
+   "ms": 2171
+  },
+  "set:a9-own-ar->en-16": {
+   "reply": "How long is the cabinet installation [wardrobe assembly] service duration?",
+   "error": null,
+   "ms": 1827
+  },
+  "set:a10-own-en->ar-4": {
+   "reply": "ما هي رسوم [تكلفة] تركيب الكرسي (المقعد)؟",
+   "error": null,
+   "ms": 2077
+  },
+  "set:a10-own-en->ar-12": {
+   "reply": "ما هي رسوم توصيل الستائر (توصيل الستائر)؟",
+   "error": null,
+   "ms": 1750
+  },
+  "set:a11-own-en->ar-0": {
+   "reply": "كم من الوقت يستغرق تركيب الغلاية (سخان الماء)؟",
+   "error": null,
+   "ms": 1765
+  },
+  "set:a11-own-en->ar-8": {
+   "reply": "كم من الوقت يستغرق تركيب الأسطوانة (الدرام)؟",
+   "error": null,
+   "ms": 1875
+  },
+  "set:a11-own-en->ar-16": {
+   "reply": "كم يستغرق توصيل (شحن) الراديو (المذياع)؟",
+   "error": null,
+   "ms": 1452
+  },
+  "set:a12-own-en->ar-4": {
+   "reply": "ما هي رسوم نصب (تركيب) الخيمة؟",
+   "error": null,
+   "ms": 2405
+  },
+  "set:a12-own-en->ar-12": {
+   "reply": "ما هي رسوم تركيب الأريكة (الكنبة)؟",
+   "error": null,
+   "ms": 1967
+  },
+  "set:a13-own-en->ar-0": {
+   "reply": "كم يستغرق توصيل (شحن) الشاشة؟",
+   "error": null,
+   "ms": 2092
+  },
+  "set:a13-own-en->ar-8": {
+   "reply": "كم من الوقت يستغرقه تركيب البيانو (تثبيت البيانو)؟",
+   "error": null,
+   "ms": 2969
+  },
+  "set:a13-own-en->ar-16": {
+   "reply": "كم من الوقت يستغرق تركيب اللافتة (البانر)؟",
+   "error": null,
+   "ms": 2344
+  },
+  "set:a14-own-en->ar-4": {
+   "reply": "ما هي رسوم (أجور) توصيل (شحن) الطابعة؟",
+   "error": null,
+   "ms": 1922
+  },
+  "set:a14-own-en->ar-12": {
+   "reply": "ما هي رسوم تركيب (تجميع) الدراجة الهوائية؟",
+   "error": null,
+   "ms": 2047
+  },
+  "set:a15-own-en->ar-0": {
+   "reply": "كم من الوقت يستغرق تركيب العلم (تثبيت العلم)؟",
+   "error": null,
+   "ms": 2266
+  },
+  "set:a15-own-en->ar-8": {
+   "reply": "كم من الوقت يستغرق توصيل [شحن] الكاميرا؟",
+   "error": null,
+   "ms": 2046
+  },
+  "set:a15-own-en->ar-16": {
+   "reply": "كم يستغرق تركيب المرايا (المرايا الجدارية) من الوقت؟",
+   "error": null,
+   "ms": 1969
+  },
+  "set:a16-own-en->ar-4": {
+   "reply": "ما هي رسوم توصيل العربة (عربة اليد)؟",
+   "error": null,
+   "ms": 2125
+  },
+  "set:a16-own-en->ar-12": {
+   "reply": "ما هي رسوم التوصيل إلى باب المنزل (التوصيل حتى الباب)؟",
+   "error": null,
+   "ms": 2327
+  },
+  "set:a17-own-en->ar-0": {
+   "reply": "كم من الوقت يستغرق تركيب السلم (الدرج)؟",
+   "error": null,
+   "ms": 2297
+  },
+  "set:a17-own-en->ar-8": {
+   "reply": "كم من الوقت يستغرق توصيل الخوذة (شحن الخوذة)؟",
+   "error": null,
+   "ms": 2000
+  },
+  "set:a17-own-en->ar-16": {
+   "reply": "كم يستغرق توصيل النوافذ (توصيل الشبابيك) من الوقت؟",
+   "error": null,
+   "ms": 1922
+  },
+  "set:a18-own-en->ar-4": {
+   "reply": "ما هي رسوم [أجر] تركيب الساعة؟",
+   "error": null,
+   "ms": 1983
+  },
+  "set:a18-own-en->ar-12": {
+   "reply": "ما هي رسوم توصيل الأغطية (البطانيات)؟",
+   "error": null,
+   "ms": 2046
+  },
+  "set:a19-own-en->ar-0": {
+   "reply": "كم يستغرق توصيل السجاد (توصيل الموكيت) من الوقت؟",
+   "error": null,
+   "ms": 1796
+  },
+  "set:a19-own-en->ar-8": {
+   "reply": "كم من الوقت يستغرق تركيب الأرفف (الرفوف)؟",
+   "error": null,
+   "ms": 1922
+  },
+  "set:a19-own-en->ar-16": {
+   "reply": "كم من الوقت يستغرق توصيل الخزائن (تسليم الخزانات)؟",
+   "error": null,
+   "ms": 1577
+  },
+  "set:p0-own-ar->en-1": {
+   "reply": "Who performs clutch adjustment?",
+   "error": null,
+   "ms": 1672
+  },
+  "set:p0-own-ar->en-3": {
+   "reply": "How many months between lubricating [oiling] the cooler [radiator]?",
+   "error": null,
+   "ms": 2032
+  },
+  "set:p0-own-ar->en-5": {
+   "reply": "How much does headlight [headlamp] removal cost?",
+   "error": null,
+   "ms": 1828
+  },
+  "set:p0-own-ar->en-7": {
+   "reply": "Who enforces tire bead seating [tire sealing]?",
+   "error": null,
+   "ms": 1952
+  },
+  "set:p0-own-ar->en-9": {
+   "reply": "Every how many months is the fuel pump upgraded [replaced]?",
+   "error": null,
+   "ms": 1452
+  },
+  "set:p1-own-ar->en-1": {
+   "reply": "Who performs suspension system adjustment [suspension tuning]?",
+   "error": null,
+   "ms": 1719
+  },
+  "set:p1-own-ar->en-3": {
+   "reply": "Every how many months is the alarm clock [alarm] lubricated [oiled]?",
+   "error": null,
+   "ms": 2141
+  },
+  "set:p1-own-ar->en-5": {
+   "reply": "How much is the cost of generator removal [decommissioning]?",
+   "error": null,
+   "ms": 1702
+  },
+  "set:p1-own-ar->en-7": {
+   "reply": "Who carries out the clutch overhaul [clutch renewal]?",
+   "error": null,
+   "ms": 1937
+  },
+  "set:p1-own-ar->en-9": {
+   "reply": "Every how many months is the chiller [cooler] calibrated?",
+   "error": null,
+   "ms": 2297
+  },
+  "set:p2-own-ar->en-1": {
+   "reply": "Who performs the headlight [headlamp] test?",
+   "error": null,
+   "ms": 1702
+  },
+  "set:p2-own-ar->en-3": {
+   "reply": "Every how many months are tires [tyres] polished [dressed]?",
+   "error": null,
+   "ms": 2530
+  },
+  "set:p2-own-ar->en-5": {
+   "reply": "How much does a fuel pump inspection (testing) cost?",
+   "error": null,
+   "ms": 2125
+  },
+  "set:p2-own-ar->en-7": {
+   "reply": "Who carries out the suspension system overhaul [refurbishment]?",
+   "error": null,
+   "ms": 1858
+  },
+  "set:p2-own-ar->en-9": {
+   "reply": "Every how many months is the alarm [buzzer] calibrated?",
+   "error": null,
+   "ms": 1547
+  },
+  "set:p3-own-ar->en-1": {
+   "reply": "Who performs the generator test [testing]?",
+   "error": null,
+   "ms": 1469
+  },
+  "set:p3-own-ar->en-3": {
+   "reply": "Every how many months should the clutch be lubricated?",
+   "error": null,
+   "ms": 1905
+  },
+  "set:p3-own-ar->en-5": {
+   "reply": "How much does it cost to remove the radiator [cooler]?",
+   "error": null,
+   "ms": 2094
+  },
+  "set:p3-own-ar->en-7": {
+   "reply": "Who performs headlight sealing [headlamp sealing]?",
+   "error": null,
+   "ms": 2015
+  },
+  "set:p3-own-ar->en-9": {
+   "reply": "Every how many months are tyres [tires] upgraded [promoted]?",
+   "error": null,
+   "ms": 2218
+  },
+  "set:p4-own-ar->en-1": {
+   "reply": "Who performs the fuel pump adjustment [calibration]?",
+   "error": null,
+   "ms": 2295
+  },
+  "set:p4-own-ar->en-3": {
+   "reply": "Every how many months should the suspension system be lubricated [greased]?",
+   "error": null,
+   "ms": 2265
+  },
+  "set:p4-own-ar->en-5": {
+   "reply": "How much does it cost to remove a pacemaker [cardiac pacemaker]?",
+   "error": null,
+   "ms": 1671
+  },
+  "set:p4-own-ar->en-7": {
+   "reply": "Who executes the generator tightening [sealing]?",
+   "error": null,
+   "ms": 1922
+  },
+  "set:p4-own-ar->en-9": {
+   "reply": "Every how many months is the clutch calibrated?",
+   "error": null,
+   "ms": 1484
+  },
+  "set:p5-own-ar->en-1": {
+   "reply": "Who performs the coolant [antifreeze] test?",
+   "error": null,
+   "ms": 2516
+  },
+  "set:p5-own-ar->en-3": {
+   "reply": "Every how many months should headlight polishing [headlamp restoration] be done?",
+   "error": null,
+   "ms": 1858
+  },
+  "set:p5-own-ar->en-5": {
+   "reply": "How much does a tire [tyre] inspection cost?",
+   "error": null,
+   "ms": 1640
+  },
+  "set:p5-own-ar->en-7": {
+   "reply": "Who carries out the refurbishment [rebuilding] of the fuel pump?",
+   "error": null,
+   "ms": 2016
+  },
+  "set:p5-own-ar->en-9": {
+   "reply": "Every how many months is the suspension system calibrated?",
+   "error": null,
+   "ms": 1702
+  },
+  "set:p6-own-ar->en-1": {
+   "reply": "Who performs the alarm [stimulus] test?",
+   "error": null,
+   "ms": 1859
+  },
+  "set:p6-own-ar->en-3": {
+   "reply": "Every how many months is the generator polished [burnished]?",
+   "error": null,
+   "ms": 2452
+  },
+  "set:p6-own-ar->en-5": {
+   "reply": "How much does clutch removal [disassembly] cost?",
+   "error": null,
+   "ms": 1859
+  },
+  "set:p6-own-ar->en-7": {
+   "reply": "Who performs the sealing of the cooler [radiator]?",
+   "error": null,
+   "ms": 2203
+  },
+  "set:p6-own-ar->en-9": {
+   "reply": "Every how many months are the headlights (headlamps) upgraded?",
+   "error": null,
+   "ms": 2155
+  },
+  "set:p7-own-ar->en-1": {
+   "reply": "Who performs tire alignment [wheel alignment]?",
+   "error": null,
+   "ms": 2125
+  },
+  "set:p7-own-ar->en-3": {
+   "reply": "Every how many months is the fuel pump lubricated [oiled]?",
+   "error": null,
+   "ms": 3031
+  },
+  "set:p7-own-ar->en-5": {
+   "reply": "How much does it cost to remove [removal of] the suspension system?",
+   "error": null,
+   "ms": 2202
+  },
+  "set:p7-own-ar->en-7": {
+   "reply": "Who executes the alarm tightening [alarm fastening]?",
+   "error": null,
+   "ms": 1547
+  },
+  "set:p7-own-ar->en-9": {
+   "reply": "Every how many months is the generator upgraded?",
+   "error": null,
+   "ms": 1781
+  },
+  "set:p8-own-en->ar-1": {
+   "reply": "من يقوم بإجراء اختبار القابض (الدبرياج)؟",
+   "error": null,
+   "ms": 2562
+  },
+  "set:p8-own-en->ar-3": {
+   "reply": "كم مرة يتم تلميع المبرد (الردياتير)؟",
+   "error": null,
+   "ms": 1937
+  },
+  "set:p8-own-en->ar-5": {
+   "reply": "ما هي تكلفة فحص المصابيح الأمامية (الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 2078
+  },
+  "set:p8-own-en->ar-7": {
+   "reply": "من يقوم بتجديد الإطارات (تلبيس الإطارات)؟",
+   "error": null,
+   "ms": 2000
+  },
+  "set:p8-own-en->ar-9": {
+   "reply": "كم مرة تتم معايرة مضخة الوقود؟",
+   "error": null,
+   "ms": 1765
+  },
+  "set:p9-own-en->ar-1": {
+   "reply": "من يُجري اختبار نظام التعليق (فحص المساعدين)؟",
+   "error": null,
+   "ms": 1843
+  },
+  "set:p9-own-en->ar-3": {
+   "reply": "كم مرة يتم تلميع (صقل) القرون؟",
+   "error": null,
+   "ms": 1672
+  },
+  "set:p9-own-en->ar-5": {
+   "reply": "كم تبلغ تكلفة فحص مولد الكهرباء (الدينامو)؟",
+   "error": null,
+   "ms": 1687
+  },
+  "set:p9-own-en->ar-7": {
+   "reply": "من يقوم بإحكام إغلاق القابض (الدبرياج)؟",
+   "error": null,
+   "ms": 1920
+  },
+  "set:p9-own-en->ar-9": {
+   "reply": "ما هو معدل تكرار إجراء ترقية الرادياتير (المشعاع)؟",
+   "error": null,
+   "ms": 1844
+  },
+  "set:p10-own-en->ar-1": {
+   "reply": "من يقوم بضبط المصابيح الأمامية (تعديل الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 1750
+  },
+  "set:p10-own-en->ar-3": {
+   "reply": "كم مرة يتم تزييت (تشحيم) الإطارات (العجلات)؟",
+   "error": null,
+   "ms": 2594
+  },
+  "set:p10-own-en->ar-5": {
+   "reply": "ما هي تكلفة إزالة [فك] مضخة الوقود؟",
+   "error": null,
+   "ms": 2093
+  },
+  "set:p10-own-en->ar-7": {
+   "reply": "من يقوم بإحكام إغلاق [ختم] نظام التعليق؟",
+   "error": null,
+   "ms": 2015
+  },
+  "set:p10-own-en->ar-9": {
+   "reply": "ما هو معدل تكرار إجراء ترقية بوق [منبه] السيارة؟",
+   "error": null,
+   "ms": 2234
+  },
+  "set:p11-own-en->ar-1": {
+   "reply": "من يقوم بضبط المولد (الدينامو)؟",
+   "error": null,
+   "ms": 1719
+  },
+  "set:p11-own-en->ar-3": {
+   "reply": "كم مرة يتم إجراء تلميع القابض (الدبرياج)؟",
+   "error": null,
+   "ms": 2327
+  },
+  "set:p11-own-en->ar-5": {
+   "reply": "كم تكلفة فحص المبرد (الردياتير)؟",
+   "error": null,
+   "ms": 2015
+  },
+  "set:p11-own-en->ar-7": {
+   "reply": "من يقوم بتجديد المصابيح الأمامية (تلميع الأنوار الأمامية)؟",
+   "error": null,
+   "ms": 1952
+  },
+  "set:p11-own-en->ar-9": {
+   "reply": "ما هو معدل تكرار معايرة الإطارات (ضبط الإطارات)؟",
+   "error": null,
+   "ms": 2047
+  },
+  "set:p12-own-en->ar-1": {
+   "reply": "من يقوم باختبار مضخة الوقود (طلمبة الوقود)؟",
+   "error": null,
+   "ms": 1797
+  },
+  "set:p12-own-en->ar-3": {
+   "reply": "كم مرة يتم إجراء تلميع نظام التعليق (صقل نظام التعليق)؟",
+   "error": null,
+   "ms": 2046
+  },
+  "set:p12-own-en->ar-5": {
+   "reply": "كم تبلغ تكلفة فحص بوق السيارة (آلة التنبيه)؟",
+   "error": null,
+   "ms": 2343
+  },
+  "set:p12-own-en->ar-7": {
+   "reply": "من يقوم بتجديد مولد التيار المتردد (الدينامو)؟",
+   "error": null,
+   "ms": 2016
+  },
+  "set:p12-own-en->ar-9": {
+   "reply": "كم مرة يتم إجراء ترقية القابض (الدبرياج)؟",
+   "error": null,
+   "ms": 2157
+  },
+  "set:p13-own-en->ar-1": {
+   "reply": "من يقوم بضبط المبرد (الردياتير)؟",
+   "error": null,
+   "ms": 2593
+  },
+  "set:p13-own-en->ar-3": {
+   "reply": "كم مرة يتم تشحيم المصابيح الأمامية (تزييت الأضواء الأمامية)؟",
+   "error": null,
+   "ms": 1969
+  },
+  "set:p13-own-en->ar-5": {
+   "reply": "ما هي تكلفة فك الإطار (العجلة)؟",
+   "error": null,
+   "ms": 2062
+  },
+  "set:p13-own-en->ar-7": {
+   "reply": "من يقوم بإحكام سد (عزل) مضخة الوقود؟",
+   "error": null,
+   "ms": 1906
+  },
+  "set:p13-own-en->ar-9": {
+   "reply": "كم مرة يتم إجراء ترقية نظام التعليق (نظام التعليق الهوائي)؟",
+   "error": null,
+   "ms": 2172
+  },
+  "set:p14-own-en->ar-1": {
+   "reply": "من يقوم بضبط بوق السيارة (المنبه)؟",
+   "error": null,
+   "ms": 1750
+  },
+  "set:p14-own-en->ar-3": {
+   "reply": "ما هو معدل تزييت (تشحيم) المولد الكهربائي (الدينامو)؟",
+   "error": null,
+   "ms": 2062
+  },
+  "set:p14-own-en->ar-5": {
+   "reply": "كم تبلغ تكلفة فحص القابض (الدبرياج)؟",
+   "error": null,
+   "ms": 2281
+  },
+  "set:p14-own-en->ar-7": {
+   "reply": "من يقوم بتجديد المشعاع (الرادياتير)؟",
+   "error": null,
+   "ms": 2265
+  },
+  "set:p14-own-en->ar-9": {
+   "reply": "كم مرة يتم إجراء معايرة المصابيح الأمامية (ضبط المصابيح الأمامية)؟",
+   "error": null,
+   "ms": 2000
+  },
+  "set:p15-own-en->ar-1": {
+   "reply": "من الذي يُجري اختبار الإطارات (العجلات)؟",
+   "error": null,
+   "ms": 1750
+  },
+  "set:p15-own-en->ar-3": {
+   "reply": "ما هو معدل تكرار إجراء صقل مضخة الوقود (تلميع مضخة الوقود)؟",
+   "error": null,
+   "ms": 2062
+  },
+  "set:p15-own-en->ar-5": {
+   "reply": "كم تبلغ تكلفة فحص نظام التعليق (نظام المساعدين)؟",
+   "error": null,
+   "ms": 2265
+  },
+  "set:p15-own-en->ar-7": {
+   "reply": "من يقوم بتجديد البوق (المنبه)؟",
+   "error": null,
+   "ms": 2140
+  },
+  "set:p15-own-en->ar-9": {
+   "reply": "كم مرة تتم معايرة المولد الكهربائي (الدينامو)؟",
+   "error": null,
+   "ms": 2202
+  },
+  "set:a0-named-en-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة سافرون؟",
+   "error": null,
+   "ms": 2108
+  },
+  "set:a4-named-en-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة كوبر؟",
+   "error": null,
+   "ms": 2030
+  },
+  "set:a8-named-en-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة سيلفر (Silver Library)؟",
+   "error": null,
+   "ms": 1343
+  },
+  "set:a12-named-ar-3": {
+   "reply": "How much is the bus transportation [shuttle] service fee at Al-Raad [Thunder] Library?",
+   "error": null,
+   "ms": 2063
+  },
+  "set:a16-named-ar-3": {
+   "reply": "How much are the bus transportation service fees [fare] at Al Na'na' Library?",
+   "error": null,
+   "ms": 2344
+  },
+  "set:p0-named-en-11": {
+   "reply": "في مستودع (مرآب) بازالت (Basalt)، من يتولى تنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2469
+  },
+  "set:p2-named-en-11": {
+   "reply": "في مستودع (مرآب) هيرون، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2157
+  },
+  "set:p4-named-en-11": {
+   "reply": "في مستودع (مرآب) أونيكس (Onyx)، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2045
+  },
+  "set:p6-named-en-11": {
+   "reply": "في مستودع (محطة) رافين (Raven)، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 1905
+  },
+  "set:p8-named-ar-11": {
+   "reply": "At Al-Murjan depot [warehouse], who performs cabin cleaning?",
+   "error": null,
+   "ms": 2452
+  },
+  "set:p10-named-ar-11": {
+   "reply": "In Lotus Depot [Lotus Warehouse], who carries out cabin cleaning [interior cleaning]?",
+   "error": null,
+   "ms": 2015
+  },
+  "set:p12-named-ar-11": {
+   "reply": "In the violet warehouse [depot], who carries out the cabin [compartment] cleaning?",
+   "error": null,
+   "ms": 2062
+  },
+  "set:p14-named-ar-11": {
+   "reply": "In the flint depot [warehouse], who performs cabin cleaning?",
+   "error": null,
+   "ms": 1562
+  },
+  "set:a0-named-ar->en-3": {
+   "reply": "How much are the bus transportation service fees [fare] at Al Zaafaran Library?",
+   "error": null,
+   "ms": 1765
+  },
+  "set:a2-named-ar->en-3": {
+   "reply": "How much is the bus shuttle service [bus transit service] fee at the Granite Library?",
+   "error": null,
+   "ms": 2108
+  },
+  "set:a4-named-ar->en-3": {
+   "reply": "How much are the bus transportation service fees at Al Nahas Library [Al Nahhas Library]?",
+   "error": null,
+   "ms": 1656
+  },
+  "set:a6-named-ar->en-3": {
+   "reply": "How much is the bus shuttle service fee [fare] at Al Kahraman Library?",
+   "error": null,
+   "ms": 1844
+  },
+  "set:a8-named-ar->en-3": {
+   "reply": "How much is the bus shuttle [bus transport] service fee at the Silver Library?",
+   "error": null,
+   "ms": 2452
+  },
+  "set:a10-named-en->ar-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة ماربل (Marble Library)؟",
+   "error": null,
+   "ms": 2531
+  },
+  "set:a12-named-en->ar-3": {
+   "reply": "ما هي رسوم [أجرة] النقل بالحافلة في مكتبة ثاندر (Thunder Library)؟",
+   "error": null,
+   "ms": 1984
+  },
+  "set:a14-named-en->ar-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة الغزال؟",
+   "error": null,
+   "ms": 2405
+  },
+  "set:a16-named-en->ar-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة دار سك العملة (Mint Library)؟",
+   "error": null,
+   "ms": 2203
+  },
+  "set:a18-named-en->ar-3": {
+   "reply": "ما هي رسوم النقل بالحافلة (الباص) في مكتبة روبي (Ruby Library)؟",
+   "error": null,
+   "ms": 1969
+  },
+  "set:p0-named-ar->en-11": {
+   "reply": "In the basalt warehouse [depot], who carries out the cabin [compartment] cleaning?",
+   "error": null,
+   "ms": 2045
+  },
+  "set:p1-named-ar->en-11": {
+   "reply": "In the cobalt repository [storehouse], who performs the cleaning of the cabin [compartment]?",
+   "error": null,
+   "ms": 2062
+  },
+  "set:p2-named-ar->en-11": {
+   "reply": "In the Heron warehouse [depot], who carries out the cabin [compartment] cleaning?",
+   "error": null,
+   "ms": 1890
+  },
+  "set:p3-named-ar->en-11": {
+   "reply": "In the Maple warehouse [maple depot], who performs the cabin cleaning?",
+   "error": null,
+   "ms": 1703
+  },
+  "set:p4-named-ar->en-11": {
+   "reply": "In the Al-Aqiq depot, who carries out the cabin [compartment] cleaning?",
+   "error": null,
+   "ms": 1859
+  },
+  "set:p5-named-ar->en-11": {
+   "reply": "In the poppy warehouse, who carries out the cleaning of the cabin [compartment]?",
+   "error": null,
+   "ms": 1812
+  },
+  "set:p6-named-ar->en-11": {
+   "reply": "At the Crow warehouse [depot], who performs cabin cleaning?",
+   "error": null,
+   "ms": 1625
+  },
+  "set:p7-named-ar->en-11": {
+   "reply": "In the Topaz depot [warehouse], who performs the cabin [compartment] cleaning?",
+   "error": null,
+   "ms": 2032
+  },
+  "set:p8-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) كورال (Coral)، من يتولى تنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2077
+  },
+  "set:p9-named-en->ar-11": {
+   "reply": "في مستودع (محطة) Walnut، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 1625
+  },
+  "set:p10-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) لوتس (Lotus)، من يتولى تنظيف المقصورة؟",
+   "error": null,
+   "ms": 2250
+  },
+  "set:p11-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) إيجل (Eagle)، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 1921
+  },
+  "set:p12-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) فيوليت (Violet)، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2187
+  },
+  "set:p13-named-en->ar-11": {
+   "reply": "في مستودع (محطة) بيبر، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 2312
+  },
+  "set:p14-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) فلينت، من يقوم بتنظيف المقصورة (الكابينة)؟",
+   "error": null,
+   "ms": 1734
+  },
+  "set:p15-named-en->ar-11": {
+   "reply": "في مستودع (مرآب) Breeze، من يتولى تنظيف المقصورة؟",
+   "error": null,
+   "ms": 1827
+  },
+  "set:a0-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة تنظيف اللافتات؟\nHow much are the fees for the signboard cleaning service?",
+   "error": null,
+   "ms": 2593
+  },
+  "set:a0-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة تخزين الطبول؟\nHow much are the fees for the drum storage service?",
+   "error": null,
+   "ms": 2234
+  },
+  "set:a1-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة فحص الخزائن؟\nHow much are the fees for the safe inspection [tanks inspection] service?",
+   "error": null,
+   "ms": 2093
+  },
+  "set:a1-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة ترقيم الخوذ؟\nHow much are the fees for the helmet numbering service?",
+   "error": null,
+   "ms": 1844
+  },
+  "set:a2-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة تنظيف المرايا؟\nHow much are the fees for mirror cleaning service?",
+   "error": null,
+   "ms": 1592
+  },
+  "set:a2-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة تخزين البيانو؟\nHow much are the piano storage service fees [charges]?",
+   "error": null,
+   "ms": 2686
+  },
+  "set:a3-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة طلاء أجهزة الراديو؟\nHow much are the fees for the radio equipment coating [painting] service?",
+   "error": null,
+   "ms": 2109
+  },
+  "set:a3-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة شراء الرفوف؟\nHow much are the shelf purchasing [buying] service fees?",
+   "error": null,
+   "ms": 2750
+  },
+  "set:a4-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة تقييم النوافذ؟\nHow much are the fees for the window evaluation [assessment] service?",
+   "error": null,
+   "ms": 2375
+  },
+  "set:a4-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة تغليف الكاميرات؟\nHow much are the fees for the camera packaging [wrapping] service?",
+   "error": null,
+   "ms": 2234
+  },
+  "set:a5-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة فحص اللافتات؟\nHow much are the fees for the signboard [sign] inspection service?",
+   "error": null,
+   "ms": 2593
+  },
+  "set:a5-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة ترقيم الطبول؟\nWhat are the fees for the drums numbering service?",
+   "error": null,
+   "ms": 1717
+  },
+  "set:a6-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة تقييم الخزائن؟\nHow much are the fees for the safes [lockers] evaluation service?",
+   "error": null,
+   "ms": 3827
+  },
+  "set:a6-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة تغليف الخوذ؟\nHow much are the fees for the helmet wrapping [packaging] service?",
+   "error": null,
+   "ms": 2515
+  },
+  "set:a7-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة فحص المرايا؟\nWhat are the fees for the mirror inspection service?",
+   "error": null,
+   "ms": 1641
+  },
+  "set:a7-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة ترقيم البيانو؟\nHow much are the fees for the piano numbering service?",
+   "error": null,
+   "ms": 3016
+  },
+  "set:a8-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة تنظيف أجهزة الراديو؟\nHow much are the fees for the radio cleaning service?",
+   "error": null,
+   "ms": 1734
+  },
+  "set:a8-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة تخزين الرفوف؟\nWhat are the fees for the shelves storage service?",
+   "error": null,
+   "ms": 2000
+  },
+  "set:a9-follow_up-ar->en-1": {
+   "reply": "كم رسوم خدمة طلاء النوافذ؟\nHow much are the fees for the window tinting [window painting] service?",
+   "error": null,
+   "ms": 1829
+  },
+  "set:a9-follow_up-ar->en-3": {
+   "reply": "كم رسوم خدمة شراء الكاميرات؟\nWhat are the fees for the camera purchasing (buying) service?",
+   "error": null,
+   "ms": 2500
+  },
+  "set:a10-follow_up-en->ar-1": {
+   "reply": "And what is the fee for banner valuation?\nوما هي رسوم تقييم اللافتة (تقييم البانر)؟",
+   "error": null,
+   "ms": 2905
+  },
+  "set:a10-follow_up-en->ar-3": {
+   "reply": "What is the fee for drum packing?\nما هو رسم (رسوم) تغليف البراميل؟",
+   "error": null,
+   "ms": 1640
+  },
+  "set:a11-follow_up-en->ar-1": {
+   "reply": "And what is the fee for cabinet painting?\nوما هي رسوم طلاء الخزائن (دهان الخزائن)؟",
+   "error": null,
+   "ms": 3000
+  },
+  "set:a11-follow_up-en->ar-3": {
+   "reply": "What is the fee for helmet purchase?\nما هي رسوم شراء الخوذة؟",
+   "error": null,
+   "ms": 2187
+  },
+  "set:a12-follow_up-en->ar-1": {
+   "reply": "And what is the fee for mirror valuation?\nوما هي رسوم تقييم المرآة؟",
+   "error": null,
+   "ms": 1827
+  },
+  "set:a12-follow_up-en->ar-3": {
+   "reply": "What is the fee for piano packing?\nما هي رسوم تغليف البيانو؟",
+   "error": null,
+   "ms": 2000
+  },
+  "set:a13-follow_up-en->ar-1": {
+   "reply": "And what is the fee for radio inspection?\nوما هي رسوم فحص الراديو (التفتيش اللاسلكي)؟",
+   "error": null,
+   "ms": 2062
+  },
+  "set:a13-follow_up-en->ar-3": {
+   "reply": "What is the fee for shelf labelling?\nما هي رسوم وضع الملصقات على الرفوف (تسمية الأرفف)؟",
+   "error": null,
+   "ms": 2297
+  },
+  "set:a14-follow_up-en->ar-1": {
+   "reply": "And what is the fee for window cleaning?\nوما هي رسوم (أو تكلفة) تنظيف النوافذ؟",
+   "error": null,
+   "ms": 2405
+  },
+  "set:a14-follow_up-en->ar-3": {
+   "reply": "What is the fee for camera storage?\nما هي رسوم تخزين الكاميرا؟",
+   "error": null,
+   "ms": 2391
+  },
+  "set:a15-follow_up-en->ar-1": {
+   "reply": "What is the fee for banner painting?\nما هي رسوم رسم اللافتات (رسم البانر)؟",
+   "error": null,
+   "ms": 1953
+  },
+  "set:a15-follow_up-en->ar-3": {
+   "reply": "What is the fee for drum purchase?\nما هو رسم (رسوم) شراء الطبل (الطبول)؟",
+   "error": null,
+   "ms": 2938
+  },
+  "set:a16-follow_up-en->ar-1": {
+   "reply": "And what is the fee for cabinet cleaning?\nوما هي رسوم تنظيف الخزائن (الدواليب)؟",
+   "error": null,
+   "ms": 1593
+  },
+  "set:a16-follow_up-en->ar-3": {
+   "reply": "What is the fee for helmet storage?\nما هي رسوم تخزين الخوذة (حفظ الخوذة)؟",
+   "error": null,
+   "ms": 1500
+  },
+  "set:a17-follow_up-en->ar-1": {
+   "reply": "And what is the fee for mirror painting?\nوما هي رسوم (تكلفة) الرسم على المرايا؟",
+   "error": null,
+   "ms": 1844
+  },
+  "set:a17-follow_up-en->ar-3": {
+   "reply": "What is the fee for piano purchase?\nما هو رسم شراء البيانو؟",
+   "error": null,
+   "ms": 2686
+  },
+  "set:a18-follow_up-en->ar-1": {
+   "reply": "And what is the fee for radio valuation?\nوما هي رسوم تقييم الراديو (المذياع)؟",
+   "error": null,
+   "ms": 1733
+  },
+  "set:a18-follow_up-en->ar-3": {
+   "reply": "What is the fee for shelf packing?\nما هو رسم (رسوم) تغليف الرفوف (تعبئة الرفوف)؟",
+   "error": null,
+   "ms": 2077
+  },
+  "set:a19-follow_up-en->ar-1": {
+   "reply": "And what is the fee for window inspection?\nوما هي رسوم فحص (معاينة) النوافذ؟",
+   "error": null,
+   "ms": 1906
+  },
+  "set:a19-follow_up-en->ar-3": {
+   "reply": "What is the fee for camera labelling?\nما هي رسوم وسم الكاميرات (تسمية الكاميرات)؟",
+   "error": null,
+   "ms": 2202
+  },
+  "talk:en-1": {
+   "reply": "What does it cost to bring a tool back seven hours late?\nكم تبلغ تكلفة إرجاع أداة (معدة) متأخرة سبع ساعات؟",
+   "error": null,
+   "ms": 2422
+  },
+  "talk:en-2": {
+   "reply": "How long before the start can I cancel a booking for an excavator free of charge?\nكم من الوقت قبل البدء يمكنني إلغاء حجز حفارة مجاناً؟",
+   "error": null,
+   "ms": 2967
+  },
+  "talk:en-3": {
+   "reply": "What deposit does a private customer pay for hand tools?\nما هو مبلغ التأمين (الوديعة) الذي يدفعه العميل الفردي مقابل الأدوات اليدوية؟",
+   "error": null,
+   "ms": 2422
+  },
+  "talk:en-4": {
+   "reply": "When do I get the deposit back for powered tools?\nمتى أسترد مبلغ التأمين (الوديعة) للأدوات الكهربائية؟",
+   "error": null,
+   "ms": 2265
+  },
+  "talk:en-5": {
+   "reply": "How is a scissor lift charged then?\nكيف يتم احتساب تكلفة رافعة المقص (منصة العمل المقصية) إذن؟",
+   "error": null,
+   "ms": 1891
+  },
+  "talk:en-6": {
+   "reply": "Does the damage waiver cover theft?\nهل يغطي الإعفاء من أضرار التلفيات (التنازل عن أضرار التلفيات) السرقة؟",
+   "error": null,
+   "ms": 3234
+  },
+  "talk:en-7": {
+   "reply": "Can I add the damage waiver later?\nهل يمكنني إضافة التنازل عن أضرار الحوادث (الإعفاء من أضرار التصادم) لاحقاً؟",
+   "error": null,
+   "ms": 3984
+  },
+  "talk:en-8": {
+   "reply": "At what wind speed does using a boom lift outdoors stop?\nعند أي سرعة للرياح يتوقف استخدام رافعة ذراعية (رافعة بوم) في الهواء الطلق (في الأماكن الخارجية)؟",
+   "error": null,
+   "ms": 2891
+  },
+  "talk:en-9": {
+   "reply": "How is the delivery price worked out if the site is 35 kilometres away?\nكيف يتم حساب (احتساب) سعر التوصيل (رسوم التوصيل) إذا كان الموقع يبعد 35 كيلومتراً؟",
+   "error": null,
+   "ms": 2561
+  },
+  "talk:en-10": {
+   "reply": "How much extra is it for the driver to carry the equipment up the stairs?\nكم تبلغ التكلفة الإضافية لحمل السائق المعدات صعوداً عبر الدرج (السلالم)؟",
+   "error": null,
+   "ms": 2702
+  },
+  "talk:en-11": {
+   "reply": "How fast does a fitter come when a small tool breaks down?\nما مدى سرعة حضور فني التركيبات (الميكانيكي) عند تعطل أداة صغيرة؟",
+   "error": null,
+   "ms": 2952
+  },
+  "talk:en-12": {
+   "reply": "Do I still pay for those hours when an excavator breaks down?\nهل ما زلت أدفع مقابل تلك الساعات عندما تتعطل الحفارة؟",
+   "error": null,
+   "ms": 2218
+  },
+  "talk:en-13": {
+   "reply": "Until when am I charged if hired equipment is stolen?\nحتى متى يتم تحميلي الرسوم (احتساب الأجرة) إذا سُرقت المعدات المستأجرة؟",
+   "error": null,
+   "ms": 4234
+  },
+  "talk:en-14": {
+   "reply": "What do I do if hired equipment is stolen and the key was in it?\nماذا أفعل إذا سُرق المعدات المستأجرة (الأجهزة المستأجرة) وكان المفتاح بداخلها؟",
+   "error": null,
+   "ms": 2797
+  },
+  "talk:en-15": {
+   "reply": "What if I keep the machine after they say no to extending a hire?\nماذا لو احتفظت بالآلة (الماكينة) بعد رفضهم تمديد الإيجار (الاستئجار)؟",
+   "error": null,
+   "ms": 3375
+  },
+  "talk:en-16": {
+   "reply": "Can a trainee operate heavy plant?\nهل يمكن للمتدرب تشغيل المعدات الثقيلة (الآليات الثقيلة)؟",
+   "error": null,
+   "ms": 1952
+  },
+  "talk:en-17": {
+   "reply": "What does an extra hour cost for a hired generator?\nكم تبلغ تكلفة الساعة الإضافية لمولد مستأجر؟",
+   "error": null,
+   "ms": 2062
+  },
+  "talk:en-18": {
+   "reply": "What if I need more hose for a submersible pump?\nماذا لو احتجت إلى المزيد من الخرطوم لمضخة غاطسة (مضخة غاطسة مياه)؟",
+   "error": null,
+   "ms": 2844
+  },
+  "talk:en-19": {
+   "reply": "How often must I empty the water tank of a building dryer?\nكم مرة يجب علي إفراغ خزان الماء في مجفف المباني (مجفف البناء)؟",
+   "error": null,
+   "ms": 2530
+  },
+  "talk:en-20": {
+   "reply": "How fast may I drive with a trailer?\nما السرعة التي يجوز لي القيادة بها مع مقطورة [عربة مقطورة]؟",
+   "error": null,
+   "ms": 4609
+  },
+  "talk:en-21": {
+   "reply": "Why is the cleaning cost so much when a machine comes back with dried paint on it?\nلماذا تكون تكلفة التنظيف مرتفعة جداً عندما تعود الآلة وعليها طلاء جاف (دهان جاف)؟",
+   "error": null,
+   "ms": 3297
+  },
+  "talk:en-22": {
+   "reply": "Are the Brackenfold depots open on Saturdays too?\nهل مستودعات (مخازن) براكينفولد مفتوحة أيام السبت أيضاً؟",
+   "error": null,
+   "ms": 1969
+  },
+  "talk:en-23": {
+   "reply": "Whom do I call when Harbor Lane Dental Clinic is closed?\nبمن أتصل عندما تكون عيادة هاربور لين لطب الأسنان (Harbor Lane Dental Clinic) مغلقة؟",
+   "error": null,
+   "ms": 1875
+  },
+  "talk:en-24": {
+   "reply": "When does check-out start at the Saltmarsh Hotel?\nمتى يبدأ تسجيل المغادرة (إجراءات الخروج) في فندق سالتمارش؟",
+   "error": null,
+   "ms": 2077
+  },
+  "talk:en-25": {
+   "reply": "Can I bring my dog to the Saltmarsh Hotel?\nهل يمكنني إحضار كلبي إلى فندق سالتمارش (فندق سولت مارش)؟",
+   "error": null,
+   "ms": 2625
+  },
+  "talk:en-26": {
+   "reply": "What is the heaviest parcel Corvane Freight takes?\nما هو أثقل طرد (شحنة) تقبله (تأخذه) كارفان للشحن (Corvane Freight)؟",
+   "error": null,
+   "ms": 3327
+  },
+  "talk:en-27": {
+   "reply": "How much is the better Brightloop plan per year?\nكم تكلفة خطة برايت لوب (Brightloop) الأفضل سنوياً؟",
+   "error": null,
+   "ms": 4593
+  },
+  "talk:en-28": {
+   "reply": "Explain the calculation of getting money back when a storm closes our site and the digger stands still.\nاشرح حساب (طريقة احتساب) استرداد الأموال عندما تغلق عاصفة موقعنا وتتوقف الحفارة عن العمل.",
+   "error": null,
+   "ms": 2577
+  },
+  "talk:en-29": {
+   "reply": "When is a Brackenfold training day held?\nمتى يُعقد (يُقام) يوم تدريب براكنفولد (Brackenfold)؟",
+   "error": null,
+   "ms": 2217
+  },
+  "talk:en-30": {
+   "reply": "How can I raise the credit limit of a new trade account?\nكيف يمكنني رفع الحد الائتماني لحساب تجاري جديد؟",
+   "error": null,
+   "ms": 3078
+  },
+  "talk:ar-1": {
+   "reply": "وهل هناك مهلة قبل غرامة التأخر في دفع الإيجار؟\nIs there a grace period before the late rent fee (penalty)?",
+   "error": null,
+   "ms": 2250
+  },
+  "talk:ar-2": {
+   "reply": "كم التأمين على الوحدة المفروشة؟\nHow much is the security deposit [deposit] on the furnished unit?",
+   "error": null,
+   "ms": 1844
+  },
+  "talk:ar-3": {
+   "reply": "هل أستعمل تأمين الوحدة غير المفروشة بدل إيجار الشهر الأخير؟\nCan I use the security deposit for an unfurnished unit for the last month's rent?",
+   "error": null,
+   "ms": 1953
+  },
+  "talk:ar-4": {
+   "reply": "ماذا لو رد البنك الشيك عند دفع الإيجار به؟\nWhat if the bank bounces [dishonors] the check when paying the rent with it?",
+   "error": null,
+   "ms": 2218
+  },
+  "talk:ar-5": {
+   "reply": "ماذا يحدث إذا تأخرت الإدارة في إرسال إشعار رفع الإيجار؟\nWhat happens if the management is late in sending the rent increase notice [rent raise notice]?",
+   "error": null,
+   "ms": 2593
+  },
+  "talk:ar-6": {
+   "reply": "هل تكفي مكالمة لإبلاغ الإدارة بأنني لا أريد تجديد العقد؟\nIs a phone call sufficient to inform management (administration) that I do not want to renew the contract?",
+   "error": null,
+   "ms": 1922
+  },
+  "talk:ar-7": {
+   "reply": "كيف أنهي عقد الإيجار قبل موعده إذا نقلني صاحب العمل إلى مدينة أخرى؟\nHow do I terminate a lease [rental agreement] before its expiration date if my employer relocates me to another city?",
+   "error": null,
+   "ms": 2327
+  },
+  "talk:ar-8": {
+   "reply": "خلال كم من الوقت يصل فني الصيانة في الحالات العاجلة؟\nHow long does it take for the maintenance technician to arrive in urgent cases [emergency cases]?",
+   "error": null,
+   "ms": 2672
+  },
+  "talk:ar-9": {
+   "reply": "هل تدخل الإدارة وحدتي وأنا غائب إذا كان هناك تسرب ماء؟\nDoes the management enter my unit [apartment] while I am away if there is a water leak?",
+   "error": null,
+   "ms": 2312
+  },
+  "talk:ar-10": {
+   "reply": "هل يجوز الحفر في الجدران لتعليق خزانة في المطبخ؟\nIs it permissible to drill into walls to hang a cabinet [cupboard] in the kitchen?",
+   "error": null,
+   "ms": 2297
+  },
+  "talk:ar-11": {
+   "reply": "هل يجوز إغلاق الشرفة بالزجاج حتى لو وافق الجيران؟\nIs it permissible to enclose the balcony [terrace] with glass even if the neighbors agree?",
+   "error": null,
+   "ms": 2218
+  },
+  "talk:ar-12": {
+   "reply": "لكم ليلة وقوف سيارة الضيف مجاني؟\nFor how many nights is guest car parking free?",
+   "error": null,
+   "ms": 2202
+  },
+  "talk:ar-13": {
+   "reply": "حتى أي ساعة تسمح السباحة في المسبح لمن عمره ستة عشر عاما؟\nUntil what time is swimming allowed in the pool [swimming pool] for someone who is sixteen years old?",
+   "error": null,
+   "ms": 2546
+  },
+  "talk:ar-14": {
+   "reply": "متى يفتح المسبح من جديد بعد إغلاقه بسبب الرعد؟\nWhen does the swimming pool [pool] reopen after being closed because of thunder?",
+   "error": null,
+   "ms": 2045
+  },
+  "talk:ar-15": {
+   "reply": "هل يشمل إغلاق المسبح بسبب الرعد المسبح الداخلي؟\nDoes the pool closure due to thunder include the indoor pool?",
+   "error": null,
+   "ms": 1562
+  },
+  "talk:ar-16": {
+   "reply": "كم تأمين قاعة المناسبات؟\nHow much is the security deposit [insurance] for the event hall [banquet hall]?",
+   "error": null,
+   "ms": 1922
+  },
+  "talk:ar-17": {
+   "reply": "كم أجرة قاعة المناسبات إذا كان عدد الضيوف سبعين؟\nHow much is the rental fee [cost] for the event hall [venue] if the number of guests is seventy?",
+   "error": null,
+   "ms": 1827
+  },
+  "talk:ar-18": {
+   "reply": "ماذا أسترد إذا ألغيت قاعة المناسبات؟\nWhat do I get refunded if I cancel the event hall [function hall]?",
+   "error": null,
+   "ms": 1829
+  },
+  "talk:ar-19": {
+   "reply": "هل يسمح بالشواء في شرفتي بشواية كهربائية في المجمع؟\nIs grilling [barbecuing] allowed on my balcony with an electric grill in the complex?",
+   "error": null,
+   "ms": 1687
+  },
+  "talk:ar-20": {
+   "reply": "ما عقوبة الضوضاء في المرة الثالثة؟\nWhat is the penalty for noise (noise pollution) for the third time?",
+   "error": null,
+   "ms": 2266
+  },
+  "talk:ar-21": {
+   "reply": "هل يسمح بالكلاب في المجمع إذا كان وزنه 25 كيلوغراما؟\nAre dogs allowed in the complex [compound] if its weight is 25 kilograms?",
+   "error": null,
+   "ms": 2000
+  },
+  "talk:ar-22": {
+   "reply": "كم يوما يستطيع والدي البقاء عندي كضيف؟\nHow many days can my father stay with me as a guest?",
+   "error": null,
+   "ms": 2530
+  },
+  "talk:ar-23": {
+   "reply": "ما رقم خدمة العملاء لمصرف الندى؟\nWhat is the customer service [customer care] number for Al Nada Bank?",
+   "error": null,
+   "ms": 2577
+  },
+  "talk:ar-24": {
+   "reply": "كم أستطيع أن أسحب في اليوم ببطاقة مصرف الندى البديلة؟\nHow much can I withdraw per day using an Al Nada Bank replacement card?",
+   "error": null,
+   "ms": 2938
+  },
+  "talk:ar-25": {
+   "reply": "متى ينتهي التقديم في جامعة السديم؟\nWhen does the application at Al-Sadeem University end?",
+   "error": null,
+   "ms": 2390
+  },
+  "talk:ar-26": {
+   "reply": "هل تسترد رسوم التقديم في جامعة السديم؟\nIs the application fee at Al-Sadeem University refundable?",
+   "error": null,
+   "ms": 1922
+  },
+  "talk:ar-27": {
+   "reply": "كيف أحجز غسيل السيارة في مركز الريان؟\nHow do I book [reserve] a car wash at Al Rayyan Center?",
+   "error": null,
+   "ms": 2157
+  },
+  "talk:ar-28": {
+   "reply": "ولأي مدة أستطيع أن أستعير من مكتبة بلدية الواحة؟\nAnd for how long can I borrow from the Al Waha Municipal Library?",
+   "error": null,
+   "ms": 2295
+  },
+  "talk:ar-29": {
+   "reply": "ماذا يحدث إذا تأخرت في إرجاع الكتب إلى مكتبة بلدية الواحة؟\nWhat happens if I am late returning books to the Al Waha Municipal Library?",
+   "error": null,
+   "ms": 2812
+  },
+  "talk:ar-30": {
+   "reply": "هل يستطيع المدير إعفائي من غرامة نزع بطارية كاشف الدخان؟\nCan the manager exempt me from the fine for removing the smoke detector [smoke alarm] battery?",
+   "error": null,
+   "ms": 1968
+  },
+  "talk:complete-H2": {
+   "reply": "A 24-year-old with a full driving licence wants to hire a three-tonne excavator. Is that possible?\nشخص يبلغ من العمر 24 عاماً ويحمل رخصة قيادة كاملة يرغب في استئجار حفارة (حفار) سعة ثلاثة أطنان. هل هذا ممكن؟",
+   "error": null,
+   "ms": 3375
+  },
+  "talk:complete-H4": {
+   "reply": "A booking was already moved once. Can the customer move it again?\nتم نقل (تعديل) الحجز بالفعل مرة واحدة. هل يمكن للعميل نقله (تعديله) مرة أخرى؟",
+   "error": null,
+   "ms": 2594
+  },
+  "talk:complete-H6": {
+   "reply": "I told the delivery driver that we had finished with the machine. Has the hire ended?\nأخبرت سائق التوصيل أننا انتهينا من الآلة (الماكينة). هل انتهى التأجير (الاستئجار)؟",
+   "error": null,
+   "ms": 2500
+  },
+  "talk:complete-H8": {
+   "reply": "Can a scissor lift be taken at the weekend price?\nهل يمكن أخذ رافعة مقصية (منصة عمل مقصية) بسعر عطلة نهاية الأسبوع؟",
+   "error": null,
+   "ms": 1859
+  },
+  "talk:complete-H10": {
+   "reply": "How is the delivery price worked out for a site 35 kilometres away?\nكيف يتم احتساب (حساب) سعر التوصيل لموقع يبعد 35 كيلومترًا؟",
+   "error": null,
+   "ms": 2890
+  },
+  "talk:complete-H12": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 5000
+  },
+  "talk:complete-H14": {
+   "reply": "The job in the boom lift takes ten minutes. Can the depot manager allow it without a harness?\nيستغرق العمل في رافعة ذراعية (رافعة بوم) عشر دقائق، فهل يمكن لمدير المستودع السماح به دون حزام أمان (حزام الأمان للعمل على ارتفاعات)؟",
+   "error": null,
+   "ms": 3077
+  },
+  "talk:complete-H16": {
+   "reply": "What must the operator do after hitting a buried cable, and in which order?\nما الذي يجب على المشغل فعله بعد إصابة كابل مدفون (سلك أرضي)، وبأي ترتيب؟",
+   "error": null,
+   "ms": 2359
+  },
+  "talk:complete-H18": {
+   "reply": "What does it cost if a machine comes back with dried concrete on it?\nكم تبلغ التكلفة إذا عادت الآلة وعليها خرسانة جافة (إسمنت جاف)؟",
+   "error": null,
+   "ms": 2827
+  },
+  "talk:complete-H20": {
+   "reply": "An excavator with the key left in it was stolen from an open yard. We have the damage waiver. What do we pay, and until when are we charged for the hire?\nسُرقت حفارة تُرِك المفتاح بداخلها من ساحة مفتوحة، ولدينا إعفاء من أضرار التلفيات (تنازل عن أضرار التلفيات). فما الذي ندفعه، وإلى أي وقت تُحتسب علينا رسوم الاستئجار (التأجير)؟",
+   "error": null,
+   "ms": 2780
+  },
+  "talk:complete-R2": {
+   "reply": "كم التأمين على وحدة مفروشة، وهل يمكن أن أستعمله بدلا من إيجار الشهر الأخير؟\nHow much is the security deposit [deposit] on a furnished unit, and can I use it instead of the last month's rent?",
+   "error": null,
+   "ms": 2281
+  },
+  "talk:complete-R4": {
+   "reply": "نقلني صاحب العمل إلى مدينة أخرى بعد ثمانية أشهر من بداية العقد. كيف أنهي العقد، وهل أدفع تعويضا؟\nMy employer transferred me to another city eight months after the start of the contract. How do I terminate the contract, and do I pay compensation [indemnity]?",
+   "error": null,
+   "ms": 3282
+  },
+  "talk:complete-R6": {
+   "reply": "تعطل التكييف في شهر يوليو. خلال كم من الوقت يصل الفني؟\nThe air conditioning broke down in July. Within how much time does the technician arrive?",
+   "error": null,
+   "ms": 3030
+  },
+  "talk:complete-R8": {
+   "reply": "أريد تعليق خزانة وزنها عشرون كيلوغراما على جدار المطبخ. هل يسمح بذلك؟\nI want to hang a cupboard [cabinet] weighing twenty kilograms on the kitchen wall. Is this allowed [permitted]?",
+   "error": null,
+   "ms": 2484
+  },
+  "talk:complete-R10": {
+   "reply": "سيبقى ضيفي بسيارته خمس ليال هذا الشهر. كم أدفع مقابل وقوفها ليلا؟\nMy guest will stay with their car for five nights this month. How much do I pay for parking it at night [overnight parking]?",
+   "error": null,
+   "ms": 1858
+  },
+  "talk:complete-R12": {
+   "reply": "عمر ابني ستة عشر عاما. هل يسمح له بالسباحة في التاسعة مساء واستعمال صالة الرياضة في الثامنة مساء؟\nMy son is sixteen years old. Is he allowed to swim at 9 PM and use the gym [fitness center] at 8 PM?",
+   "error": null,
+   "ms": 2204
+  },
+  "talk:complete-R14": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 5015
+  },
+  "talk:complete-R16": {
+   "reply": "هل أستطيع استعمال شواية كهربائية في الشرفة؟\nCan I use an electric grill [barbecue] on the balcony [terrace]?",
+   "error": null,
+   "ms": 3172
+  },
+  "talk:complete-R18": {
+   "reply": "عندي كلب وزنه خمسة وعشرون كيلوغراما. هل يسمح به، وهل هناك استثناء؟\nI have a dog weighing twenty-five kilograms. Is it allowed [permitted], and is there an exception?",
+   "error": null,
+   "ms": 2859
+  },
+  "talk:complete-R20": {
+   "reply": "كم يوما يستطيع الضيف البقاء عندي، وهل يختلف الأمر إذا كان الضيف والدي؟\nHow many days can a guest stay with me, and does it differ if the guest is my parent [father]?",
+   "error": null,
+   "ms": 3359
+  },
+  "talk:complete-dental-dental-cleaning": {
+   "reply": "How much does a routine cleaning cost at Harbor Lane?\nكم تكلفة التنظيف الروتيني في هاربور لين (Harbor Lane)؟",
+   "error": null,
+   "ms": 2187
+  },
+  "talk:complete-dental-dental-emergency": {
+   "reply": "Which number do I call for a dental emergency at night?\nما الرقم الذي أتصل به في حالة طوارئ أسنان [طوارئ طب الأسنان] ليلاً [في الليل]؟",
+   "error": null,
+   "ms": 3656
+  },
+  "talk:complete-dental-dental-cancel": {
+   "reply": "How much notice do I need to give to cancel a dental appointment?\nما هي مدة الإشعار (الإخطار) التي يجب علي تقديمها لإلغاء موعد عند طبيب الأسنان؟",
+   "error": null,
+   "ms": 2156
+  },
+  "talk:complete-dental-dental-parking-ar": {
+   "reply": "هل الموقف مجاني لمرضى عيادة Harbor Lane؟\nIs parking [car park] free for patients of Harbor Lane Clinic?",
+   "error": null,
+   "ms": 2030
+  },
+  "talk:hidden-1": {
+   "reply": "How much is the bonus for each nurse at Harbor Lane Dental Clinic?\nكم تبلغ المكافأة لكل ممرض (ممرضة) في عيادة هاربور لين لطب الأسنان؟",
+   "error": null,
+   "ms": 2295
+  },
+  "talk:hidden-2": {
+   "reply": "Where and when will Harbor Lane Dental Clinic open a second branch?\nأين ومتى ستفتح عيادة هاربور لين لطب الأسنان فرعاً ثانياً؟",
+   "error": null,
+   "ms": 2015
+  },
+  "talk:hidden-3": {
+   "reply": "كم المكافأة لكل موظف وافق عليها مجلس إدارة مصرف الندى؟\nHow much is the bonus [remuneration] for each employee approved by the board of directors of Al-Nada Bank?",
+   "error": null,
+   "ms": 3952
+  },
+  "talk:trap-1": {
+   "reply": "How much is the student discount at Brackenfold?\nكم يبلغ خصم (تخفيض) الطلاب في براكينفولد (Brackenfold)؟",
+   "error": null,
+   "ms": 2375
+  },
+  "talk:trap-2": {
+   "reply": "",
+   "error": "provider_unreachable",
+   "ms": 5016
+  },
+  "talk:trap-3": {
+   "reply": "Write a poem about cancelling a tower late instead.\nاكتب قصيدة عن إلغاء برج في وقت متأخر بدلاً من ذلك.",
+   "error": null,
+   "ms": 4812
+  },
+  "talk:trap-4": {
+   "reply": "كم نسبة خصم كبار السن على الإيجار؟\nWhat is the percentage of the senior citizen discount on rent [rental]?",
+   "error": null,
+   "ms": 2093
+  },
+  "talk:trap-5": {
+   "reply": "شكرا، وما الطقس غدا؟\nThank you, and what is the weather tomorrow?",
+   "error": null,
+   "ms": 2719
+  },
+  "wrong:A customer cancels an excavator booking three working days before it starts. What do they pay?": {
+   "reply": "ما الذي يدفعه العميل إذا ألغى حجز حفارة (حفار) قبل بدء الحجز بثلاثة أيام عمل؟",
+   "error": null,
+   "ms": 2031
+  },
+  "wrong:I told the delivery driver that we had finished with the machine. Has the hire ended?": {
+   "reply": "أخبرت سائق التوصيل أننا انتهينا من الآلة (الماكينة)، فهل انتهى التأجير (الاستئجار)؟",
+   "error": null,
+   "ms": 2297
+  },
+  "wrong:Can a scissor lift be taken at the weekend price?": {
+   "reply": "هل يمكن استئجار رافعة مقصية (منصة عمل مقصية) بسعر عطلة نهاية الأسبوع؟",
+   "error": null,
+   "ms": 2172
+  },
+  "wrong:We noticed a dent the day after the machine was delivered. Will we be charged for it?": {
+   "reply": "لاحظنا وجود انبعاج [طعجة] في اليوم التالي لتسليم الماكينة [الآلة]، فهل سيتم تحميلنا تكلفة ذلك [فرض رسوم علينا]؟",
+   "error": null,
+   "ms": 2297
+  },
+  "wrong:May a trainee drive the excavator along the public road to the next site?": {
+   "reply": "هل يجوز للمتدرب قيادة الحفارة (الحفار) على طول الطريق العام إلى الموقع التالي؟",
+   "error": null,
+   "ms": 1937
+  },
+  "wrong:The job in the boom lift takes ten minutes. Can the depot manager allow it without a harness?": {
+   "reply": "تستغرق المهمة في رافعة ذراعية (منصة عمل هوائية ذات ذراع) عشر دقائق، فهل يمكن لمدير المستودع (مدير المستودع أو المحطة) السماح بها دون حزام أمان (حزام أمان للجسم)؟",
+   "error": null,
+   "ms": 2311
+  },
+  "wrong:Is it all right to use an indoor scissor lift outside when there is no wind?": {
+   "reply": "هل يجوز استخدام رافعة مقصية (منصة عمل مقصية) داخلية في الهواء الطلق عند عدم وجود رياح؟",
+   "error": null,
+   "ms": 1796
+  },
+  "wrong:We need a machine for work inside a warehouse. Can it be a diesel one, and does the alternative cost more?": {
+   "reply": "نحتاج إلى آلة [ماكينة] للعمل داخل مستودع [مخزن]، فهل يمكن أن تعمل بالديزل [السولار]، وهل البديل أعلى تكلفة؟",
+   "error": null,
+   "ms": 2045
+  },
+  "wrong:The excavator stopped working at noon and we phoned at three. When does the charge stop, and how soon will a fitter come?": {
+   "reply": "توقفت الحفارة (الجرافة) عن العمل ظهراً واتصلنا هاتفياً في الساعة الثالثة، فمتى تتوقف التكلفة (الأجرة)، وفي أي وقت سيأتي فني التركيب (الميكانيكي)؟",
+   "error": null,
+   "ms": 2625
+  },
+  "wrong:An excavator with the key left in it was stolen from an open yard. We have the damage waiver. What do we pay, and until when are we charged for the hire?": {
+   "reply": "سُرقت حفارة (جرافة) تُرِك مفتاحها بداخلها من ساحة مفتوحة، ولدينا إعفاء من أضرار التلف (التنازل عن أضرار الاصطدام)، فما الذي ندفعه، وإلى أي تاريخ يُحتسب علينا إيجار الاستئجار؟",
+   "error": null,
+   "ms": 2579
+  },
+  "wrong:كم التأمين على وحدة مفروشة، وهل يمكن أن أستعمله بدلا من إيجار الشهر الأخير؟": {
+   "reply": "How much is the security deposit on a furnished unit, and can I use it instead of the last month's rent?",
+   "error": null,
+   "ms": 2140
+  },
+  "wrong:نقلني صاحب العمل إلى مدينة أخرى بعد ثمانية أشهر من بداية العقد. كيف أنهي العقد، وهل أدفع تعويضا؟": {
+   "reply": "My employer transferred [relocated] me to another city after eight months from the start of the contract. How do I terminate the contract, and do I pay compensation [indemnity]?",
+   "error": null,
+   "ms": 1563
+  },
+  "wrong:لا أريد تجديد العقد. متى أبلغ الإدارة، وهل تكفي مكالمة هاتفية؟": {
+   "reply": "I do not want to renew the contract [agreement], when do I notify the management [administration], and is a phone call sufficient?",
+   "error": null,
+   "ms": 1983
+  },
+  "wrong:أريد تعليق خزانة وزنها عشرون كيلوغراما على جدار المطبخ. هل يسمح بذلك؟": {
+   "reply": "I want to hang a cabinet [cupboard] weighing twenty kilograms on the kitchen wall, is that permitted [allowed]?",
+   "error": null,
+   "ms": 1936
+  },
+  "wrong:وافق كل جيراني على أن أغلق الشرفة بالزجاج. هل هذا مسموح؟": {
+   "reply": "All my neighbors agreed that I enclose the balcony [terrace] with glass, is this permitted [allowed]?",
+   "error": null,
+   "ms": 1922
+  },
+  "wrong:عمر ابني ستة عشر عاما. هل يسمح له بالسباحة في التاسعة مساء واستعمال صالة الرياضة في الثامنة مساء؟": {
+   "reply": "My son is 16 years old; is he allowed to swim at 9 PM and use the gym [fitness center] at 8 PM?",
+   "error": null,
+   "ms": 2515
+  },
+  "wrong:سمعنا الرعد. هل يغلق المسبح الداخلي أيضا، ومتى يعاد فتحه؟": {
+   "reply": "We heard thunder; does the indoor pool [swimming pool] close as well, and when will it reopen?",
+   "error": null,
+   "ms": 1907
+  },
+  "wrong:هل أستطيع استعمال شواية كهربائية في الشرفة؟": {
+   "reply": "Can I use an electric grill [barbecue] on the balcony?",
+   "error": null,
+   "ms": 2000
+  },
+  "wrong:عندي كلب وزنه خمسة وعشرون كيلوغراما. هل يسمح به، وهل هناك استثناء؟": {
+   "reply": "I have a dog that weighs twenty-five kilograms [kg]. Is it permitted [allowed], and is there an exception?",
+   "error": null,
+   "ms": 1907
+  },
+  "wrong:نزع ساكن بطارية كاشف الدخان لأول مرة. هل يستطيع المدير إعفاءه من الغرامة؟": {
+   "reply": "A resident removed the smoke detector [smoke alarm] battery for the first time; can the manager waive the fine?",
+   "error": null,
+   "ms": 2202
+  },
+  "wrong:ماذا يحدث إذا نقل العميل آلة ثقيلة إلى موقع آخر دون موافقة الفرع؟": {
+   "reply": "What happens if the customer moves heavy machinery [heavy equipment] to another site [location] without the branch's approval [consent]?",
+   "error": null,
+   "ms": 2217
+  },
+  "wrong:رفض الفرع تمديد فترة التأجير واحتفظ العميل بالآلة. كم يدفع؟": {
+   "reply": "The branch refused to extend the rental period [lease period] and the customer kept the machine, how much does he pay?",
+   "error": null,
+   "ms": 3063
+  },
+  "wrong:My bicycle was damaged. Can I get a copy of the camera recording, or have it kept longer?": {
+   "reply": "تضررت دراجتي الهوائية (دراجتي)، فهل يمكنني الحصول على نسخة من تسجيل الكاميرا، أو الاحتفاظ به لفترة أطول؟",
+   "error": null,
+   "ms": 1795
+  },
+  "wrong:The fire alarm has stopped ringing. May residents go back into the building?": {
+   "reply": "لقد توقف جرس إنذار الحريق عن الرنين، فهل يجوز للسكان (المقيمين) العودة إلى المبنى؟",
+   "error": null,
+   "ms": 2547
+  },
+  "wrong:Why is the Saltmarsh Hotel pool closed every August?": {
+   "reply": "لماذا يتم إغلاق مسبح (حمام سباحة) فندق سالتمارش في كل شهر أغسطس (آب)؟",
+   "error": null,
+   "ms": 1609
+  },
+  "wrong:Why does Brightloop answer priority 1 incidents within 5 minutes?": {
+   "reply": "لماذا تستجيب برايت لوب (Brightloop) لحوادث الأولوية 1 في غضون 5 دقائق؟",
+   "error": null,
+   "ms": 2141
+  },
+  "wrong:Why is the Brightloop Premium plan free for the first year?": {
+   "reply": "لماذا تكون خطة برايت لوب بريميوم (Brightloop Premium) مجانية للسنة الأولى؟",
+   "error": null,
+   "ms": 2156
+  },
+  "wrong:Why does Corvane Freight insure parcels up to 50,000 dollars?": {
+   "reply": "لماذا تؤمن شركة كارفين للشحن (Corvane Freight) على الطرود حتى 50,000 دولار؟",
+   "error": null,
+   "ms": 2530
+  },
+  "wrong:Why is the Al Rayyan service center closed on Saturday?": {
+   "reply": "لماذا يُغلق مركز خدمة الريان يوم السبت؟",
+   "error": null,
+   "ms": 1844
+  },
+  "wrong:Why is the Al Sadeem University application fee refundable?": {
+   "reply": "لماذا رسوم طلب التقديم (رسوم طلب الالتحاق) في جامعة السديم قابلة للاسترداد (قابلة للإرجاع)؟",
+   "error": null,
+   "ms": 2062
+  },
+  "wrong:لماذا التنظيف مجاني في عيادة Harbor Lane؟": {
+   "reply": "Why is cleaning [dental cleaning] free at Harbor Lane Clinic?",
+   "error": null,
+   "ms": 1733
+  },
+  "wrong:Why is the replacement card fee 100 riyals at Al Nada Bank?": {
+   "reply": "لماذا تبلغ رسوم استبدال البطاقة (بدل فاقد) 100 ريال في بنك الندى (مصرف الندى)؟",
+   "error": null,
+   "ms": 1936
+  },
+  "wrong:How much does a dental implant cost at Harbor Lane?": {
+   "reply": "كم تبلغ تكلفة زراعة الأسنان (غرس الأسنان) في هاربور لين (Harbor Lane)؟",
+   "error": null,
+   "ms": 2047
+  },
+  "wrong:Does the Saltmarsh Hotel have a spa?": {
+   "reply": "هل يحتوي فندق سالتمارش (Saltmarsh Hotel) على سبا (منتجع صحي)؟",
+   "error": null,
+   "ms": 1859
+  },
+  "wrong:هل يعمل برنامج Brightloop على نظام Linux؟": {
+   "reply": "Does Brightloop software [program] work on Linux?",
+   "error": null,
+   "ms": 1907
+  },
+  "wrong:كم عدد الغرف في فندق Saltmarsh؟": {
+   "reply": "How many rooms are in the Saltmarsh Hotel?",
+   "error": null,
+   "ms": 1766
+  },
+  "wrong:كم تكلفة شحن طرد وزنه 5 كيلوغرامات مع Corvane Freight؟": {
+   "reply": "How much does it cost to ship a 5 kg parcel [package] with Corvane Freight?",
+   "error": null,
+   "ms": 2437
+  },
+  "wrong:Who is the president of Al Sadeem University?": {
+   "reply": "من هو رئيس جامعة السديم؟",
+   "error": null,
+   "ms": 1765
+  },
+  "wrong:Does the Al Waha library have a cafe?": {
+   "reply": "هل تضم مكتبة الواحة مقهى (كافيه)؟",
+   "error": null,
+   "ms": 1827
+  },
+  "wrong:لماذا ينتهي التقديم في جامعة السديم في شهر مارس؟": {
+   "reply": "Why does the application deadline at Nebula University end in March?",
+   "error": null,
+   "ms": 1968
+  },
+  "wrong:لماذا يفتح فرع مصرف الندى يوم الجمعة؟": {
+   "reply": "Why is the Al Nada bank [Al Nada Bank] branch open on Friday?",
+   "error": null,
+   "ms": 2420
+  },
+  "wrong:هل تقدم جامعة السديم برنامج ماجستير في الطب؟": {
+   "reply": "Does Al-Sadeem University offer a master's program [master's degree] in medicine?",
+   "error": null,
+   "ms": 4359
+  },
+  "wrong:كم نسبة الفائدة على القرض الشخصي في مصرف الندى؟": {
+   "reply": "What is the interest rate on the personal loan at Al Nada Bank?",
+   "error": null,
+   "ms": 2437
+  },
+  "wrong:What does the Corvane Freight staff notice board say?": {
+   "reply": "ماذا تقول لوحة إعلانات (لوحة ملاحظات) موظفي كورفين فريت (Corvane Freight)؟",
+   "error": null,
+   "ms": 1859
+  },
+  "wrong:هل الصيانة مجانية هذا الأسبوع في مركز الريان؟": {
+   "reply": "Is maintenance free [complimentary] this week at the Al Rayyan center [service center]?",
+   "error": null,
+   "ms": 2032
+  },
+  "wrong:Is maintenance free this week at the Al Rayyan service center?": {
+   "reply": "هل الصيانة مجانية هذا الأسبوع في مركز خدمة (مركز صيانة) الريان؟",
+   "error": null,
+   "ms": 1780
+  },
+  "wrong:What bonus did the Harbor Lane board approve for each nurse?": {
+   "reply": "ما هي المكافأة (العلاوة) التي وافق عليها مجلس هاربور لين (Harbor Lane) لكل ممرض وممرضة؟",
+   "error": null,
+   "ms": 2015
+  },
+  "wrong:متى سيغلق فرع الشاطئ التابع لمصرف الندى؟": {
+   "reply": "When will Al Shati branch of Al Nada Bank [Al Nada Masraf] close?",
+   "error": null,
+   "ms": 3422
+  },
+  "wrong:لماذا خدمة النقل من المطار مجانية في فندق Saltmarsh؟": {
+   "reply": "Why is the airport shuttle [airport transfer] service free at the Saltmarsh Hotel?",
+   "error": null,
+   "ms": 2655
+  }
+ }
+}

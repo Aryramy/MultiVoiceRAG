@@ -384,3 +384,47 @@ Append only. Add new entries at the end. If a decision changes, add an entry tha
   - **Limits:** one model, one run, one connection; invented documents; no answer was written. Reading every reply: the ones that arrived kept the meaning, but "How is it charged then?" lost "over a weekend".
 - **D124 The delay of follow-up questions is accepted (the user, 2026-12-28), changes D121 and D123:** about 2 s more, typical, in chat and voice. The limit is 5 s instead of 3 (`VR_REWRITE_SECONDS`), so that fewer calls end unused. How many that saves was not measured.
   - Seen in a browser with invented data and a scripted model: "Understood as" while the answer arrives and in the saved conversation, in English and Arabic (right to left). Voice was not tried live.
+- **D125 How the translated search is built (D121, part 2; 2026-12-28):** `app/rag/translate.py`, in the same pipeline step as follow-up questions, for text and voice.
+  - Only when the member may open a passage in the other language (`VectorStore.holds_language`); otherwise no call. A follow-up gets one call with a reply of two lines, a first question a call of its own (prompt `translate-1`). Without documents in the other language the follow-up prompt is the measured one, unchanged.
+  - The translation only searches, among passages of its language. The answer model gets the question itself; the chat does not show the translation. What it finds passes the same evidence check and comes first in the places of the other language: at least two, more when the question's own language leaves places free. Still six passages; thresholds unchanged.
+  - Not used: a reply in the wrong language, on several lines, over 600 characters, or with new digits, months or weekdays. An error or 5 s: searched without it. A failed second search refuses, as any failed search does.
+  - Counts as one question for the quota; usage event `translate` for a first question.
+  - **New delay on first questions**, not yet accepted by the user (D124 is about follow-ups).
+- **F041 With a person's translation the search across languages is complete (run 52282762117, no paid call):** invented agreements and maintenance plans, `translated_set.py`, marks written first.
+
+  | Across languages | Without | With | Mark |
+  |---|---|---|---|
+  | One document has it: agreements, plans | 75 of 100, 67 of 160 | 100, 160 | 0.80 |
+  | Many have it, named: agreements, plans | 41 of 80, 49 of 128 | 80, 128 | none |
+  | Follow-up, already completed: agreements | 19 of 40 | 40 | 0.80 |
+
+  Within a language none of 468 was lost (one plan question is missed both ways). Text for the model grows by at most 3.3%. **How well a real model translates is not measured:** `translated_calls.py` holds 383 calls, not made yet.
+- **F042 The translated search with a real model misses two marks (2026-12-28, approved by the user with a limit of 0.50 dollars):** `gemini-3.8-flash`, 383 calls once, at most 0.12 dollars, 2 ran out of time; replies in `translated_replies.json`, measured in run 52287836625.
+
+  | Across languages, one document has it | Without (all questions) | Real model (sample) | Mark |
+  |---|---|---|---|
+  | Agreements, Arabic on English / English on Arabic | 37 and 38 of 50 | 23 and 24 of 25 | 0.80, met |
+  | Plans, Arabic on English / English on Arabic | 33 and 34 of 80 | 33 and **29** of 40 | 0.80, **second missed** |
+  | Follow-ups on agreements, both ways | 9 and 10 of 20 | 17 and 19 of 20 | 0.80, met |
+
+  - **Met:** no question within a language lost; conversations of F040 now 30 of 30 English and 29 of 30 Arabic; no complete question worse; 0 hidden passages.
+  - **Second miss:** one more false sentence after a follow-up (`en-5`), only when the answer cites all six passages at once. Of the 49 others, 3 pass instead of 4 (`H19-false` no longer does).
+  - **Two questions across languages are lost** that were found without a translation (`a1-own-ar->en-4`, `p7-own-ar->en-6`), and one named one (`a10-named-en->ar-0`).
+  - **Cause:** another correct word than the document's, such as "الفرامل" for "المكابح"; a few real mistranslations ("crawl space encapsulation").
+  - **Tried without calls, not kept (run 52290083525, `bench_translated.py`):** ranking by question and translation together, or one place for each, finds no more. A third place finds a few more, still under the mark, for more text.
+  - **Delay of a first question:** typical 1.8 s, 95% 2.6 s.
+- **F043 A second translation prompt does better, one mark still missed (2026-12-28, approved by the user, both runs together under 0.50 dollars):** `translate-2` also asks for the second common name of a thing, in brackets. 383 calls once, at most 0.17 dollars, 3 ran out of time; replies in `translated_replies_2.json`, run 52296557990. The 202 look-alike questions were not asked before; the 40 follow-ups were.
+
+  | Across languages | `translate-1` | `translate-2` (other questions) | Mark |
+  |---|---|---|---|
+  | Agreements, Arabic on English / English on Arabic | 23 and 24 of 25 | 25 and 24 of 25 | 0.80, met |
+  | Plans, Arabic on English / English on Arabic | 33 and 29 of 40 | **30** and 34 of 40 | 0.80, **first missed** |
+  | Follow-ups on agreements, both ways | 17 and 19 of 20 | 18 and 20 of 20 | 0.80, met |
+  | Together | 145 of 170 | 151 of 170 | |
+
+  - **Met:** no question within a language lost, 29 of 30 follow-ups in each language, no complete question worse, 0 hidden passages, no more false sentences than without a translation (4 of 49 both ways, 0 of 15 after follow-ups).
+  - **Not proven better:** the two prompts were asked different look-alike questions, so 109 and 113 of 130 may be chance.
+  - **Cause of the rest:** words with two meanings and nothing in the question to tell which: "المنبه" (horn, alarm), "المولد" (alternator, generator). Three questions across languages were found without a translation and are lost with it.
+  - **Delay of a first question:** typical 2.0 s, 95% 2.6 s.
+  - The prompt was not changed again: with every try the sets say less.
+- **D126 The translated search is accepted as measured (the user, 2026-12-29):** with the missed mark of F043 (30 of 40) and about 2 s more on first questions, in chat and voice, only when the member may open documents in both languages. The mark stays 0.80; `test_translated_search.py` lists the gap and fails under 0.70 there. Not tried yet: whole answers and live voice with it.

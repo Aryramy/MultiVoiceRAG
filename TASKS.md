@@ -212,10 +212,10 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Measure the real search on table rows in GitHub Actions (`test_table_search.py`): the right row for all 135 questions, on one invented document (pull request 21, F037)
 - [x] Measure the search for table rows among twenty agreements that look alike (`table_crowd.py`), also when the question must name the document (F039)
 - [x] Build the fix: rows indexed one by one, places kept for the other language (D120, F039)
-- [ ] Merge it (branch `search-options`, which holds pull request 23)
-- [ ] Run `reindex` on the laptop after the merge, with a backup first
-- [ ] Follow-up questions, part 1: rewrite them before searching, in chat and voice (D121). Built on branch `follow-up-questions`; measured (F040), delay accepted (D124); open: the merge
-- [ ] Follow-up questions, part 2: translate the question to search the other language (D121). Across languages the search is still below its mark (F039)
+- [x] Merge it (pull request 25)
+- [x] Run `reindex` on the laptop after the merge, with a backup first
+- [x] Follow-up questions, part 1: rewrite them before searching, in chat and voice (D121 to D124, F040, pull request 26)
+- [ ] Questions translated to search the other language (D121, part 2). Built on branch `translated-search` (D125), measured (F043) and accepted (D126); open: the merge
 - [ ] The local check blocks a correct sentence that names the document, because the title is not in the passage. Propose a fix
 - [ ] Try a few real Arabic documents with tables, locally only
 
