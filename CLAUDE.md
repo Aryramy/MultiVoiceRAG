@@ -28,6 +28,7 @@ Multi-tenant, bilingual (English and Arabic) voice and text RAG SaaS. Developed 
 ### Security
 - Every tenant query is scoped by workspace. PostgreSQL row-level security is the second layer, never the only one.
 - All vector access goes through the single vector-store module. Never call the Qdrant client elsewhere.
+- A query on a spreadsheet runs only through `app/rag/table_sql.py` and `app/adapters/table_store.py`. Never open these files elsewhere to answer a question.
 - Never log, return or commit API keys, tokens, passwords or document contents.
 - Outbound calls to admin-supplied URLs go through the SSRF-safe client.
 - Only fake or public data in tests, GitHub and voice test rooms.
@@ -82,10 +83,10 @@ Folders marked * arrive in a later phase.
 | `backend/app/api/` | HTTP routes |
 | `backend/app/core/` | Settings, sign-in, workspace limits, encryption, key rotation, SSRF-safe client |
 | `backend/app/db/` | Models, sessions, workspace scoping |
-| `backend/app/adapters/` | Email, file storage, vector store, OCR and the search model; queue later |
+| `backend/app/adapters/` | Email, file storage, vector store, spreadsheet tables, OCR and the search model; queue later |
 | `backend/app/providers/` | Provider adapters: connection test, model and voice lists, answers, OCR and speech |
-| `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, text quality, cutting into passages, reindex |
-| `backend/app/rag/` | Search, grounding, the judge that checks every answer in strict mode, citations, and the asking service text and voice share |
+| `backend/app/ingestion/` | Uploads, file checks, job leases, parsing, Excel and CSV tables, text quality, cutting into passages, reindex |
+| `backend/app/rag/` | Search, queries on spreadsheets, grounding, the judge that checks every answer in strict mode, citations, and the asking service text and voice share |
 | `backend/app/voice/` | The voice turn, speech backends, sessions and tokens, and the LiveKit worker |
 | `backend/migrations/` | Alembic |
 | `backend/tests/` | Tests and bilingual fixtures |

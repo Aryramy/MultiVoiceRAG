@@ -11,9 +11,12 @@ Order. `VR_VERIFICATION_MODE` decides about step 7 alone; no setting can skip an
 4. search: dense and keyword, limited to what this member may open, and once more with the
    translation in the documents of its language. First in the documents the question is about,
    then in all. A question that needs whole documents gets them instead, when they are short
-   enough, and otherwise more passages of them;
+   enough, and otherwise more passages of them. A question about the rows of one spreadsheet gets
+   the result of a query on all of them (app.rag.table_sql). When no query can be made it is read
+   like one that needs the whole document;
 5. evidence check: no passage close enough means a refusal, before an answer is written. Not for a
-   document given whole: how close its passages are says nothing about a question on all of it;
+   document given whole or queried: how close its passages are says nothing about a question on
+   all of it;
 6. generation by the workspace's model, from the passages only;
 7. strict mode only, the sentence check: citations by code, support by the judge the workspace
    chose. A written answer is checked whole, in one call. Of a spoken one the first sentence is
@@ -43,11 +46,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.embedding_models import GroundingThresholds
 from app.adapters.embeddings import Embedder, current_space
-from app.adapters.vector_store import Hit, VectorStore
+from app.adapters.files import FileStore
+from app.adapters.vector_store import Hit, VectorStore, openable
 from app.db.models import (
     ChatSettings,
     Chunk,
     Document,
+    DocumentVersion,
     Membership,
     Preset,
     Provider,
@@ -57,7 +62,7 @@ from app.db.models import (
 from app.db.session import Database, Scope
 from app.providers.base import ProviderError
 from app.providers.gate import check_outside, current_workspace
-from app.rag import evidence, followup, replies, router
+from app.rag import evidence, followup, replies, router, table_sql
 from app.rag.check import Verdict, citation_problem, citations, only_given, without_marks
 from app.rag.evidence import SEARCH_LIMIT
 from app.rag.greetings import greeting_kind
@@ -78,7 +83,7 @@ from app.rag.prompt import (
     user_text,
 )
 from app.rag.router import Plan, Turn
-from app.rag.search import find, listing, read_whole
+from app.rag.search import find, listing, read_whole, spreadsheet
 from app.rag.sentences import SentenceBuffer
 
 log = logging.getLogger(__name__)
@@ -114,6 +119,8 @@ class CitedPassage:
     page_start: int
     page_end: int
     title: str
+    # Of a spreadsheet.
+    sheet: str | None = None
 
 
 # Events, in the order they can come
@@ -187,6 +194,16 @@ class _Ready:
     most: int = MAX_SENTENCES
 
 
+@dataclass(frozen=True)
+class _Table:
+    """The result of a query on a spreadsheet the member may open: what the answer model reads, with
+    the sheet each text is about."""
+
+    document_id: uuid.UUID
+    version_id: uuid.UUID
+    texts: tuple[tuple[str, dict], ...]
+
+
 class Pipeline:
     def __init__(
         self,
@@ -196,6 +213,7 @@ class Pipeline:
         answers: AnswerModels,
         judges: Judges | None,
         full_doc_chars: int = 45_000,
+        files: FileStore | None = None,
     ) -> None:
         self.database, self.vectors, self.embedder, self.answers = (
             database,
@@ -206,6 +224,8 @@ class Pipeline:
         # None: standard mode, no second check.
         self.judges = judges
         self.full_doc_chars = full_doc_chars
+        # Where the tables of spreadsheets are. None: they are only read as text.
+        self.files = files
 
     async def answer(
         self, asker: Asker, question: str, earlier: Sequence[Turn] = ()
@@ -229,7 +249,8 @@ class Pipeline:
             if plan.complete is not None:
                 question = plan.complete
                 yield Understood(question)
-            prepared = await self._prepare(asker, prepared, question, language, plan)
+            table = await self._query(asker, prepared, question, plan) if plan.table else None
+            prepared = await self._prepare(asker, prepared, question, language, plan, table)
         if isinstance(prepared, Refused):
             log.info("Refused: %s %s", asker.workspace_id, prepared.code)
             yield prepared
@@ -354,16 +375,18 @@ class Pipeline:
             turns = router.usable(earlier)
             shown = router.listed(documents, turns)
             reply = await model.rewrite(
-                router.system_text(language, both), router.user_text(question, turns, shown)
+                router.system_text(language, both, any(d.sheets for d in shown.values())),
+                router.user_text(question, turns, shown),
             )
             plan = router.read(reply, question, turns, shown, language, both)
         except Exception as error:
             failed = error.code if isinstance(error, ProviderError) else type(error).__name__
         elapsed = int((time.monotonic() - started) * 1000)
         log.info(
-            "Route: %s whole=%s documents=%d completed=%s translated=%s error=%s ms=%d",
+            "Route: %s whole=%s table=%s documents=%d completed=%s translated=%s error=%s ms=%d",
             asker.workspace_id,
             plan.whole,
+            plan.table,
             len(plan.documents),
             plan.complete is not None,
             plan.translated is not None,
@@ -374,13 +397,87 @@ class Pipeline:
             await self._record(asker, "route", elapsed, provider)
         return plan
 
+    async def _query(
+        self, asker: Asker, allowed: _Allowed, question: str, plan: Plan
+    ) -> _Table | None:
+        """The rows that answer the question (app.rag.table_sql). None, for whatever reason: the
+        document is read as text instead. The model may mend a query that failed, once."""
+        started, provider, tries = time.monotonic(), None, 0
+        outcome, result, failed = "not_one_spreadsheet", None, None
+        try:
+            while tries < table_sql.TRIES:
+                async with self.database.session(
+                    Scope(asker.workspace_id, asker.user_id)
+                ) as session:
+                    space = await current_space(session, self.embedder)
+                    found = await spreadsheet(session, space, asker.role, plan.documents)
+                    if found is None or self.files is None:
+                        break
+                    model = await self.answers.model(session, allowed.chosen)
+                    await session.commit()
+                asked = table_sql.user_text(question, found.sheets, failed)
+                if asked is None:
+                    outcome = "too_wide"
+                    break
+                provider, tries = model.provider, tries + 1
+                sql = table_sql.read(await model.query(table_sql.SYSTEM, asked))
+                try:
+                    statement = table_sql.checked(sql, [s["table"] for s in found.sheets])
+                    # The model took its time. The member's rights may have changed since.
+                    async with self.database.session(
+                        Scope(asker.workspace_id, asker.user_id)
+                    ) as session:
+                        now = await spreadsheet(session, space, asker.role, (found.document_id,))
+                        await session.commit()
+                    if now is None or now.version_id != found.version_id:
+                        outcome = "no_longer_there"
+                        break
+                    rows = await table_sql.run(
+                        self.files.tables_path(found.storage_key), found.sheets, statement
+                    )
+                except table_sql.Rejected as error:
+                    outcome = error.code
+                    if not error.again:
+                        break
+                    failed = (sql, error.detail)
+                    continue
+                outcome = "answered"
+                result = _Table(
+                    found.document_id,
+                    found.version_id,
+                    table_sql.texts(statement, rows, found.sheets),
+                )
+                break
+        except table_sql.Rejected as error:
+            outcome = error.code
+        except Exception as error:
+            outcome = error.code if isinstance(error, ProviderError) else type(error).__name__
+        elapsed = int((time.monotonic() - started) * 1000)
+        # Never the query: it repeats the question.
+        log.info("Table: %s outcome=%s tries=%d ms=%d", asker.workspace_id, outcome, tries, elapsed)
+        if provider is not None:
+            await self._record(asker, "table", elapsed, provider)
+        return result
+
     async def _prepare(
-        self, asker: Asker, allowed: _Allowed, question: str, language: str, plan: Plan
+        self,
+        asker: Asker,
+        allowed: _Allowed,
+        question: str,
+        language: str,
+        plan: Plan,
+        table: _Table | None = None,
     ) -> "_Ready | Refused":
         chosen, limits = allowed.chosen, allowed.limits
         async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
+            texts: list[str] | None = None
             try:
-                passages, reading = await self._read(session, asker, limits, question, plan)
+                if table is not None:
+                    passages, texts = await self._table_passages(session, asker, table)
+                    reading = Reading.TABLE
+                if not texts:
+                    passages, reading = await self._read(session, asker, limits, question, plan)
+                    texts = [chunk.text for _, chunk in passages]
             except Exception as error:
                 log.error("Search failed: %s", type(error).__name__)
                 return self._refused("search_failed", language)
@@ -396,10 +493,22 @@ class Pipeline:
                     )
                 ).all()
             )
+            sheets = dict(
+                (
+                    await session.execute(
+                        select(DocumentVersion.id, DocumentVersion.tables).where(
+                            DocumentVersion.id.in_({chunk.version_id for _, chunk in passages})
+                        )
+                    )
+                ).all()
+            )
             sources, cited = [], {}
-            for number, (document_id, chunk) in enumerate(passages, start=1):
+            for number, ((document_id, chunk), text) in enumerate(
+                zip(passages, texts, strict=True), start=1
+            ):
                 title = titles.get(document_id, "")
-                sources.append(Source(number, title, chunk.page_start, chunk.text))
+                sheet = table_sql.sheet_at(sheets.get(chunk.version_id), chunk.page_start)
+                sources.append(Source(number, title, chunk.page_start, text, sheet))
                 cited[number] = CitedPassage(
                     number,
                     chunk.id,
@@ -408,6 +517,7 @@ class Pipeline:
                     chunk.page_start,
                     chunk.page_end,
                     title,
+                    sheet,
                 )
             try:
                 model = await self.answers.model(session, chosen)
@@ -422,7 +532,8 @@ class Pipeline:
             # No transaction stays open while the model writes.
             await session.commit()
         # Nobody wants twenty sentences read out, and the judge takes eight at a time.
-        long = reading is Reading.WHOLE and judge is None and asker.source != "voice"
+        listing = reading in (Reading.WHOLE, Reading.TABLE)
+        long = listing and judge is None and asker.source != "voice"
         most = MAX_LIST_SENTENCES if long else MAX_SENTENCES
         request = AnswerRequest(
             system_text(language, reading, most),
@@ -433,6 +544,32 @@ class Pipeline:
             MAX_LIST_OUTPUT_TOKENS if long else MAX_OUTPUT_TOKENS,
         )
         return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE), most)
+
+    async def _table_passages(
+        self, session: AsyncSession, asker: Asker, table: _Table
+    ) -> tuple[list[tuple[uuid.UUID, Chunk]], list[str]]:
+        """What the texts of a result cite: the first passage of each sheet. Nothing when the member
+        could not open one of them, also when that changed while the query ran."""
+        space = await current_space(session, self.embedder)
+        passages, texts = [], []
+        for text, sheet in table.texts:
+            chunk = await session.scalar(
+                select(Chunk)
+                .join(DocumentVersion, DocumentVersion.id == Chunk.version_id)
+                .join(Document, Document.id == DocumentVersion.document_id)
+                .where(
+                    *openable(space, asker.role),
+                    Chunk.version_id == table.version_id,
+                    Chunk.page_start.between(sheet["first_page"], sheet["last_page"]),
+                )
+                .order_by(Chunk.page_start, Chunk.ordinal)
+                .limit(1)
+            )
+            if chunk is None:
+                return [], []
+            passages.append((table.document_id, chunk))
+            texts.append(text)
+        return passages, texts
 
     async def _read(
         self,

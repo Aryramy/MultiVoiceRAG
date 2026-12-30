@@ -4,12 +4,14 @@ One short call to the workspace's own answer model, through the provider gate:
 - the question made complete from the conversation, so that it can be searched on its own;
 - how to read: search for passages, or read a whole document. "Which items cost less than 20?"
   looks like no passage in particular, so a search cannot find its answer;
-- which documents it is about;
+- which documents it is about. A question about the rows of one spreadsheet is answered by a query
+  on them (app.rag.table_sql);
 - the question in the other language, when the member may open documents written in it.
 
 The model sees the member's own questions, and of the documents this member may open now the title,
-the kind of file and the number of pages. Never document text and never an earlier answer, which
-holds document text the member may no longer be allowed to open.
+the kind of file and the number of pages, and of a spreadsheet the names of its sheets and columns.
+Never any other document text, and never an earlier answer, which holds document text the member may
+no longer be allowed to open.
 
 It is not trusted. A completed or translated question must pass the checks of app.rag.followup and
 app.rag.translate, and it names documents by numbers that only this call knows. The documents it
@@ -28,9 +30,12 @@ from app.rag import followup, translate
 from app.rag.language import other
 from app.rag.prompt import LANGUAGE_NAMES, safe
 
-ROUTE_VERSION = "route-1"
+ROUTE_VERSION = "route-2"
 # The documents the model can choose from: those of the conversation, then the newest.
 MAX_LISTED = 100
+# Of the names of sheets and columns: for one sheet, and for all. The first documents come first.
+MAX_SHEET_CHARS = 800
+MAX_SHEETS_CHARS = 20_000
 
 SYSTEM = """\
 You prepare questions for an assistant that answers from an organisation's documents. You are \
@@ -50,9 +55,9 @@ earlier question, use the new detail and leave out the old one.
 - Use only numbers, dates and names that the person wrote or that a document's title holds. Never \
 add facts, answers, guesses or explanations.
 
-"route": "full_doc" or "chunk_search".
-- "full_doc" when a right answer needs a whole document or list to be read: to list, filter, count \
-or compare its items, to find the highest or the lowest, or to sum up a document.
+"route": {routes}.
+{table}- "full_doc" when a right answer needs a whole document or list to be read: to list, \
+filter, count or compare its items, to find the highest or the lowest, or to sum up a document.
 - "chunk_search" when the answer is a particular fact, rule or section.
 
 "target_doc_ids": a list with the ids of the documents the question is about. A question that \
@@ -68,9 +73,18 @@ TRANSLATION = """
 """
 
 
+ROUTES = '"full_doc" or "chunk_search"'
+TABLE_ROUTES = '"table_sql", "full_doc" or "chunk_search"'
+TABLE = """\
+- "table_sql" when the answer comes from the rows of one document that has <sheet> lines: to find, \
+filter, sort, count, sum or compare rows, or to look up a value in one. Choose it for such a \
+document in place of "full_doc", and give that one document in "target_doc_ids".
+"""
+
+
 class Reply(BaseModel):
     standalone_query: str
-    route: Literal["chunk_search", "full_doc"]
+    route: Literal["chunk_search", "full_doc", "table_sql"]
     target_doc_ids: list[str] = []
     translated_query: str = ""
 
@@ -91,6 +105,8 @@ class Listed:
     title: str
     kind: str
     pages: int | None
+    # Of a spreadsheet: the sheets that can be queried.
+    sheets: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -103,6 +119,8 @@ class Plan:
     whole: bool = False
     # Empty: every document the member may open.
     documents: tuple[uuid.UUID, ...] = ()
+    # The rows of a spreadsheet answer it. `whole` is set too, for when no query can be made.
+    table: bool = False
 
 
 def usable(earlier: Sequence[Turn]) -> list[Turn]:
@@ -117,11 +135,14 @@ def listed(documents: Sequence[Listed], earlier: Sequence[Turn]) -> dict[str, Li
     return {f"d{n}": d for n, d in enumerate(ordered, start=1)}
 
 
-def system_text(language: str, translated: bool = False) -> str:
+def system_text(language: str, translated: bool = False, tables: bool = False) -> str:
+    """`tables`: a spreadsheet is among the documents."""
     name = LANGUAGE_NAMES[other(language)]
     names = followup.OTHER_NAMES.format(other=name)
     return SYSTEM.format(
         language=LANGUAGE_NAMES[language],
+        routes=TABLE_ROUTES if tables else ROUTES,
+        table=TABLE if tables else "",
         translation=TRANSLATION.format(other=name, names=names) if translated else "",
     )
 
@@ -132,6 +153,18 @@ def user_text(question: str, earlier: Sequence[Turn], shown: dict[str, Listed]) 
     for key, d in shown.items():
         pages = f' pages="{d.pages}"' if d.pages else ""
         lines.append(f'<document id="{key}" type="{d.kind}"{pages}>{safe(d.title)}</document>')
+    left = MAX_SHEETS_CHARS
+    for key, d in shown.items():
+        for sheet in d.sheets:
+            columns = safe(", ".join(f"{c['name']} ({c['type']})" for c in sheet["columns"]))
+            columns = columns[:MAX_SHEET_CHARS]
+            left -= len(columns)
+            if left < 0:
+                break
+            name = safe(sheet["table"])
+            lines.append(
+                f'<sheet document="{key}" name="{name}" rows="{sheet["rows"]}">{columns}</sheet>'
+            )
     lines.append("</documents>")
     for turn in earlier:
         # A document the member may no longer open is not listed, so it is not named here either.
@@ -155,7 +188,7 @@ def read(
     targets = [shown[key] for key in dict.fromkeys(found.target_doc_ids) if key in shown]
     # Only documents that do not exist: it is not known what should be read.
     lost = bool(found.target_doc_ids) and not targets
-    said = [*(t.question for t in earlier), *(d.title for d in targets)]
+    said = [*(t.question for t in earlier), *(d.title for d in targets), *_names(targets)]
     complete = followup.accepted(found.standalone_query, question, said, language)
     translation = None
     # Without a usable question its translation would be of something else.
@@ -166,6 +199,16 @@ def read(
     return Plan(
         complete,
         translation,
-        found.route == "full_doc" and not lost,
-        tuple(d.id for d in targets),
+        whole=found.route != "chunk_search" and not lost,
+        table=found.route == "table_sql" and not lost,
+        documents=tuple(d.id for d in targets),
     )
+
+
+def _names(documents: Sequence[Listed]) -> list[str]:
+    return [
+        name
+        for d in documents
+        for sheet in d.sheets
+        for name in (sheet["table"], *(c["name"] for c in sheet["columns"]))
+    ]

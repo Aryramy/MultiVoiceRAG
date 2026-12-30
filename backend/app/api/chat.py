@@ -65,6 +65,7 @@ from app.rag.pipeline import (
     Understood,
 )
 from app.rag.router import Turn
+from app.rag.table_sql import sheet_at
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/chat", tags=["chat"])
 
@@ -221,6 +222,8 @@ class CitationOut(BaseModel):
     document_id: uuid.UUID | None
     # Empty when the member can no longer open the source.
     title: str | None
+    # The sheet of a spreadsheet, hidden with the title.
+    sheet: str | None = None
     page_start: int
     page_end: int
     available: bool
@@ -303,6 +306,7 @@ async def _messages(access: Access, conversation_id: uuid.UUID) -> list[MessageO
         else []
     )
     titles = await _open_documents(access, {c.document_id for c in citations})
+    sheets = await _sheets(access, [c for c in citations if c.document_id in titles])
     by_message: dict[uuid.UUID, list[CitationOut]] = {}
     for c in citations:
         title = titles.get(c.document_id)
@@ -312,6 +316,7 @@ async def _messages(access: Access, conversation_id: uuid.UUID) -> list[MessageO
                 marker=c.marker,
                 document_id=c.document_id if title is not None else None,
                 title=title,
+                sheet=sheets.get(c.id),
                 page_start=c.page_start,
                 page_end=c.page_end,
                 available=title is not None,
@@ -432,6 +437,7 @@ def _cited(passage: CitedPassage) -> dict:
         "marker": passage.number,
         "document_id": str(passage.document_id),
         "title": passage.title,
+        "sheet": passage.sheet,
         "page_start": passage.page_start,
         "page_end": passage.page_end,
     }
@@ -575,6 +581,18 @@ async def open_citation(citation_id: uuid.UUID, access: MemberDep) -> CitationVi
     )
 
 
+async def _sheets(access: Access, citations: Sequence[Citation]) -> dict[uuid.UUID, str | None]:
+    """The sheet each of these citations is in. Only for documents the member may open."""
+    versions = {c.version_id for c in citations}
+    if not versions:
+        return {}
+    rows = await access.session.execute(
+        select(DocumentVersion.id, DocumentVersion.tables).where(DocumentVersion.id.in_(versions))
+    )
+    tables = dict(rows.tuples().all())
+    return {c.id: sheet_at(tables.get(c.version_id), c.page_start) for c in citations}
+
+
 # Reports
 
 
@@ -696,12 +714,14 @@ async def _messages_for_report(access: Access, message: Message) -> list[Citatio
         )
     ).all()
     titles = await _open_documents(access, {c.document_id for c in citations})
+    sheets = await _sheets(access, [c for c in citations if c.document_id in titles])
     return [
         CitationOut(
             id=c.id if c.document_id in titles else None,
             marker=c.marker,
             document_id=c.document_id if c.document_id in titles else None,
             title=titles.get(c.document_id),
+            sheet=sheets.get(c.id),
             page_start=c.page_start,
             page_end=c.page_end,
             available=c.document_id in titles,

@@ -70,23 +70,72 @@ def check_pdf(path: Path) -> int:
         document.close()
 
 
+class Formulas(ContentHandler):
+    """Refuses a workbook with a formula whose result was never saved. The cell would read as empty,
+    and a sum would be wrong without anyone knowing. A text formula may well give an empty text."""
+
+    def __init__(self) -> None:
+        self.sheet: bool | None = None
+        self.formula = self.value = self.in_value = self.may_be_empty = False
+
+    def startElement(self, name, attrs) -> None:
+        local = name.rpartition(":")[2]
+        if self.sheet is None:
+            self.sheet = local == "worksheet"
+        if not self.sheet:
+            return
+        if local == "c":
+            self.formula = self.value = False
+            self.may_be_empty = attrs.get("t") == "str"
+        elif local == "f":
+            self.formula = True
+        elif local == "v":
+            self.in_value = True
+            self.value = self.value or self.may_be_empty
+
+    def characters(self, content) -> None:
+        if self.in_value:
+            self.value = True
+
+    def endElement(self, name) -> None:
+        local = name.rpartition(":")[2]
+        if local == "v":
+            self.in_value = False
+        elif self.sheet and local == "c":
+            if self.formula and not self.value:
+                raise Rejected("xlsx_formulas_not_saved")
+            self.formula = False
+
+
+# The part every such file has.
+MAIN_PARTS = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml"}
+
+
 def check_docx(path: Path) -> None:
+    _check_office(path, "docx", ContentHandler)
+
+
+def check_xlsx(path: Path) -> None:
+    _check_office(path, "xlsx", Formulas)
+
+
+def _check_office(path: Path, kind: str, handler: type[ContentHandler]) -> None:
     if not _start(path, 4).startswith(b"PK\x03\x04"):
         raise Rejected("file_type_mismatch")
     try:
         with zipfile.ZipFile(path) as archive:
-            _check_archive(archive)
+            _check_archive(archive, kind)
             for entry in archive.infolist():
                 if entry.filename.lower().endswith((".xml", ".rels")):
                     with archive.open(entry) as part:
-                        defusedxml.sax.parse(part, ContentHandler(), forbid_dtd=True)
+                        defusedxml.sax.parse(part, handler(), forbid_dtd=True)
     except DefusedXmlException:
-        raise Rejected("docx_unsafe_xml") from None
+        raise Rejected(f"{kind}_unsafe_xml") from None
     except (zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error, SAXParseException):
         raise Rejected("file_damaged") from None
 
 
-def _check_archive(archive: zipfile.ZipFile) -> None:
+def _check_archive(archive: zipfile.ZipFile, kind: str = "docx") -> None:
     entries = archive.infolist()
     if len(entries) > MAX_ENTRIES:
         raise Rejected("archive_unsafe")
@@ -112,13 +161,13 @@ def _check_archive(archive: zipfile.ZipFile) -> None:
             and entry.file_size > max(entry.compress_size, 1) * MAX_RATIO
         ):
             raise Rejected("archive_unsafe")
-    if not {"[Content_Types].xml", "word/document.xml"} <= names:
+    if not {"[Content_Types].xml", MAIN_PARTS[kind]} <= names:
         raise Rejected("file_type_mismatch")
     if any(name.lower().endswith("vbaproject.bin") for name in names):
-        raise Rejected("docx_macros")
+        raise Rejected(f"{kind}_macros")
     # Content types are short; the size is already known to be sane.
     if b"macroenabled" in archive.read("[Content_Types].xml").lower():
-        raise Rejected("docx_macros")
+        raise Rejected(f"{kind}_macros")
 
 
 def check_text(path: Path) -> None:
@@ -147,7 +196,14 @@ def check_text(path: Path) -> None:
 def main() -> None:
     path, kind, memory_mb, seconds = sys.argv[1:]
     limit_self(int(memory_mb), int(seconds))
-    check = {"pdf": check_pdf, "docx": check_docx, "txt": check_text, "md": check_text}[kind]
+    check = {
+        "pdf": check_pdf,
+        "docx": check_docx,
+        "xlsx": check_xlsx,
+        "txt": check_text,
+        "md": check_text,
+        "csv": check_text,
+    }[kind]
     try:
         result = {"pages": check(Path(path))}
     except Rejected as error:

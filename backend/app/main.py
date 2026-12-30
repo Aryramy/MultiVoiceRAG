@@ -56,7 +56,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     answers = build_answer_models(settings, box, http)
     judges = build_judges(settings, box, http)
     pipeline = Pipeline(
-        database, vectors, embedder, answers, judges, full_doc_chars=settings.full_doc_chars
+        database,
+        vectors,
+        embedder,
+        answers,
+        judges,
+        full_doc_chars=settings.full_doc_chars,
+        files=files,
     )
 
     @asynccontextmanager

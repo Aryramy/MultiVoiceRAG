@@ -13,7 +13,7 @@ hold.
 from dataclasses import dataclass
 from enum import Enum
 
-PROMPT_VERSION = "answer-5"
+PROMPT_VERSION = "answer-7"
 # Said instead of an answer when the passages do not answer the question.
 NO_ANSWER = "NO_ANSWER"
 MAX_SENTENCES = 8
@@ -85,6 +85,25 @@ the list as what these passages show, and never present it as complete.
 """
 
 
+TABLE = """\
+10. This time the first passage is the result of a query that a program ran on every row of a \
+table. Where this rule differs from rules 3, 5 and 7, this one counts:
+- Its values, totals and number of matching rows are exact. Give them as they are, and do not \
+count or calculate anything yourself. An item without a value has an empty cell.
+- When the question asks how many, give the number of the things it asks about. When it asks for a \
+list, start with the items and do not say how many there are. If not all of them are shown, or \
+they do not all fit, say in the last sentence that there are more, and how many in all. The number \
+of lines of a calculated result is not a number of items.
+- Items may share a sentence. You may repeat the numbers in the question.
+- With 0 matching rows, say plainly in the first sentence that nothing meets the condition, in the \
+words of the question. This is an answer: do not reply {no_answer}.
+- Do not mention the query, SQL or the program, and do not speak of rows, matches or a result: the \
+reader asked about the things in the table. If other passages name sheets that were read too, cite \
+them as well.
+- Reply {no_answer} only when the result does not answer the question.
+"""
+
+
 class Reading(Enum):
     """What the passages are to the question."""
 
@@ -94,6 +113,8 @@ class Reading(Enum):
     PART = PART
     # All of it.
     WHOLE = WHOLE
+    # The result of a query on all rows of a spreadsheet.
+    TABLE = TABLE
 
 
 @dataclass(frozen=True)
@@ -102,6 +123,8 @@ class Source:
     title: str
     page: int
     text: str
+    # Of a spreadsheet.
+    sheet: str | None = None
 
 
 def safe(text: str) -> str:
@@ -117,8 +140,11 @@ def system_text(
 
 
 def user_text(question: str, sources: list[Source]) -> str:
+    def place(source: Source) -> str:
+        return f'sheet="{safe(source.sheet)}"' if source.sheet else f'page="{source.page}"'
+
     passages = "\n".join(
-        f'<passage number="{s.number}" document="{safe(s.title)}" page="{s.page}">\n'
+        f'<passage number="{s.number}" document="{safe(s.title)}" {place(s)}>\n'
         f"{safe(s.text)}\n</passage>"
         for s in sources
     )

@@ -135,6 +135,8 @@ class Settings(BaseSettings):
     # Documents up to this long are given whole to a question that needs all of them. Lower it for
     # a model on an own server that takes less text at once. 0: never.
     full_doc_chars: int = Field(default=45_000, ge=0)
+    # Writing one query on a spreadsheet (app.rag.table_sql). After that it is read as text.
+    table_sql_seconds: float = Field(default=10, gt=0)
     verification_mode: VerificationMode = VerificationMode.STANDARD
     # Strict mode only: one check of an answer by the judge, its second try included.
     check_seconds: float = Field(default=20, gt=0)

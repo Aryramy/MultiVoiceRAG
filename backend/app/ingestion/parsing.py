@@ -1,5 +1,5 @@
-"""Starts the parser (app.ingestion.parse_file) in the sandbox, for the worker and the operator's
-command."""
+"""Starts the parsers (app.ingestion.parse_file, and app.ingestion.tabular for spreadsheets) in the
+sandbox, for the worker and the operator's command."""
 
 import asyncio
 import json
@@ -33,6 +33,26 @@ async def parse(
         str(first),
         str(last),
     ]
+    result = await _run(slot, arguments, seconds, memory_mb)
+    return int(result["pages"]), result["items"]
+
+
+async def read_tables(
+    settings: Settings, slot: asyncio.Semaphore, path: Path, kind: str, target: Path
+) -> tuple[int, list[dict], list[dict]]:
+    """Writes the tables of a spreadsheet to `target`. Its total pages, all of them, and what each
+    sheet holds."""
+    seconds, memory_mb = settings.file_check_seconds, settings.file_check_memory_mb
+    arguments = [
+        "-m",
+        "app.ingestion.tabular",
+        *(str(path), kind, str(target), str(memory_mb), str(seconds)),
+    ]
+    result = await _run(slot, arguments, seconds, memory_mb)
+    return int(result["pages"]), result["items"], result["tables"]
+
+
+async def _run(slot: asyncio.Semaphore, arguments: list[str], seconds: int, memory_mb: int) -> dict:
     try:
         async with slot:
             result = json.loads(await sandbox.run(arguments, seconds, memory_mb))
@@ -41,4 +61,4 @@ async def parse(
         raise ParseFailed("file_too_complex") from None
     if "error" in result:
         raise ParseFailed(result["error"])
-    return int(result["pages"]), result["items"]
+    return result

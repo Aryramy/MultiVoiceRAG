@@ -50,7 +50,7 @@ export type DocumentVersion = {
   version_id: string;
   title: string;
   visibility: Visibility;
-  kind: "pdf" | "docx" | "txt" | "md";
+  kind: "pdf" | "docx" | "txt" | "md" | "xlsx" | "csv";
   state: VersionState;
   size_bytes: number | null;
   page_count: number | null;
@@ -182,6 +182,8 @@ export type Citation = {
   marker: number;
   document_id: string | null;
   title: string | null;
+  /** The sheet of a spreadsheet. */
+  sheet: string | null;
   page_start: number;
   page_end: number;
   available: boolean;

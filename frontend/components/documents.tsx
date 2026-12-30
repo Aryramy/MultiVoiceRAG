@@ -167,7 +167,7 @@ function FilePicker({
           id={`${reservePath}-file`}
           name="file"
           type="file"
-          accept=".pdf,.docx,.txt,.md"
+          accept=".pdf,.docx,.xlsx,.csv,.txt,.md"
           required
           dir="auto"
         />

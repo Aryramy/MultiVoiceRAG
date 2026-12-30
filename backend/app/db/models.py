@@ -53,6 +53,8 @@ class FileKind(StrEnum):
     DOCX = "docx"
     TXT = "txt"
     MD = "md"
+    XLSX = "xlsx"
+    CSV = "csv"
 
 
 class VersionState(StrEnum):
@@ -296,6 +298,9 @@ class DocumentVersion(TenantMixin, Base):
     page_count: Mapped[int | None]
     language: Mapped[str | None] = mapped_column(String(10))
     error_code: Mapped[str | None] = mapped_column(String(40))
+    # Of a spreadsheet: each sheet with its columns, number of rows, sample rows and pages
+    # (app.ingestion.tabular). Document text, like the pages.
+    tables: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True))
     embedding_space_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID, ForeignKey("embedding_spaces.id")
     )
