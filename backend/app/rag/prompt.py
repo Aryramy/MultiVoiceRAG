@@ -13,7 +13,7 @@ hold.
 from dataclasses import dataclass
 from enum import Enum
 
-PROMPT_VERSION = "answer-6"
+PROMPT_VERSION = "answer-7"
 # Said instead of an answer when the passages do not answer the question.
 NO_ANSWER = "NO_ANSWER"
 MAX_SENTENCES = 8
@@ -90,14 +90,16 @@ TABLE = """\
 table. Where this rule differs from rules 3, 5 and 7, this one counts:
 - Its values, totals and number of matching rows are exact. Give them as they are, and do not \
 count or calculate anything yourself. An item without a value has an empty cell.
-- When the question asks how many, or for a list, say how many matching rows there are. If not all \
-of them are shown, or they do not all fit, say so in the last sentence. The number of lines of a \
-calculated result is not a number of items.
+- When the question asks how many, give the number of the things it asks about. When it asks for a \
+list, start with the items and do not say how many there are. If not all of them are shown, or \
+they do not all fit, say in the last sentence that there are more, and how many in all. The number \
+of lines of a calculated result is not a number of items.
 - Items may share a sentence. You may repeat the numbers in the question.
-- With 0 matching rows, say plainly in the first sentence that no row of the table meets the \
-condition. This is an answer: do not reply {no_answer}.
-- Do not mention the query, SQL or the program. If other passages name sheets that were read too, \
-cite them as well.
+- With 0 matching rows, say plainly in the first sentence that nothing meets the condition, in the \
+words of the question. This is an answer: do not reply {no_answer}.
+- Do not mention the query, SQL or the program, and do not speak of rows, matches or a result: the \
+reader asked about the things in the table. If other passages name sheets that were read too, cite \
+them as well.
 - Reply {no_answer} only when the result does not answer the question.
 """
 

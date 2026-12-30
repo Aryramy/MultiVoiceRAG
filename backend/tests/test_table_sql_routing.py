@@ -20,7 +20,7 @@ from app.db.session import Scope
 from app.ingestion import tabular
 from app.providers import ProviderError
 from app.rag import router, table_sql
-from app.rag.prompt import MAX_LIST_SENTENCES, PART, TABLE, WHOLE
+from app.rag.prompt import MAX_LIST_SENTENCES, PART, TABLE, WHOLE, Reading, system_text
 from app.rag.router import Listed
 from app.voice.speech import recording_of
 from tests import tabular_set
@@ -164,6 +164,14 @@ async def test_every_kind_of_question_gets_exact_rows(site):  # noqa: F811
         # The rule for a result, and room for a list.
         assert TABLE[:60] in model.given.system, question
         assert f"{MAX_LIST_SENTENCES} sentences" in model.given.system, question
+
+
+def test_the_answer_is_not_told_to_speak_of_matching_rows():
+    """The number of rows is for the model. A member asked about services, not rows."""
+    told = system_text("en", Reading.TABLE)
+    assert "say how many matching rows" not in told
+    assert "do not say how many there are" in told
+    assert "do not speak of rows, matches or a result" in told
 
 
 async def test_a_follow_up_filters_again_and_cites_the_sheet(site, caplog):  # noqa: F811

@@ -4,7 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-30
-- **v1.2, Excel and CSV (D135, F054), is built on the branch `v1-2-tabular-sql`, as pull request 34, not merged.** A question on the rows of one spreadsheet is answered by one checked, read-only `SELECT` on all rows, written by the workspace's own answer model. Tested with scripted replies, and **4 of 4 live questions were right on the laptop**, each from a query, in 6.5 to 14.3 s (F058)
+- **v1.2, Excel and CSV (D135, F054), is built on the branch `v1-2-tabular-sql`, as pull request 34, not merged.** A question on the rows of one spreadsheet is answered by one checked, read-only `SELECT` on all rows, written by the workspace's own answer model. Tested with scripted replies, and **4 of 4 live questions were right on the laptop**, each from a query, in 6.5 to 14.3 s (F058). By voice 4 of 6 were answered; one found no answer, one met the speech limit (F059)
+- Answers from a table no longer speak of "matching rows" (D136, prompt `answer-7`). After that change the 10 test files that use the prompt or the answering code passed on the laptop (377 passed, 1 skipped); not the whole suite, and no real model yet
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33, `main` is `a3d5069`. Its live check found one incomplete list and one wrong Arabic count (F053)
 - The backend checks on `main` were cancelled at 15 minutes (F055). The branch raises the limit to 25
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
@@ -46,7 +47,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-The user decides about pushing the commit that records the live check (F058) and about merging pull request 34. Until then, stop. Do not tune the judge, the voice delay or the search
+See one list from a table with a real model and prompt `answer-7`, if the user approves the paid question. Then the user decides about pushing the local commits (F058, F059, D136) and about merging pull request 34. Until then, stop. Do not tune the judge, the voice delay or the search
 
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
