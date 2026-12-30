@@ -8,7 +8,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
   - each speaking model offers and accepts only its own voices; where the provider publishes none, the name is optional (D137)
   - the answer model is told "there are more" only of a list the app cut (D138, prompt `answer-8`)
   - provider errors say what to do, and the log has the HTTP status and the provider's words without key or text (D139)
-  - Tested with fake providers only. **No real provider has been asked since**, so it is not known yet that OpenRouter now speaks
+  - Live check by the user on 2026-12-30: one question in writing and three by voice, all answered and spoken, no provider error; "all worked fine" (F062)
 - v1.2, Excel and CSV (D135, F054), is merged: pull request 34, `main` is `7430351`, its checks are green. 4 of 4 live questions were right on the laptop (F058). By voice 4 of 6 were answered; one found no answer, one met the speech limit (F059)
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33. Its live check found one incomplete list and one wrong Arabic count (F053)
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
@@ -32,7 +32,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 | Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
-- With a real provider: the three fixes above. Why OpenRouter refused to speak is not known (F061)
+- With a real provider: the new error messages, a list that was cut, a model without published voices. Why OpenRouter refused to speak at first is not known (F061)
 - Excel and CSV beyond four live questions on an invented workbook (F058): how often the query is right, questions on a CSV file, a mended query, more than 100 matches, voice. Real workbooks from Excel or LibreOffice (the tests make theirs with `openpyxl`). A large file on the laptop: 240 CSV rows took 104 s to become searchable
 - The router beyond six live questions: how often it is not used or chooses wrongly, long documents, voice
 - Why one list came out incomplete (F053)
@@ -51,9 +51,8 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. Ask the user before a live check of `openrouter-voice-fixes`, 2 to 3 paid questions: which OpenRouter speaking model and voice, and which OpenAI answer model. First run the app from this code and use "Test again" for the OpenRouter key
-2. Then the user decides about pushing. No push, no merge, no Auto-fix without their word
-3. A task of its own, plan first: Gemini's speech limits are too low for voice at the user's tier (F059)
+1. The user decides about pushing `openrouter-voice-fixes` and a pull request. No push, no merge, no Auto-fix without their word
+2. A task of its own, plan first: Gemini's speech limits are too low for voice at the user's tier (F059)
 
 Do not tune the judge, the voice delay or the search
 
