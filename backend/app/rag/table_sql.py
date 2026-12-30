@@ -34,7 +34,7 @@ from app.rag.prompt import safe
 # It logs the text of queries it does not know, and a query can repeat the question.
 logging.getLogger("sqlglot").setLevel(logging.CRITICAL + 1)
 
-SQL_VERSION = "table-1"
+SQL_VERSION = "table-2"
 MAX_ROWS = 100
 # Of the result, as the answer model is given it.
 MAX_RESULT_CHARS = 20_000
@@ -60,7 +60,8 @@ Rules for the query:
 language. Put texts between single quotes.
 - Use only the tables and columns given.
 - Apply all conditions of the question. The number of rows is counted for you: to list items, \
-select them, with the columns that name them and those the question is about.
+select them, with the columns that name them and those the question is about. Always select the \
+columns you use in a condition too.
 - For how many, a sum, an average, a minimum or a maximum, calculate it in the query. For the \
 highest or lowest item, select every row whose value equals the maximum or minimum, with its name \
 and value.

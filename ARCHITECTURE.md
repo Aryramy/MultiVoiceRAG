@@ -254,7 +254,7 @@ sequenceDiagram
   - **`standard`, the v1 default:** each sentence is sent as the answer model writes it, with its citations. A citation of a passage that was not given is taken out. Nothing checks that a passage supports its sentence, or that every sentence has a citation. If the model fails halfway, the answer says it was cut off.
   - **`strict`, for v2 policy controls:** the judge below checks every sentence, and the first that fails stops the answer.
 - The provider gate, rights, evidence check, removal of planted instructions and quotas are the same in both modes. A `strict_local_only` workspace still sends nothing outside: in standard mode it can be answered by a model on its own server, in strict mode it is refused.
-- The first sentence answers the question, then come its conditions and limits (prompt `answer-8`).
+- The first sentence answers the question, then come its conditions and limits (prompt `answer-9`).
 - In strict mode every answer, written or spoken, is checked by the measured language model an admin chose as the judge (D127). Without one, questions are refused before any model is asked. No local model has met the marks, so `strict_local_only` workspaces are refused too.
 - The judge gets a written answer whole, up to eight sentences with the passages they cite, in one call. Of a spoken answer it gets the first sentence alone, then up to four at a time. It must quote its proof, which code then looks up. It goes through the provider gate. If it fails, the answer stops; nothing takes its place.
 - Strict answers raise the evidence thresholds, for text and voice. They can never lower one. Without measured values for the active models, strict cannot be switched on, and a workspace that already has it is refused an answer.

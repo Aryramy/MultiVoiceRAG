@@ -13,7 +13,7 @@ hold.
 from dataclasses import dataclass
 from enum import Enum
 
-PROMPT_VERSION = "answer-8"
+PROMPT_VERSION = "answer-9"
 # Said instead of an answer when the passages do not answer the question.
 NO_ANSWER = "NO_ANSWER"
 MAX_SENTENCES = 8
@@ -93,7 +93,9 @@ count or calculate anything yourself. An item without a value has an empty cell.
 - When the question asks how many, give the number of the things it asks about. When it asks for a \
 list, start with the items and do not say how many there are. The number of lines of a calculated \
 result is not a number of items.
-- Items may share a sentence. You may repeat the numbers in the question.
+- Give each item of a list with its values that the question or its condition is about, whenever \
+the passage holds them: never the names alone then. Write full sentences. Items may share a \
+sentence. You may repeat the numbers in the question.
 - With 0 matching rows, say plainly in the first sentence that nothing meets the condition, in the \
 words of the question. This is an answer: do not reply {no_answer}.
 - Do not mention the query, SQL or the program, and do not speak of rows, matches or a result: the \

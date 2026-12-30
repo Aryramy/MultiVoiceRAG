@@ -174,6 +174,13 @@ def test_the_answer_is_not_told_to_speak_of_matching_rows():
     assert "do not speak of rows, matches or a result" in told
 
 
+def test_a_list_is_asked_for_with_its_values():
+    """Services under a price were given by name only, now and then (F063)."""
+    assert "select the columns you use in a condition" in table_sql.SYSTEM
+    for reading in (Reading.TABLE, Reading.TABLE_CUT, Reading.TABLE_ALL):
+        assert "never the names alone" in system_text("en", reading)
+
+
 async def test_only_a_list_that_was_cut_is_said_to_have_more(site):  # noqa: F811
     """A complete list of two services was followed by "There are more services" (F060)."""
     model = await with_tables(site, orders=True)
