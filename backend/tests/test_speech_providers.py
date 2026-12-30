@@ -9,6 +9,7 @@ import pytest
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
 from app.providers import Capability, ProviderError, speech
+from app.providers.base import error_words, refusal_code
 from app.providers.gate import new_key_permit
 from tests.test_vision import KEY, PUBLIC, workspace
 
@@ -147,19 +148,94 @@ async def test_openai_has_no_voice(fake):
 @pytest.mark.parametrize(
     ("status", "code"),
     [
+        (400, "speech_refused"),
         (401, "key_rejected"),
+        (402, "provider_no_credit"),
+        (404, "provider_no_private_host"),
+        (422, "speech_refused"),
         (429, "provider_rate_limited"),
-        (404, "speech_model_unavailable"),
         (500, "provider_error"),
     ],
 )
-async def test_errors_become_our_codes_and_never_repeat_the_key(fake, status, code):
+async def test_errors_become_our_codes_and_never_repeat_the_key(fake, status, code, caplog):
     fake.status = status
     for call in (hear, speak):
         with pytest.raises(ProviderError) as caught:
             await call(fake, Provider.OPENROUTER)
-        assert caught.value.code == code
+        assert (caught.value.code, caught.value.status) == (code, status)
         assert KEY not in repr(caught.value)
+    assert caplog.text.count(f"status={status} code={code}") == 2
+    assert "openrouter 'speak-x' 'Nova'" in caplog.text and "bad API key …" in caplog.text
+    assert KEY not in caplog.text
+
+
+async def test_only_a_provider_that_is_told_to_keep_nothing_blames_that_for_a_404(fake):
+    fake.status = 404
+    with pytest.raises(ProviderError) as caught:
+        await speak(fake, Provider.COMPATIBLE)
+    assert caught.value.code == "speech_model_unavailable"
+
+
+@pytest.mark.parametrize("provider", [Provider.OPENROUTER, Provider.COMPATIBLE])
+async def test_without_a_voice_none_is_sent(fake, provider):
+    for voice in ("Nova", None):
+        task = speech.SpeakTask("speak-x", voice, "Hello.", 5, 5)
+        assert [p async for p in speech.synthesize(client(fake), permit(provider), task)]
+    named, unnamed = (json.loads(request.content) for request in fake.requests)
+    assert named["voice"] == "Nova" and "voice" not in unnamed
+
+
+# What the log may hold of a provider's error
+
+
+def words(error, sent="", names=("speak-x", "Kore")) -> str:
+    return error_words(json.dumps({"error": error}).encode(), KEY, names, sent)
+
+
+def test_the_log_gets_the_reason_but_not_the_key_or_what_was_sent():
+    sent = "The clinic opens at 8:00. تفتح العيادة"
+    error = {
+        "code": 400,
+        "message": "Voice Kore not supported by speak-x; input was 'the CLINIC opens at 8:00', "
+        + KEY,
+        "metadata": {
+            "provider_name": "Host",
+            "raw": '{"error":"bad voice for تفتح, id req_8a7b6c5d"}',
+        },
+    }
+    said = words(error, sent)
+    assert said.startswith("400 Voice Kore not supported by speak-x input was …")
+    assert "Host error bad voice for … id …" in said
+    lowered = said.lower()
+    for private in ("clinic", "opens", "8:00", "تفتح", "req_", "canary", KEY.lower()):
+        assert private not in lowered, private
+
+
+@pytest.mark.parametrize("piece", [KEY[:6], KEY[-4:], f"...{KEY[-5:]}", f"{KEY[:4]}***{KEY[-4:]}"])
+def test_a_shortened_key_is_not_logged(piece):
+    assert piece.strip(".") not in words({"message": f"Incorrect API key provided: {piece}"})
+
+
+def test_parts_of_what_was_sent_are_not_logged_either():
+    sent = "Patient Rahman owes 1250 dollars"
+    said = words({"message": "bad input text=Rahm:owes and 1250 or rahman_owes here"}, sent)
+    assert said == "bad input … and … or … here"
+
+
+def test_for_sound_only_the_error_codes_are_logged():
+    error = {"code": "invalid_audio", "type": "bad_request", "message": "heard: my secret"}
+    assert words(error, sent=None) == "invalid_audio bad_request"
+
+
+@pytest.mark.parametrize("body", [b"", b"<html>secret</html>", b"[]", b'{"error": 5}', b'"x"'])
+def test_an_error_that_is_not_in_the_usual_form_logs_nothing(body):
+    assert error_words(body, KEY) == "-"
+
+
+def test_an_empty_account_is_not_called_too_many_requests():
+    # As OpenAI reports it.
+    assert refusal_code(429, '{"error": {"code": "insufficient_quota"}}') == "provider_no_credit"
+    assert refusal_code(429, '{"error": {"code": "rate_limit"}}') == "provider_rate_limited"
 
 
 async def test_a_voice_at_another_speed_is_refused(fake):

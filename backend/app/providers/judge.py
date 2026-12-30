@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers.base import ProviderError, post
+from app.providers.base import ProviderError, log_refusal, post, refusal_code
 from app.providers.gate import Permit
 from app.providers.vision import Request, chat_answer
 
@@ -63,10 +63,10 @@ async def ask(client: SafeClient, permit: Permit, task: JudgeTask) -> str:
     try:
         async with asyncio.timeout(task.seconds):
             try:
-                return await _once(client, adapter, request, task.seconds)
+                return await _once(client, permit, adapter, request, task)
             except _Passing:
                 await asyncio.sleep(RETRY_SECONDS)
-                return await _once(client, adapter, request, task.seconds)
+                return await _once(client, permit, adapter, request, task)
     except TimeoutError:
         raise ProviderError("provider_unreachable") from None
 
@@ -75,23 +75,26 @@ class _Passing(ProviderError):
     """Worth one more try."""
 
 
-async def _once(client: SafeClient, adapter: JudgeAdapter, request: Request, seconds: float) -> str:
+async def _once(
+    client: SafeClient, permit: Permit, adapter: JudgeAdapter, request: Request, task: JudgeTask
+) -> str:
     try:
-        status, body = await post(client, request.url, request.headers, request.payload, seconds)
+        status, body = await post(
+            client, request.url, request.headers, request.payload, task.seconds
+        )
     except ProviderError as error:
         if error.code == "provider_unreachable":
             raise _Passing(error.code) from None
         raise
-    if status == 429:
-        raise _Passing("provider_rate_limited")
-    if status >= 500:
-        raise _Passing("provider_error")
     if status != 200:
         # Read only to choose a code: the provider's text can repeat the key.
-        said = body[:MAX_ERROR_BYTES].decode("utf-8", "ignore").lower()
-        if status in (401, 403) or (status == 400 and any(w in said for w in adapter.key_words)):
-            raise ProviderError("key_rejected")
-        raise ProviderError("model_unavailable" if status == 404 else "provider_error")
+        body = body[:MAX_ERROR_BYTES]
+        code = refusal_code(status, body.decode("utf-8", "ignore").lower(), adapter.key_words)
+        log_refusal(
+            permit.provider.value, (task.model,), status, code, body, permit.api_key, task.user
+        )
+        passing = code == "provider_rate_limited" or status >= 500
+        raise (_Passing if passing else ProviderError)(code, status)
     try:
         data = json.loads(body)
     except (ValueError, RecursionError):

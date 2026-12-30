@@ -230,9 +230,14 @@ const en = {
   voiceTtsProvider: "Provider that speaks",
   voiceTtsModel: "Model that speaks",
   voiceName: "Voice",
+  voiceNameOptional: "Voice (optional)",
+  voiceNameHint:
+    "The provider does not publish which voices this model has. Leave this empty for the model's own voice, or type a name from the provider's documentation.",
   voiceSave: "Save voice settings",
+  error_voices_outdated:
+    "The saved list does not say which voices this model has. Choose “Test again” for this provider under AI providers, then reload this page.",
   error_model_not_for_speech: "This model cannot do that part of voice. Choose another.",
-  error_voice_not_available: "This provider does not list that voice. Choose another.",
+  error_voice_not_available: "The model that speaks does not have that voice. Choose another.",
   error_voice_busy: "All voice lines are in use. Try again in a few minutes.",
   voiceTitle: "Ask by voice",
   betaLabel: "Beta",
@@ -258,6 +263,8 @@ const en = {
   error_voice_not_supported: "The chosen voice does not work with this model. Ask an admin.",
   error_speech_not_available: "The chosen provider does not offer this part of voice. Ask an admin.",
   error_speech_model_unavailable: "The speech model is not available. Ask an admin or try later.",
+  error_speech_refused:
+    "The provider did not accept the chosen speech model or voice. Ask an admin to check the voice settings.",
   error_microphone_blocked:
     "The microphone is blocked. Allow it for this site in your browser, then start again.",
   error_microphone_missing: "No microphone was found, or it was unplugged.",
@@ -299,6 +306,8 @@ const en = {
   reason_provider_error:
     "Paused: the OCR provider returned an error. Check the estimate and approve again.",
   reason_provider_rate_limited: "Paused: the OCR provider says there were too many requests.",
+  reason_provider_no_credit:
+    "Paused: the account with the OCR provider has too little credit. Add some, then approve again.",
   reason_provider_unreachable: "Paused: the OCR provider could not be reached.",
   reason_ocr_bad_output: "Paused: the OCR model gave an answer we could not use.",
   reason_too_many_attempts:
@@ -311,6 +320,10 @@ const en = {
   error_key_rejected: "The provider did not accept this key.",
   error_provider_unreachable: "The provider could not be reached. Try again.",
   error_provider_rate_limited: "The provider says there were too many requests. Try again later.",
+  error_provider_no_credit:
+    "The account with this provider has too little credit. An admin needs to add some.",
+  error_provider_no_private_host:
+    "No host that agrees not to keep your data offers this model now. An admin needs to choose another.",
   error_provider_error: "The provider answered with an error.",
   error_provider_not_allowed: "This provider is not allowed for this workspace.",
   error_endpoint_invalid: "Enter a plain server address, with no user name, ? or #.",
@@ -696,9 +709,14 @@ const ar: Record<Key, string> = {
   voiceTtsProvider: "المزوّد الذي يتحدث",
   voiceTtsModel: "النموذج الذي يتحدث",
   voiceName: "الصوت",
+  voiceNameOptional: "الصوت (اختياري)",
+  voiceNameHint:
+    "لا ينشر المزوّد قائمة بأصوات هذا النموذج. اترك الحقل فارغًا لاستخدام صوت النموذج نفسه، أو اكتب اسمًا من وثائق المزوّد.",
   voiceSave: "حفظ إعدادات الصوت",
+  error_voices_outdated:
+    "لا توضّح القائمة المحفوظة أصوات هذا النموذج. اختر «اختبار مرة أخرى» لهذا المزوّد ضمن مزوّدي الذكاء الاصطناعي، ثم أعد تحميل هذه الصفحة.",
   error_model_not_for_speech: "هذا النموذج لا يصلح لهذا الجزء من الصوت. اختر نموذجًا آخر.",
-  error_voice_not_available: "هذا الصوت غير مدرج لدى المزوّد. اختر صوتًا آخر.",
+  error_voice_not_available: "هذا الصوت غير متوفر في النموذج الذي يتحدث. اختر صوتًا آخر.",
   error_voice_busy: "جميع خطوط الصوت مشغولة. حاول مرة أخرى بعد بضع دقائق.",
   voiceTitle: "اسأل بصوتك",
   betaLabel: "تجريبي",
@@ -726,6 +744,8 @@ const ar: Record<Key, string> = {
     "المزوّد المختار لا يوفّر هذا الجزء من الصوت. تواصل مع أحد المسؤولين.",
   error_speech_model_unavailable:
     "نموذج الصوت غير متاح. تواصل مع أحد المسؤولين أو حاول لاحقًا.",
+  error_speech_refused:
+    "لم يقبل المزوّد نموذج الصوت أو الصوت المختار. اطلب من أحد المسؤولين مراجعة إعدادات الصوت.",
   error_microphone_blocked:
     "الميكروفون محظور. اسمح لهذا الموقع باستخدامه من إعدادات المتصفح ثم ابدأ من جديد.",
   error_microphone_missing: "لم يُعثر على ميكروفون، أو تم فصله.",
@@ -766,6 +786,8 @@ const ar: Record<Key, string> = {
   reason_ocr_allowance_used: "متوقف: نفدت حصة التعرّف الضوئي لهذا الشهر.",
   reason_provider_error: "متوقف: أعاد مزوّد التعرّف الضوئي خطأً. راجع التقدير ووافق من جديد.",
   reason_provider_rate_limited: "متوقف: يفيد المزوّد بكثرة الطلبات.",
+  reason_provider_no_credit:
+    "متوقف: رصيد الحساب لدى مزوّد التعرّف الضوئي غير كافٍ. أضف رصيدًا ثم وافق من جديد.",
   reason_provider_unreachable: "متوقف: تعذّر الوصول إلى مزوّد التعرّف الضوئي.",
   reason_ocr_bad_output: "متوقف: أعطى النموذج إجابة لم نتمكن من استخدامها.",
   reason_too_many_attempts: "فشلت المعالجة ثلاث مرات. احذف هذا الإصدار وارفعه من جديد.",
@@ -776,6 +798,9 @@ const ar: Record<Key, string> = {
   error_key_rejected: "لم يقبل المزوّد هذا المفتاح.",
   error_provider_unreachable: "تعذّر الوصول إلى المزوّد. حاول مرة أخرى.",
   error_provider_rate_limited: "يقول المزوّد إن الطلبات كثيرة. حاول لاحقًا.",
+  error_provider_no_credit: "رصيد الحساب لدى هذا المزوّد غير كافٍ. يجب أن يضيف أحد المسؤولين رصيدًا.",
+  error_provider_no_private_host:
+    "لا توجد الآن جهة استضافة تلتزم بعدم الاحتفاظ ببياناتك وتوفّر هذا النموذج. يجب أن يختار أحد المسؤولين نموذجًا آخر.",
   error_provider_error: "ردّ المزوّد بخطأ.",
   error_provider_not_allowed: "هذا المزوّد غير مسموح به لمساحة العمل هذه.",
   error_endpoint_invalid: "أدخل عنوان خادم بسيطًا دون اسم مستخدم أو ? أو #.",

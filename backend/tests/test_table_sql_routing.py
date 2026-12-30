@@ -174,6 +174,23 @@ def test_the_answer_is_not_told_to_speak_of_matching_rows():
     assert "do not speak of rows, matches or a result" in told
 
 
+async def test_only_a_list_that_was_cut_is_said_to_have_more(site):  # noqa: F811
+    """A complete list of two services was followed by "There are more services" (F060)."""
+    model = await with_tables(site, orders=True)
+    says_more, says_all = "there are more", "holds every item"
+    for question, sql, title, told in (
+        (BELOW, BELOW_SQL, WORKBOOK, (False, True)),
+        ("List all orders", "SELECT * FROM data", ORDERS_FILE, (True, False)),
+        ("The first two orders?", "SELECT * FROM data LIMIT 2", ORDERS_FILE, (False, False)),
+        ("How many services?", 'SELECT COUNT(*) AS "n" FROM "Services"', WORKBOOK, (False, False)),
+    ):
+        model.ask(question, sql, titles=(title,))
+        await ask(site.boss, site, question)
+        system = model.given.system
+        assert (says_more in system, says_all in system) == told, question
+        assert TABLE[:60] in system and f"{MAX_LIST_SENTENCES} sentences" in system, question
+
+
 async def test_a_follow_up_filters_again_and_cites_the_sheet(site, caplog):  # noqa: F811
     caplog.set_level(logging.DEBUG)
     model = await with_tables(site)

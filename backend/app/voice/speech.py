@@ -17,8 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, SpeechBackend
 from app.core.crypto import SecretBox
 from app.core.safe_http import SafeClient
-from app.db.models import Provider, VoiceSettings
+from app.db.models import Provider, ProviderKey, VoiceSettings
 from app.providers import ProviderError, speech
+from app.providers.base import published_voices
 from app.providers.gate import Permit, check_outside, current_workspace, stored_key_permit
 
 
@@ -43,10 +44,16 @@ async def chosen_voice(session: AsyncSession) -> VoiceSettings:
             chosen.stt_model,
             chosen.tts_provider,
             chosen.tts_model,
-            chosen.tts_voice,
         )
     ):
         raise ProviderError("voice_not_set_up")
+    key = await session.scalar(
+        select(ProviderKey).where(ProviderKey.provider == chosen.tts_provider)
+    )
+    voices = published_voices(key.models, key.voices, chosen.tts_model) if key else None
+    if voices and chosen.tts_voice not in voices:
+        # Saved before voices were checked against the model, or withdrawn since.
+        raise ProviderError("voice_not_supported" if chosen.tts_voice else "voice_not_set_up")
     workspace = await current_workspace(session)
     for name in (chosen.stt_provider, chosen.tts_provider):
         provider = Provider(name)

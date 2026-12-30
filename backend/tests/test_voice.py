@@ -59,9 +59,12 @@ async def add_speech_key(site, provider="openrouter", voices=("Nova",)) -> None:
         key.models = [
             {"id": "a/chat", "capabilities": ["llm"]},
             {"id": hears, "capabilities": ["stt"]},
-            {"id": f"{name}/speak", "capabilities": ["tts"]},
+            {"id": f"{name}/speak", "capabilities": ["tts"], "voices": list(voices)},
+            {"id": f"{name}/other", "capabilities": ["tts"], "voices": ["Tara"]},
+            # Its provider publishes no voices for it.
+            {"id": f"{name}/open", "capabilities": ["tts"], "voices": []},
         ]
-        key.voices = list(voices)
+        key.voices = sorted({*voices, "Tara"})
         await session.commit()
 
 
@@ -133,15 +136,19 @@ async def test_the_admin_chooses_who_hears_and_who_speaks(site):  # noqa: F811
         {
             "provider": "openrouter",
             "stt_models": ["a/hear"],
-            "tts_models": ["a/speak"],
-            "voices": ["Nova"],
+            "tts_models": ["a/speak", "a/other", "a/open"],
+            "voices": {"a/speak": ["Nova"], "a/other": ["Tara"], "a/open": []},
         }
     ]
     for change, code in (
         ({"stt_model": "a/chat"}, "model_not_for_speech"),
         ({"tts_model": "a/hear"}, "model_not_for_speech"),
         ({"tts_voice": "Other"}, "voice_not_available"),
+        # A voice of another model of the same provider.
+        ({"tts_voice": "Tara"}, "voice_not_available"),
+        ({"tts_model": "a/other"}, "voice_not_available"),
         ({"tts_voice": None}, "invalid_input"),
+        ({"tts_provider": None, "tts_model": None}, "invalid_input"),
         ({"stt_model": None}, "invalid_input"),
     ):
         wrong = await site.boss.http.put(settings_url(site), json=VOICE | change)
@@ -161,10 +168,66 @@ async def test_a_voice_name_may_be_typed_when_the_provider_lists_none(site):  # 
     assert saved.status_code == 200, saved.text
 
 
+async def test_a_model_without_published_voices_can_be_saved_and_used(site):  # noqa: F811
+    await ready(site, (HOURS, "internal"))
+    await add_speech_key(site)
+    for voice in ("my-voice", None):
+        body = VOICE | {"tts_model": "a/open", "tts_voice": voice}
+        saved = await site.boss.http.put(settings_url(site), json=body)
+        assert saved.status_code == 200 and saved.json()["tts_voice"] == voice, saved.text
+    odd = VOICE | {"tts_model": "a/open", "tts_voice": "a\u0000b"}
+    refused = await site.boss.http.put(settings_url(site), json=odd)
+    assert (refused.status_code, refused.json()["detail"]) == (422, "voice_not_available")
+    # Voice counts as set up without a name.
+    events = await listen(await new_turn(site), recording_of(QUESTION))
+    assert answers(events) and isinstance(events[-1], Done)
+
+
+async def change_key(site, **values) -> None:  # noqa: F811
+    from app.db.models import ProviderKey
+
+    async with site.services.database.session(Scope(uuid.UUID(site.workspace_id))) as session:
+        key = await session.scalar(select(ProviderKey).where(ProviderKey.provider == "openrouter"))
+        for name, value in values.items():
+            setattr(key, name, value)
+        await session.commit()
+
+
+async def test_a_list_saved_before_asks_for_a_new_test_and_mixes_no_voices(site):  # noqa: F811
+    """Until D137 a key kept the voices of all its models in one list."""
+    await voice_ready(site, (HOURS, "internal"))
+    old = [
+        {"id": "a/hear", "capabilities": ["stt"]},
+        {"id": "a/speak", "capabilities": ["tts"]},
+    ]
+    await change_key(site, models=old, voices=["Nova", "Tara"])
+    offered = (await site.boss.http.get(settings_url(site))).json()["choices"][0]
+    assert offered["voices"] == {"a/speak": None}
+    refused = await site.boss.http.put(settings_url(site), json=VOICE)
+    assert (refused.status_code, refused.json()["detail"]) == (422, "voices_outdated")
+    # What was saved before keeps working.
+    assert answers(await listen(await new_turn(site), recording_of(QUESTION)))
+
+
+async def test_a_saved_voice_the_model_does_not_have_is_named_before_anyone_speaks(
+    site,  # noqa: F811
+):
+    await voice_ready(site)
+    models = [
+        {"id": "a/hear", "capabilities": ["stt"]},
+        {"id": "a/speak", "capabilities": ["tts"], "voices": ["Tara"]},
+    ]
+    await change_key(site, models=models, voices=["Tara"])
+    refused = await site.boss.http.post(
+        f"/api/workspaces/{site.workspace_id}/voice/sessions", json={}
+    )
+    assert (refused.status_code, refused.json()["detail"]) == (409, "voice_not_supported")
+
+
 async def test_openai_is_offered_for_hearing_only(site):  # noqa: F811
     await add_speech_key(site, "openai")
     offered = (await site.boss.http.get(settings_url(site))).json()["choices"][0]
-    assert offered["stt_models"] and offered["tts_models"] == offered["voices"] == []
+    assert offered["stt_models"] and offered["tts_models"] == [] and offered["voices"] == {}
     refused = await site.boss.http.put(
         settings_url(site), json=VOICE | {"stt_provider": "openai", "tts_provider": "openai"}
     )

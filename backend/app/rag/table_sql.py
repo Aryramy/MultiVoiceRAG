@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import sqlglot
 from pydantic import BaseModel
@@ -297,8 +298,15 @@ def shown(value: object) -> str:
     return text if len(text) <= MAX_CELL_CHARS else f"{text[:MAX_CELL_CHARS]}…"
 
 
-def texts(statement: Statement, found: Found, sheets: Sequence[dict]) -> tuple:
-    """The passages for the answer model, each with its sheet."""
+class Shown(NamedTuple):
+    # The passages for the answer model, each with its sheet.
+    texts: tuple[tuple[str, dict], ...]
+    # Whether there are more rows than these. None: that is not known, as after a limit the question
+    # asked for, or there is no list, only a calculated result.
+    more: bool | None
+
+
+def texts(statement: Statement, found: Found, sheets: Sequence[dict]) -> Shown:
     read_from = [s for name in statement.tables for s in sheets if s["table"] == name]
     lines, size, hidden = [], 0, 0
     for row in found.rows:
@@ -315,10 +323,13 @@ def texts(statement: Statement, found: Found, sheets: Sequence[dict]) -> tuple:
         lines.append(line)
     cut = len(lines) + hidden < len(found.rows) or found.more
 
+    as_asked = statement.own_limit is not None and found.total == statement.own_limit
+    more = True if cut else None if hidden or as_asked or not statement.lists_rows else False
+
     if statement.lists_rows:
         number = f"more than {MAX_ROWS}" if found.total is None else str(found.total)
         about = [f"Matching rows: {number}."]
-        if statement.own_limit is not None and found.total == statement.own_limit:
+        if as_asked:
             about = [
                 f"Rows given: {number}, as many as were asked for.",
                 "More rows can meet the condition.",
@@ -346,7 +357,7 @@ def texts(statement: Statement, found: Found, sheets: Sequence[dict]) -> tuple:
         (f"{name}\nThis sheet was read too for the result in the first passage.", sheet)
         for name, sheet in zip(names[1:], read_from[1:], strict=True)
     ]
-    return ((first, read_from[0]), *others)
+    return Shown(((first, read_from[0]), *others), more)
 
 
 def _heading(sheet: dict) -> str:

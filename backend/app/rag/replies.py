@@ -57,6 +57,39 @@ REFUSALS = {
         "en": "The answer model could not be reached or returned an error. Try again.",
         "ar": "تعذّر الوصول إلى نموذج الإجابة أو أعاد خطأ. حاول مرة أخرى.",
     },
+    "model_refused": {
+        "en": "The answer model's provider did not accept the request. Ask an admin to check the "
+        "chosen answer model.",
+        "ar": "لم يقبل مزوّد نموذج الإجابة الطلب. اطلب من أحد المشرفين مراجعة نموذج الإجابة "
+        "المختار.",
+    },
+    "model_unavailable": {
+        "en": "The chosen answer model is no longer available. Ask an admin to choose another.",
+        "ar": "لم يعد نموذج الإجابة المختار متاحًا. اطلب من أحد المشرفين اختيار نموذج آخر.",
+    },
+    "provider_no_credit": {
+        "en": "The account with the answer model's provider has too little credit. Ask an admin to "
+        "add some.",
+        "ar": "رصيد الحساب لدى مزوّد نموذج الإجابة غير كافٍ. اطلب من أحد المشرفين إضافة رصيد.",
+    },
+    "provider_no_private_host": {
+        "en": "No host that agrees not to keep your data offers the answer model now. Ask an admin "
+        "to choose another.",
+        "ar": "لا توجد الآن جهة استضافة تلتزم بعدم الاحتفاظ ببياناتك وتوفّر نموذج الإجابة. اطلب من "
+        "أحد المشرفين اختيار نموذج آخر.",
+    },
+    "provider_rate_limited": {
+        "en": "The answer model's provider has reached its request limit. Try again in a minute.",
+        "ar": "بلغ مزوّد نموذج الإجابة حدّ الطلبات. حاول مرة أخرى بعد دقيقة.",
+    },
+}
+# Provider errors with a text of their own. The rest are `generation_failed`.
+PROVIDER_CODES = {
+    "model_refused",
+    "model_unavailable",
+    "provider_no_credit",
+    "provider_no_private_host",
+    "provider_rate_limited",
 }
 
 STOPPED = {

@@ -23,6 +23,7 @@ from app.providers.base import (
     discovery,
     get_json,
     items,
+    stream_error,
     strings,
 )
 from app.providers.gate import Permit
@@ -81,8 +82,8 @@ async def discover(client: SafeClient, permit: Permit) -> Discovery:
             models.append((name, _capabilities(name, methods)))
         token = data.get("nextPageToken")
         if not isinstance(token, str) or not token:
-            speaks = any(Capability.TTS in capabilities for _, capabilities in models)
-            return discovery(models, VOICES if speaks else [], permit.api_key)
+            # The list names no voices. All its speaking models share these.
+            return discovery(models, {name: VOICES for name, _ in models}, permit.api_key)
         params = {"pageSize": "1000", "pageToken": token}
     raise ProviderError("provider_error")
 
@@ -208,7 +209,7 @@ def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) 
 
 def _chat_delta(event: dict) -> tuple[str, bool]:
     if "error" in event:
-        raise ProviderError("provider_error")
+        raise stream_error(event)
     feedback = event.get("promptFeedback")
     if isinstance(feedback, dict) and feedback.get("blockReason"):
         raise ProviderError("provider_refused")

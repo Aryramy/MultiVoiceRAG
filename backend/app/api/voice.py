@@ -12,6 +12,7 @@ from app.api.deps import Access, AdminDep, MemberDep, ServicesDep
 from app.core.errors import fail
 from app.db.models import Provider, ProviderKey, VoiceSettings
 from app.providers import Capability, ProviderError
+from app.providers.base import published_voices
 from app.providers.gate import check_outside, current_workspace
 from app.providers.speech import usable
 from app.rag.answering import ConversationNotFound, own_conversation
@@ -36,8 +37,9 @@ class VoiceChoice(BaseModel):
     provider: Provider
     stt_models: list[str]
     tts_models: list[str]
-    # Empty when the provider lists none: the admin types the name.
-    voices: list[str]
+    # For each speaking model, only its own. Empty when the provider publishes none: the admin may
+    # type a name or leave it out. None when the key must be tested again to know them.
+    voices: dict[str, list[str] | None]
 
 
 class VoiceSettingsOut(VoiceSettingsIn):
@@ -71,7 +73,7 @@ async def read_settings(access: AdminDep) -> VoiceSettingsOut:
                     provider=provider,
                     stt_models=hears,
                     tts_models=speaks,
-                    voices=key.voices if speaks else [],
+                    voices={m: published_voices(key.models, key.voices, m) for m in speaks},
                 )
             )
     return VoiceSettingsOut(
@@ -105,14 +107,23 @@ async def _check(
 @router.put("/settings")
 async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSettingsOut:
     hearing = (body.stt_provider, body.stt_model)
-    speaking = (body.tts_provider, body.tts_model, body.tts_voice)
+    speaking = (body.tts_provider, body.tts_model)
     if any(any(half) and not all(half) for half in (hearing, speaking)):
+        raise fail(422, "invalid_input")
+    if body.tts_voice and not body.tts_provider:
         raise fail(422, "invalid_input")
     if body.stt_provider is not None:
         await _check(access, body.stt_provider, body.stt_model, Capability.STT)
     if body.tts_provider is not None:
         key = await _check(access, body.tts_provider, body.tts_model, Capability.TTS)
-        if (key.voices and body.tts_voice not in key.voices) or not body.tts_voice.isprintable():
+        voices = published_voices(key.models, key.voices, body.tts_model)
+        if voices is None:
+            raise fail(422, "voices_outdated")
+        if voices and not body.tts_voice:
+            raise fail(422, "invalid_input")
+        if body.tts_voice and (
+            (voices and body.tts_voice not in voices) or not body.tts_voice.isprintable()
+        ):
             raise fail(422, "voice_not_available")
     gemini = Provider.GEMINI in (body.stt_provider, body.tts_provider)
     if gemini and not body.paid_tier_confirmed:

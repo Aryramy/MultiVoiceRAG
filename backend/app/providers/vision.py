@@ -5,8 +5,8 @@ with low thinking effort. Every model gets the strict schema and no tools. If a 
 a setting down, the call is repeated once with the next simpler settings, and the process
 remembers what worked: a model is never refused over temperature.
 
-The provider's error text is read only to choose the next step. It is never stored, logged or
-shown, because it can repeat the key.
+The provider's error text is read only to choose the next step. It is never stored or shown, because
+it can repeat the key or what is on the page. The log gets its error codes alone.
 """
 
 import base64
@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers.base import ProviderError, post
+from app.providers.base import ProviderError, log_refusal, post, refusal_code
 from app.providers.gate import Permit
 
 MAX_ERROR_BYTES = 4000
@@ -114,21 +114,13 @@ async def read_image(client: SafeClient, permit: Permit, task: ImageTask) -> Rep
         last = step == len(chain) - 1
         if status in (400, 404, 422) and not last and any(w in said for w in SETTING_WORDS):
             continue
-        raise ProviderError(_error_code(adapter, status, said))
+        # A model can stay on the provider's list after it stops serving this key: 404.
+        code = refusal_code(status, said, adapter.key_words)
+        if code != "key_rejected" and status in (400, 404, 422) and "image" in said:
+            code = "model_cannot_read_images"
+        log_refusal(permit.provider.value, (task.model,), status, code, body, permit.api_key, None)
+        raise ProviderError(code, status)
     raise ProviderError("provider_error")
-
-
-def _error_code(adapter: VisionAdapter, status: int, said: str) -> str:
-    if status in (401, 403) or (status == 400 and any(w in said for w in adapter.key_words)):
-        return "key_rejected"
-    if status == 429:
-        return "provider_rate_limited"
-    if status in (400, 404, 422) and "image" in said:
-        return "model_cannot_read_images"
-    if status == 404:
-        # A model can stay on the provider's list after it stops serving this key.
-        return "model_unavailable"
-    return "provider_error"
 
 
 def _reply(adapter: VisionAdapter, task: ImageTask, body: bytes) -> Reply:

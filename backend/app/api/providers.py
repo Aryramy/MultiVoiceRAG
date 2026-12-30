@@ -115,7 +115,12 @@ async def _discover(services: Services, permit: Permit) -> Discovery:
     try:
         return await ADAPTERS[permit.provider](services.http, permit)
     except ProviderError as error:
-        log.info("Provider check failed: %s %s", permit.provider.value, error.code)
+        log.info(
+            "Provider check failed: %s status=%s %s",
+            permit.provider.value,
+            error.status,
+            error.code,
+        )
         raise
 
 

@@ -181,7 +181,7 @@ async def test_every_change_is_in_the_log_without_secrets(site, providers):  # n
             "stt_model": voice["stt_models"][0],
             "tts_provider": "gemini",
             "tts_model": voice["tts_models"][0],
-            "tts_voice": voice["voices"][0],
+            "tts_voice": voice["voices"][voice["tts_models"][0]][0],
             "paid_tier_confirmed": True,
         },
     )

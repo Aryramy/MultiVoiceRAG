@@ -162,8 +162,9 @@ export type VoiceChoice = {
   provider: Provider;
   stt_models: string[];
   tts_models: string[];
-  /** Empty when the provider lists none: the admin types the name. */
-  voices: string[];
+  /** For each speaking model, only its own. Empty when the provider publishes none: a name may be
+   * typed or left out. Null when the key must be tested again to know them. */
+  voices: Record<string, string[] | null>;
 };
 
 export type VoiceSettings = {

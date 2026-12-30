@@ -303,7 +303,27 @@ def test_a_total_is_never_taken_for_a_list(sql, lists):
 
 async def said(made, sql, kind="xlsx") -> str:
     statement, found = await both(made, sql, kind)
-    return table_sql.texts(statement, found, made[1][kind])[0][0]
+    return table_sql.texts(statement, found, made[1][kind]).texts[0][0]
+
+
+@pytest.mark.parametrize(
+    ("sql", "kind", "more"),
+    [
+        # Complete, also when it is empty.
+        ('SELECT "Service" FROM "Services" WHERE "Price" < 100', "xlsx", False),
+        ('SELECT * FROM "Services" WHERE "Price" < 1', "xlsx", False),
+        ('SELECT * FROM "Services" LIMIT 50', "xlsx", False),
+        # Cut by the app.
+        ("SELECT * FROM data", "csv", True),
+        ("SELECT * FROM data LIMIT 200", "csv", True),
+        # As many as were asked for: others may meet the condition. And no list at all.
+        ('SELECT * FROM "Services" LIMIT 5', "xlsx", None),
+        ('SELECT COUNT(*) FROM "Services"', "xlsx", None),
+    ],
+)
+async def test_code_knows_whether_the_list_was_cut(made, sql, kind, more):
+    statement, found = await both(made, sql, kind)
+    assert table_sql.texts(statement, found, made[1][kind]).more is more
 
 
 async def test_what_the_answer_model_reads(made):
@@ -336,7 +356,7 @@ async def test_both_languages_and_every_kind_of_question(made):
     statement, found = await both(
         made, 'SELECT s."Service", i."الصنف" FROM "Services" s, "المخزون" i WHERE i."السعر" < 10'
     )
-    texts = table_sql.texts(statement, found, made[1]["xlsx"])
+    texts = table_sql.texts(statement, found, made[1]["xlsx"]).texts
     assert [sheet["sheet"] for _, sheet in texts] == [SERVICES, STOCK]
 
 
@@ -356,10 +376,14 @@ async def test_a_long_result_is_cut_and_says_so(tmp_path):
     [sheet] = tabular.convert(path, "xlsx", tmp_path / "t.sqlite")["tables"]
     statement = checked('SELECT * FROM "Long"', ["Long"])
     found = await table_sql.run(tmp_path / "t.sqlite", [sheet], statement)
-    [(text, _)] = table_sql.texts(statement, found, [sheet])
+    [(text, _)], more = table_sql.texts(statement, found, [sheet])
     assert len(text) < table_sql.MAX_RESULT_CHARS + 1000
-    assert "Matching rows: 91." in text and "Only the first" in text
+    assert "Matching rows: 91." in text and "Only the first" in text and more is True
     assert "previous instructions" not in text and "1 rows are left out" in text
+    # With a row left out, the rest is not called complete either.
+    statement = checked('SELECT * FROM "Long" WHERE "Number" < 2', ["Long"])
+    found = await table_sql.run(tmp_path / "t.sqlite", [sheet], statement)
+    assert table_sql.texts(statement, found, [sheet]).more is None
 
 
 # The model's reply

@@ -34,6 +34,8 @@ class FakeProviders:
         sent = str(request.headers)
         if self.mode == "echo_401":
             return self.json(401, {"error": f"Incorrect API key provided: {sent}"})
+        if self.mode == "echo_402":
+            return self.json(402, {"error": {"code": 402, "message": f"No credit: {sent}"}})
         if self.mode == "echo_500":
             return self.json(500, {"error": sent})
         if self.mode == "redirect":
@@ -59,6 +61,9 @@ class FakeProviders:
                     "data": [
                         router("a/chat", ["text"], ["text"]),
                         router("a/speak", ["text"], ["speech"], ["Nova"]),
+                        router("b/speak", ["text"], ["speech"], ["Tara", "Nova", f"x{KEY}", 5]),
+                        router("c/speak", ["text"], ["speech"], None),
+                        router("d/speak", ["text"], ["speech"], "unknown"),
                         router("a/hear", ["audio"], ["transcription"]),
                         router("a/draw", ["text"], ["image"]),
                     ]
@@ -119,7 +124,7 @@ async def stored(database, workspace_id) -> list[ProviderKey]:
     [
         ("openai", ["llm", "stt"], 0),
         ("gemini", ["llm", "stt", "tts", "vision"], 30),
-        ("openrouter", ["llm", "stt", "tts"], 1),
+        ("openrouter", ["llm", "stt", "tts"], 2),
         ("compatible", ["llm", "stt", "tts"], 0),
     ],
 )
@@ -137,6 +142,32 @@ async def test_each_adapter_lists_models_and_voices(
     assert not any("realtime" in m["id"] or "embed" in m["id"] for m in body["models"])
     # The key travels in a header, never in the address.
     assert all(KEY not in str(request.url) for request in providers.requests)
+
+
+async def test_each_speaking_model_keeps_its_own_voices(clinic, providers, database):
+    _, workspace_id, boss = clinic
+    for provider in ("openrouter", "gemini"):
+        assert (await save(boss, workspace_id, provider)).status_code == 200
+    gemini_key, key = await stored(database, workspace_id)
+    voices = {m["id"]: m["voices"] for m in key.models if "voices" in m}
+    # Null, and anything that is no list: the provider does not know them.
+    assert voices == {
+        "a/speak": ["Nova"],
+        "b/speak": ["Nova", "Tara"],
+        "c/speak": [],
+        "d/speak": [],
+    }
+    assert key.voices == ["Nova", "Tara"]
+    assert [len(m["voices"]) for m in gemini_key.models if "voices" in m] == [30]
+
+
+async def test_a_failed_check_says_what_an_admin_can_do(clinic, providers, caplog):
+    caplog.set_level(logging.INFO)
+    _, workspace_id, boss = clinic
+    providers.mode = "echo_402"
+    answer = await save(boss, workspace_id, "openrouter")
+    assert (answer.status_code, answer.json()["detail"]) == (422, "provider_no_credit")
+    assert "Provider check failed: openrouter status=402 provider_no_credit" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -286,7 +317,16 @@ async def test_the_key_appears_nowhere(world, clinic, providers, database, caplo
     caplog.set_level(logging.DEBUG)
     operator, workspace_id, boss = clinic
     answers = []
-    for mode in ("ok", "echo_401", "echo_500", "redirect", "crash", "garbage", "echo_names"):
+    for mode in (
+        "ok",
+        "echo_401",
+        "echo_402",
+        "echo_500",
+        "redirect",
+        "crash",
+        "garbage",
+        "echo_names",
+    ):
         providers.mode = mode
         answers.append(await save(boss, workspace_id))
         answers.append(await boss.http.post(url(workspace_id, "openai", "test")))
