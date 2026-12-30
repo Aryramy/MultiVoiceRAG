@@ -4,19 +4,19 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-30
-- **Three fixes after the user's test with OpenAI and OpenRouter (F060, F061) are on the local branch `openrouter-voice-fixes`, not pushed:**
+- **Three fixes after the user's test with OpenAI and OpenRouter (F060, F061) are on the branch `openrouter-voice-fixes`, with a pull request, not merged:**
   - each speaking model offers and accepts only its own voices; where the provider publishes none, the name is optional (D137)
   - the answer model is told "there are more" only of a list the app cut (D138, prompt `answer-8`)
   - provider errors say what to do, and the log has the HTTP status and the provider's words without key or text (D139)
   - Live check by the user on 2026-12-30: OpenRouter speaks, and OpenAI no longer says there are more (F062, F063). `whisper-1` misheard 3 of 4 spoken Arabic questions
-  - a list from a table is asked for with its values, since OpenAI gave names without prices (D140, prompts `answer-9` and `table-2`). **Not seen with a real model yet**
+  - a list from a table is asked for with its values, since OpenAI gave names without prices (D140, prompts `answer-9` and `table-2`). The user saw the prices afterwards (F064)
 - v1.2, Excel and CSV (D135, F054), is merged: pull request 34, `main` is `7430351`, its checks are green. 4 of 4 live questions were right on the laptop (F058). By voice 4 of 6 were answered; one found no answer, one met the speech limit (F059)
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33. Its live check found one incomplete list and one wrong Arabic count (F053)
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - Milestones 1 and 3 are merged (pull requests 28 and 29); Milestone 2 (Docling) is dropped (F047, D129)
 - Milestone 4 removed the old local check (D131), and brought the question limit back to 200 a day, in the laptop's workspace too. The default was always 200
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run: `openrouter-voice-fixes` on the laptop, 2026-12-30, on SQLite only: 1,220 passed, 40 skipped, none failed. Lint clean; frontend lint, types, tests (14) and build pass. The new voice settings were seen in a browser with fake providers, in English and Arabic. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
+- Last full run: `openrouter-voice-fixes` at `4494f3e` on the laptop, 2026-12-30, on SQLite only: 1,220 passed, 40 skipped, none failed. After D140 the 12 related test files alone: 434 passed, 2 skipped. Lint clean; frontend lint, types, tests (14) and build pass. The new voice settings were seen in a browser with fake providers, in English and Arabic. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -52,7 +52,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. The user asks "Which services cost less than 100?" again with OpenAI: the prices should be there (D140). Then the user decides about pushing `openrouter-voice-fixes` and a pull request. No push, no merge, no Auto-fix without their word
+1. The user decides about merging the pull request of `openrouter-voice-fixes` once its checks are green. No merge and no Auto-fix without their word
 2. A task of its own, plan first: Gemini's speech limits are too low for voice at the user's tier (F059)
 
 Do not tune the judge, the voice delay or the search
