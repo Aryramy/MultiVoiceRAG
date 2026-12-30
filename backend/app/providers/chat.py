@@ -5,8 +5,8 @@ default with low reasoning effort. No tools are offered. If a provider turns a s
 before answering, the call is repeated once with the next simpler settings, and the process
 remembers what worked.
 
-The provider's error text is read only to choose the next step. It is never stored, logged or
-shown, because it can repeat the key.
+The provider's error text is read only to choose the next step. It is never stored or shown, because
+it can repeat the key or a passage. The log gets the words that `base.error_words` lets through.
 """
 
 from collections.abc import AsyncIterator, Callable
@@ -14,7 +14,14 @@ from dataclasses import dataclass
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers.base import ProviderError, open_stream, sse_events
+from app.providers.base import (
+    ProviderError,
+    log_refusal,
+    open_stream,
+    refusal_code,
+    sse_events,
+    stream_error,
+)
 from app.providers.gate import Permit
 from app.providers.vision import SETTING_WORDS, Profile, Request, simpler
 
@@ -41,6 +48,8 @@ class ChatAdapter:
     delta: Callable[[dict], tuple[str, bool]]
     params: dict[str, str] | None = None
     key_words: tuple[str, ...] = ()
+    # What a 404 means here.
+    missing: str = "model_unavailable"
 
 
 _ADAPTERS: dict[Provider, ChatAdapter] = {}
@@ -93,22 +102,29 @@ async def stream_text(client: SafeClient, permit: Permit, task: ChatTask) -> Asy
                         return
                 # The stream ended without saying the answer was complete.
                 raise ProviderError("provider_error")
-            said = (await reply.read(MAX_ERROR_BYTES)).decode("utf-8", "ignore").lower()
+            body = await reply.read(MAX_ERROR_BYTES)
+        said = body.decode("utf-8", "ignore").lower()
         last = step == len(chain) - 1
         if reply.status in (400, 404, 422) and not last and any(w in said for w in SETTING_WORDS):
             continue
-        raise ProviderError(_error_code(adapter, reply.status, said))
+        code = refusal_code(
+            reply.status,
+            said,
+            adapter.key_words,
+            refused="model_refused",
+            missing=adapter.missing,
+        )
+        log_refusal(
+            permit.provider.value,
+            (task.model,),
+            reply.status,
+            code,
+            body,
+            permit.api_key,
+            task.user,
+        )
+        raise ProviderError(code, reply.status)
     raise ProviderError("provider_error")
-
-
-def _error_code(adapter: ChatAdapter, status: int, said: str) -> str:
-    if status in (401, 403) or (status == 400 and any(w in said for w in adapter.key_words)):
-        return "key_rejected"
-    if status == 429:
-        return "provider_rate_limited"
-    if status == 404:
-        return "model_unavailable"
-    return "provider_error"
 
 
 def chat_request(
@@ -132,7 +148,7 @@ def chat_request(
 
 def chat_delta(event: dict) -> tuple[str, bool]:
     if "error" in event:
-        raise ProviderError("provider_error")
+        raise stream_error(event)
     choices = event.get("choices")
     if not isinstance(choices, list) or not choices:
         # A usage report or a keep-alive.

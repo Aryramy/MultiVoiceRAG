@@ -14,6 +14,9 @@ from app.providers.base import Capability, Discovery, discovery, get_json, items
 from app.providers.gate import Permit
 
 BASE = "https://openrouter.ai/api/v1"
+# Answers and speech are sent with `data_collection: deny`. When no host of a listed model agrees to
+# that, OpenRouter answers 404, the same as for a model that is gone.
+NO_HOST = "provider_no_private_host"
 # Reasoning models, which take only their default temperature.
 REASONING = ("openai/gpt-5", "openai/o1", "openai/o3", "openai/o4", "gemini-3", "thinking", "-r1")
 
@@ -44,7 +47,8 @@ async def discover(client: SafeClient, permit: Permit) -> Discovery:
     models = items(data, "data")
     return discovery(
         [(m.get("id"), _capabilities(m)) for m in models],
-        [voice for m in models for voice in strings(m.get("supported_voices"))],
+        # Null for a model whose voices OpenRouter does not know. Some of those take none at all.
+        {str(m.get("id")): strings(m.get("supported_voices")) for m in models},
         permit.api_key,
     )
 
@@ -83,7 +87,9 @@ def _chat_request(permit: Permit, task: chat.ChatTask, profile: vision.Profile) 
 
 chat.register(
     Provider.OPENROUTER,
-    chat.ChatAdapter(profile=_profile, request=_chat_request, delta=chat.chat_delta),
+    chat.ChatAdapter(
+        profile=_profile, request=_chat_request, delta=chat.chat_delta, missing=NO_HOST
+    ),
 )
 
 
@@ -111,5 +117,5 @@ def _speak(permit: Permit, task: speech.SpeakTask) -> speech.SpeakRequest:
 
 speech.register(
     Provider.OPENROUTER,
-    speech.SpeechAdapter(hear=_hear, heard=speech.heard_text, speak=_speak),
+    speech.SpeechAdapter(hear=_hear, heard=speech.heard_text, speak=_speak, missing=NO_HOST),
 )

@@ -28,7 +28,7 @@ async def discover(client: SafeClient, permit: Permit) -> Discovery:
     )
     return discovery(
         [(m.get("id"), capabilities_from_name(str(m.get("id")))) for m in items(data, "data")],
-        [],
+        {},
         permit.api_key,
     )
 

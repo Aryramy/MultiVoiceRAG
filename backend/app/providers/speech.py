@@ -7,7 +7,8 @@ where the provider offers that.
 A voice must read a checked sentence word for word. Models that answer or rephrase are not used
 for speech: OpenAI's remaining voices are such models, so it has no text to speech here.
 
-The provider's error text is never stored, logged or shown, because it can repeat the key.
+The provider's error text is never stored or shown, because it can repeat the key or what is being
+said. The log gets the words that `base.error_words` lets through.
 """
 
 import base64
@@ -20,7 +21,15 @@ from dataclasses import dataclass
 
 from app.core.safe_http import SafeClient
 from app.db.models import Provider
-from app.providers.base import Capability, ProviderError, open_stream, post_bytes, sse_events
+from app.providers.base import (
+    Capability,
+    ProviderError,
+    log_refusal,
+    open_stream,
+    post_bytes,
+    refusal_code,
+    sse_events,
+)
 from app.providers.gate import Permit
 
 HEARD_RATE = 16_000
@@ -41,7 +50,8 @@ class HearTask:
 @dataclass(frozen=True)
 class SpeakTask:
     model: str
-    voice: str
+    # None: the model's own default. Some models turn a request down that names a voice.
+    voice: str | None
     text: str
     seconds: float
     idle_seconds: float
@@ -77,6 +87,8 @@ class SpeechAdapter:
     # Narrows what a key's saved model list claims.
     usable: Callable[[str, Capability], bool] = _any_model
     key_words: tuple[str, ...] = ()
+    # What a 404 means here.
+    missing: str = "speech_model_unavailable"
 
 
 _ADAPTERS: dict[Provider, SpeechAdapter] = {}
@@ -104,7 +116,7 @@ async def transcribe(client: SafeClient, permit: Permit, task: HearTask) -> str:
     upload = adapter.hear(permit, task)
     status, body = await post_bytes(client, upload.url, upload.headers, upload.body, task.seconds)
     if status != 200:
-        raise ProviderError(_error_code(adapter, status, body[:MAX_ERROR_BYTES]))
+        raise _refusal(adapter, permit, (task.model,), status, body[:MAX_ERROR_BYTES], None)
     if len(body) > MAX_TRANSCRIPT_BYTES:
         raise ProviderError("provider_error")
     try:
@@ -132,9 +144,9 @@ async def synthesize(client: SafeClient, permit: Permit, task: SpeakTask) -> Asy
         accept="text/event-stream" if request.event else "*/*",
     ) as reply:
         if reply.status != 200:
-            raise ProviderError(
-                _error_code(adapter, reply.status, await reply.read(MAX_ERROR_BYTES))
-            )
+            body = await reply.read(MAX_ERROR_BYTES)
+            names = (task.model, task.voice)
+            raise _refusal(adapter, permit, names, reply.status, body, task.text)
         rate = RATE.search(reply.content_type)
         if rate and int(rate.group(1)) != SPOKEN_RATE:
             # Played at the wrong speed it would be unintelligible.
@@ -163,15 +175,23 @@ async def _from_events(reply, read) -> AsyncIterator[bytes]:
     raise ProviderError("provider_error")
 
 
-def _error_code(adapter: SpeechAdapter, status: int, body: bytes) -> str:
-    said = body.decode("utf-8", "ignore").lower()
-    if status in (401, 403) or (status == 400 and any(w in said for w in adapter.key_words)):
-        return "key_rejected"
-    if status == 429:
-        return "provider_rate_limited"
-    if status == 404:
-        return "speech_model_unavailable"
-    return "provider_error"
+def _refusal(
+    adapter: SpeechAdapter,
+    permit: Permit,
+    names: tuple[str | None, ...],
+    status: int,
+    body: bytes,
+    sent: str | None,
+) -> ProviderError:
+    code = refusal_code(
+        status,
+        body.decode("utf-8", "ignore").lower(),
+        adapter.key_words,
+        refused="speech_refused",
+        missing=adapter.missing,
+    )
+    log_refusal(permit.provider.value, names, status, code, body, permit.api_key, sent)
+    return ProviderError(code, status)
 
 
 def decoded(data: object) -> bytes:
@@ -239,11 +259,7 @@ def heard_text(data: dict) -> str:
 
 
 def speech_request(url: str, permit: Permit, task: SpeakTask, extra: dict) -> SpeakRequest:
-    payload = {
-        "model": task.model,
-        "input": task.text,
-        "voice": task.voice,
-        "response_format": "pcm",
-        **extra,
-    }
+    payload = {"model": task.model, "input": task.text, "response_format": "pcm", **extra}
+    if task.voice:
+        payload["voice"] = task.voice
     return SpeakRequest(url, {"Authorization": f"Bearer {permit.api_key}"}, payload)

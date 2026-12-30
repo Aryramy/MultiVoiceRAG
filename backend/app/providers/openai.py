@@ -42,7 +42,7 @@ def _capabilities(name: str) -> set[Capability]:
 async def discover(client: SafeClient, permit: Permit) -> Discovery:
     data = await get_json(client, f"{BASE}/models", {"Authorization": f"Bearer {permit.api_key}"})
     models = [(m.get("id"), _capabilities(str(m.get("id")))) for m in items(data, "data")]
-    return discovery(models, [], permit.api_key)
+    return discovery(models, {}, permit.api_key)
 
 
 def _profile(model: str) -> vision.Profile:

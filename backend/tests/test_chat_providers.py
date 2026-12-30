@@ -162,18 +162,49 @@ async def test_a_refused_setting_is_retried_once_and_remembered(fake):
 @pytest.mark.parametrize(
     ("status", "code"),
     [
+        (400, "model_refused"),
         (401, "key_rejected"),
-        (429, "provider_rate_limited"),
+        (402, "provider_no_credit"),
         (404, "model_unavailable"),
+        (429, "provider_rate_limited"),
         (500, "provider_error"),
     ],
 )
-async def test_errors_become_our_codes_and_never_repeat_the_key(fake, status, code):
+async def test_errors_become_our_codes_and_never_repeat_the_key(fake, status, code, caplog):
     fake.status = status
     with pytest.raises(ProviderError) as caught:
         await written(fake, Provider.OPENAI, "gpt-4.1-x")
     assert caught.value.code == code
     assert KEY not in str(caught.value) and KEY not in repr(caught.value)
+    assert f"openai 'gpt-4.1-x' status={status} code={code} said: bad …" in caplog.text
+    assert KEY not in caplog.text
+
+
+async def test_a_404_of_openrouter_names_the_privacy_rule(fake):
+    fake.status = 404
+    with pytest.raises(ProviderError) as caught:
+        await written(fake, Provider.OPENROUTER, "vendor/model-x")
+    assert caught.value.code == "provider_no_private_host"
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        ({"code": 402, "message": KEY}, "provider_no_credit"),
+        ({"code": 429, "message": KEY}, "provider_rate_limited"),
+        ({"code": "server_error", "message": KEY}, "provider_error"),
+        ("broken", "provider_error"),
+    ],
+)
+@pytest.mark.parametrize("provider", [Provider.OPENROUTER, Provider.GEMINI])
+async def test_an_error_inside_the_stream_keeps_its_meaning(provider, error, code):
+    class Breaks(FakeChat):
+        def handle(self, request):
+            return httpx.Response(200, stream=httpx.ByteStream(sse({"error": error})))
+
+    with pytest.raises(ProviderError) as caught:
+        await written(Breaks(), provider, "gemini-2.5-flash")
+    assert caught.value.code == code and KEY not in repr(caught.value)
 
 
 @pytest.mark.parametrize(

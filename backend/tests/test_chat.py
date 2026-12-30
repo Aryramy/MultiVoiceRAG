@@ -334,6 +334,33 @@ async def test_a_provider_failure_mid_answer_keeps_what_was_sent(site):
     assert reply.refusal == "generation_failed"
 
 
+async def test_a_provider_that_refuses_is_explained(site):
+    """Each reason has a text that says who can put it right. Others stay a general failure."""
+
+    class Refused(Scripted):
+        async def stream(self, request):
+            raise ProviderError(self.pieces)
+            yield
+
+    await ready(site, (HOURS, "internal"))
+    texts = set()
+    for code in sorted(replies.PROVIDER_CODES):
+        site.services.pipeline.answers = Refused(code)
+        for language, question in (
+            ("en", "When does the Northwind clinic open on Sunday?"),
+            ("ar", "متى تفتح عيادة Northwind يوم الأحد؟"),
+        ):
+            reply = await ask(site.boss, site, question)
+            said = next(data["text"] for kind, data in reply.events if kind == "refusal")
+            if reply.refusal != "no_evidence":
+                assert (reply.refusal, said) == (code, replies.REFUSALS[code][language])
+                texts.add(said)
+    assert len(texts) >= len(replies.PROVIDER_CODES)
+    site.services.pipeline.answers = Refused("key_rejected")
+    reply = await ask(site.boss, site, "When does the Northwind clinic open on Sunday?")
+    assert reply.refusal == "generation_failed"
+
+
 async def test_a_closed_stream_still_saves_what_was_sent(site):
     """The browser goes away after the first sentence."""
     await ready(site, (HOURS, "internal"))

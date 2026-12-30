@@ -80,6 +80,7 @@ from app.rag.prompt import (
     Reading,
     Source,
     system_text,
+    table_reading,
     user_text,
 )
 from app.rag.router import Plan, Turn
@@ -202,6 +203,8 @@ class _Table:
     document_id: uuid.UUID
     version_id: uuid.UUID
     texts: tuple[tuple[str, dict], ...]
+    # Whether the list was cut (table_sql.Shown).
+    more: bool | None
 
 
 class Pipeline:
@@ -445,7 +448,7 @@ class Pipeline:
                 result = _Table(
                     found.document_id,
                     found.version_id,
-                    table_sql.texts(statement, rows, found.sheets),
+                    *table_sql.texts(statement, rows, found.sheets),
                 )
                 break
         except table_sql.Rejected as error:
@@ -474,7 +477,7 @@ class Pipeline:
             try:
                 if table is not None:
                     passages, texts = await self._table_passages(session, asker, table)
-                    reading = Reading.TABLE
+                    reading = table_reading(table.more)
                 if not texts:
                     passages, reading = await self._read(session, asker, limits, question, plan)
                     texts = [chunk.text for _, chunk in passages]
@@ -532,7 +535,7 @@ class Pipeline:
             # No transaction stays open while the model writes.
             await session.commit()
         # Nobody wants twenty sentences read out, and the judge takes eight at a time.
-        listing = reading in (Reading.WHOLE, Reading.TABLE)
+        listing = reading not in (Reading.FOUND, Reading.PART)
         long = listing and judge is None and asker.source != "voice"
         most = MAX_LIST_SENTENCES if long else MAX_SENTENCES
         request = AnswerRequest(
@@ -792,6 +795,8 @@ class Pipeline:
             return Stopped(code, replies.STOPPED[language])
         if code == JUDGE_FAILED:
             return Pipeline._refused("check_unavailable", language)
-        return Pipeline._refused(
-            "generation_failed" if provider else "answer_unconfirmed", language
-        )
+        if not provider:
+            return Pipeline._refused("answer_unconfirmed", language)
+        # What an admin can put right has its own text.
+        known = code in replies.PROVIDER_CODES
+        return Pipeline._refused(code if known else "generation_failed", language)

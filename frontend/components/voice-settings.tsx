@@ -9,6 +9,7 @@ import {
   type VoiceSettings as Settings,
 } from "@/lib/api";
 import type { Key } from "@/lib/i18n";
+import { keptVoice, voiceField } from "@/lib/voice-choice";
 
 type Chosen = Omit<Settings, "choices">;
 
@@ -47,6 +48,7 @@ export function VoiceSettings({ id }: { id: string }) {
   const hears = choices.filter((choice) => choice.stt_models.length > 0);
   const speaks = choices.filter((choice) => choice.tts_models.length > 0);
   const speaker = speaks.find((choice) => choice.provider === chosen.tts_provider);
+  const field = voiceField(speaker?.voices, chosen.tts_model);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSaved(false);
@@ -109,26 +111,37 @@ export function VoiceSettings({ id }: { id: string }) {
           value={chosen.tts_model}
           options={speaker?.tts_models ?? []}
           required={Boolean(chosen.tts_provider)}
-          onChange={(model) => change({ tts_model: model })}
+          onChange={(model) =>
+            change({
+              tts_model: model,
+              tts_voice: keptVoice(speaker?.voices, model, chosen.tts_voice),
+            })
+          }
         />
-        {speaker && speaker.voices.length === 0 ? (
+        {field.how === "test" && <p>{t("error_voices_outdated")}</p>}
+        {field.how === "type" && (
           <div className="field">
-            <label htmlFor="voice-tts-voice">{t("voiceName")}</label>
+            <label htmlFor="voice-tts-voice">{t("voiceNameOptional")}</label>
             <input
               id="voice-tts-voice"
               dir="ltr"
               maxLength={200}
-              required
+              aria-describedby="voice-tts-voice-hint"
               value={chosen.tts_voice ?? ""}
               onChange={(event) => change({ tts_voice: event.target.value || null })}
             />
+            <p id="voice-tts-voice-hint" className="muted">
+              {t("voiceNameHint")}
+            </p>
           </div>
-        ) : (
+        )}
+        {field.how === "pick" && (
           <Pick
             id="voice-tts-voice"
             label="voiceName"
-            value={chosen.tts_voice}
-            options={speaker?.voices ?? []}
+            // A saved voice of another model is not shown: it must be chosen again.
+            value={keptVoice(speaker?.voices, chosen.tts_model, chosen.tts_voice)}
+            options={field.voices}
             required={Boolean(chosen.tts_provider)}
             onChange={(voice) => change({ tts_voice: voice })}
           />
