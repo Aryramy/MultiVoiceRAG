@@ -14,7 +14,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33. Its live check found one incomplete list and one wrong Arabic count (F053)
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run: `feat/supertonic-tts` on the laptop, 2026-12-31, on SQLite only: 1,373 passed, 42 skipped, none failed. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. Since then the choice in the voice settings was added: only the related backend tests and the website's checks were run, not the full suite again. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
+- Last full run: `feat/supertonic-tts` on the laptop, 2026-12-31, on SQLite only: 1,376 passed, 42 skipped, none failed. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. This includes the choice in the voice settings; the website's checks passed too. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -71,7 +71,7 @@ Do not tune the judge, the voice delay or the search
 - `bench_grounding --workspace` is a paid run with the workspace's saved key: ask first
 - `npm run build` writes to the folder the laptop's website runs from: rebuild only when restarting it
 - Do not retune against the held-out part. The questions and false sentences of `passage_set.py` have been seen now, so a new decision needs new sentences
-- The backend suite takes 3 to 10 minutes on the laptop in four or five parallel parts, each with its own `--basetemp`; 10 with the app running beside it
+- The backend suite takes 3 to 10 minutes on the laptop in four or five parallel parts, each with its own `--basetemp`; 10 with the app running beside it, 21 in one part. Always name the test files: `pytest` without a path skips the settings in `backend/pyproject.toml` and fails by the hundred
 - A Gemini key saved before 5A needs "Test" once, to list transcription models (D088)
 - The real room test needs `VR_LIVEKIT_SERVER` set to the server's full path, and ports 7880 and 7882 free
 - A red `benchmark` on speed alone is most likely the runner's CPU, AMD or not (D079, D122): rerun the job
