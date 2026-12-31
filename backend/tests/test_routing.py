@@ -176,6 +176,15 @@ def test_only_a_complete_document_lets_the_model_say_what_it_does_not_hold(langu
     assert "{" not in "".join(said.values())
 
 
+def test_the_model_is_told_to_keep_digits_and_to_cite_only_what_comes_closest():
+    for reading in Reading:
+        said = system_text("en", reading)
+        assert "what is in digits there stays in digits" in said
+        # It read this as "write the numbers in words" (D143).
+        assert "in words instead" not in said
+    assert "never list the other passages" in system_text("en", Reading.WHOLE)
+
+
 # In a conversation
 
 

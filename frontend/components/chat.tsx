@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorText, useAction, useText } from "@/components/ui";
 import { VoicePanel } from "@/components/voice-panel";
 import {
@@ -16,6 +16,7 @@ import {
   streamAnswer,
 } from "@/lib/api";
 import { errorKey } from "@/lib/i18n";
+import { byPage } from "@/lib/source-list";
 import type { VoiceMessage } from "@/lib/voice-messages";
 
 const direction = (language: string) => (language === "ar" ? "rtl" : "ltr");
@@ -370,9 +371,9 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
       {message.citations.length > 0 && (
         <>
           <p className="who muted">{t("sources")}</p>
-          <ol className="sources">
-            {message.citations.map((citation) => (
-              <li key={citation.marker} value={citation.marker}>
+          <ul className="sources">
+            {byPage(message.citations).map(({ first: citation, citations }) => (
+              <li key={citation.marker}>
                 {citation.available ? (
                   <>
                     <bdi>{citation.title}</bdi>,{" "}
@@ -389,9 +390,26 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
                       })
                     )}
                     <span className="actions">
-                      <button className="link" onClick={() => show(citation)}>
-                        {t("openSource")}
-                      </button>
+                      {citations.length === 1 ? (
+                        <button className="link" onClick={() => show(citation)}>
+                          {t("openSource")} <bdi>[{citation.marker}]</bdi>
+                        </button>
+                      ) : (
+                        <span>
+                          {t("openSources")}{" "}
+                          {citations.map((one) => (
+                            <Fragment key={one.marker}>
+                              <button
+                                className="link"
+                                aria-label={`${t("openSource")} [${one.marker}]`}
+                                onClick={() => show(one)}
+                              >
+                                <bdi>[{one.marker}]</bdi>
+                              </button>{" "}
+                            </Fragment>
+                          ))}
+                        </span>
+                      )}
                       <a
                         href={`/api/workspaces/${workspaceId}/documents/${citation.document_id}/file`}
                       >
@@ -404,7 +422,7 @@ function Message({ message, workspaceId }: { message: ChatMessage; workspaceId: 
                 )}
               </li>
             ))}
-          </ol>
+          </ul>
         </>
       )}
       <ErrorText code={error} />

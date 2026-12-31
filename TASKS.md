@@ -236,6 +236,7 @@ On a 55-page sample PDF, table rows are cut apart: a duration lands in a passage
 - [x] Pull request 2 (v1.2): Excel and CSV, answered by a checked read-only query on all rows (D135). Tested with scripted replies; live check on the laptop done, 4 of 4 questions right from a query (F058). Merged (pull request 34, `7430351`)
 - [x] After the user's test with OpenAI and OpenRouter (F060, F061): voices of each speaking model alone (D137), "there are more" only of a list that was cut (D138), provider errors that say what to do (D139), lists from a table with their values (D140). Tested with fakes, and by the user with real providers (F062 to F064). Merged (pull request 35, `d4559ad`)
 - [ ] Supertonic 3 as an optional local speaking model, off by default (D141, F065), on `feat/supertonic-tts`. Tested with a stand-in, with the real model, and through a real LiveKit room. Heard by the user in the app; chosen in the voice settings beside the providers. Not pushed
+- [ ] Numbers stay in digits, only the closest passage is cited when nothing meets a condition, and each page is listed once under an answer (D143, F066), on `answer-figures-and-sources`, which follows `feat/supertonic-tts`. No live question yet. Not pushed
 - [ ] Gemini's speech limits are too low for voice at the user's tier (F059). A task of its own: plan first
 
 Limits of v1.2, on purpose:

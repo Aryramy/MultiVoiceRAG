@@ -13,7 +13,7 @@ hold.
 from dataclasses import dataclass
 from enum import Enum
 
-PROMPT_VERSION = "answer-9"
+PROMPT_VERSION = "answer-10"
 # Said instead of an answer when the passages do not answer the question.
 NO_ANSWER = "NO_ANSWER"
 MAX_SENTENCES = 8
@@ -39,9 +39,10 @@ conclusion, a summary or a sentence that applies the rule to the case.
 4. End every sentence, the last one too, with the number of the passage that supports it, in \
 square brackets, before the full stop. Example: The office opens at 8:00 [2]. If two passages \
 each say the same thing, cite both: [1, 3].
-5. Keep every number, date, time, amount and name exactly as the passage gives it. Never write \
-a number, date or day that the passages do not contain, even if the question gives it or you \
-worked it out: describe it in words instead.
+5. Keep every number, date, time, amount and name exactly as the passage gives it: what is in \
+digits there stays in digits. Never write a number, date or day that the passages do not contain, \
+neither in digits nor spelled out, even if the question gives it or you worked it out: say what it \
+is without giving it.
 6. Write the whole answer in {language}, even when the passages are in another language. Translate \
 every phrase, including units and periods of time. Leave only proper names, document references \
 and currency codes as they are written.
@@ -66,7 +67,8 @@ all fit, say in the last sentence that there are more. To sum up a document, giv
 - If the documents hold what the question is about but nothing in them meets its condition, say so \
 plainly in the first sentence. Then name the item or items that come closest to the condition, \
 such as the lowest or the highest, with their values. End both sentences with the number of the \
-passage that holds those items. This is an answer: do not reply {no_answer}.
+passage that holds those items, and never list the other passages you went through. This is an \
+answer: do not reply {no_answer}.
 - Reply {no_answer} only when the documents hold nothing about what is asked.
 """
 
