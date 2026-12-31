@@ -130,11 +130,14 @@ def _refused(error: ProviderError) -> Exception:
 
 
 @router.get("")
-async def list_keys(access: AdminDep) -> ProvidersOut:
+async def list_keys(access: AdminDep, services: ServicesDep) -> ProvidersOut:
     allowed = await _allowed(access)
     rows = await access.session.scalars(select(ProviderKey).order_by(ProviderKey.provider))
     keys = [_key_out(key, allowed) for key in rows]
     working = {c for key in keys if key.allowed and not key.error for c in key.capabilities}
+    if services.settings.local_speaker:
+        # No key is needed for it.
+        working.add(Capability.TTS)
     features = Features(
         llm=Capability.LLM in working,
         stt=Capability.STT in working,

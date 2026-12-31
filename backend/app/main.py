@@ -34,6 +34,7 @@ from app.ingestion.worker import build_worker
 from app.rag.judges import build_judges
 from app.rag.models import build_answer_models
 from app.rag.pipeline import Pipeline
+from app.voice.local_speech import build_speaker
 from app.voice.sessions import VoiceSessions
 from app.voice.speech import build_voices
 
@@ -65,8 +66,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         files=files,
     )
 
+    speaker = build_speaker(settings)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        if speaker is not None:
+            # Before anything else, so that missing files stop the start with a clear reason.
+            await speaker.load()
         await expire_all_uploads(database, files)
         stop = asyncio.Event()
         task = None
@@ -99,7 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         vectors=vectors,
         embedder=embedder,
         pipeline=pipeline,
-        voices=build_voices(settings, box, http),
+        voices=build_voices(settings, box, http, speaker),
         voice_sessions=VoiceSessions(database, settings),
         check_slot=check_slot,
     )

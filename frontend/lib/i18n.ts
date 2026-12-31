@@ -220,6 +220,13 @@ const en = {
   voiceSettings: "Voice models",
   voiceSettingsText:
     "One model writes down spoken questions and another reads the answers aloud. They can come from different providers. Voice stays off until both are chosen, and recordings are never stored.",
+  voiceSettingsTextBuiltIn:
+    "Choose the model that writes down spoken questions, and the voice that reads the answers aloud. Recordings are never stored.",
+  voiceBuiltIn: "Built-in voice (no key needed)",
+  voiceBuiltInText:
+    "The built-in voice is free and needs no other settings. To use a different voice, choose its provider here.",
+  voiceOpenaiListensOnly:
+    "OpenAI is not listed because it is ending its text-to-speech models. It can still listen.",
   voiceArabicBeta: "Arabic voice is in beta. Answers are spoken in Modern Standard Arabic.",
   voiceNoHearing:
     "No saved key lists a model that writes down speech. Add or test a key under AI providers.",
@@ -699,6 +706,13 @@ const ar: Record<Key, string> = {
   voiceSettings: "نماذج الصوت",
   voiceSettingsText:
     "نموذج يحوّل الأسئلة المنطوقة إلى نص، وآخر يقرأ الإجابات بصوت مسموع. يمكن أن يكونا من مزوّدين مختلفين. يبقى الصوت متوقفًا حتى تختار الاثنين، ولا تُحفظ التسجيلات أبدًا.",
+  voiceSettingsTextBuiltIn:
+    "اختر النموذج الذي يحوّل الأسئلة المنطوقة إلى نص، والصوت الذي يقرأ الإجابات. لا تُحفظ التسجيلات أبدًا.",
+  voiceBuiltIn: "الصوت المدمج (لا يحتاج إلى مفتاح)",
+  voiceBuiltInText:
+    "الصوت المدمج مجاني ولا يحتاج إلى إعدادات أخرى. لاستخدام صوت آخر، اختر مزوّده هنا.",
+  voiceOpenaiListensOnly:
+    "لا يظهر OpenAI في القائمة لأنه سيوقف نماذج تحويل النص إلى كلام. ما زال بإمكانه الاستماع.",
   voiceArabicBeta: "الصوت العربي في مرحلة تجريبية. تُنطق الإجابات بالعربية الفصحى.",
   voiceNoHearing:
     "لا يوجد مفتاح محفوظ يتيح نموذجًا يحوّل الكلام إلى نص. أضف مفتاحًا أو اختبره ضمن مزوّدي الذكاء الاصطناعي.",

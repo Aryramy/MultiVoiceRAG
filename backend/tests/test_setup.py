@@ -49,6 +49,7 @@ def test_hosted_settings_are_accepted():
         {"ocr_backend": "simulated"},
         {"answer_backend": "simulated"},
         {"speech_backend": "simulated"},
+        {"tts_provider": "supertonic"},
         {"livekit_url": "ws://voice.example.com"},
         {"livekit_api_key": "devkey"},
         {"livekit_api_secret": "secret"},

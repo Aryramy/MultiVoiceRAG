@@ -43,6 +43,8 @@ class VoiceChoice(BaseModel):
 
 
 class VoiceSettingsOut(VoiceSettingsIn):
+    # This server has a voice of its own. It speaks when no provider is chosen for it.
+    local_speaker: bool
     choices: list[VoiceChoice]
 
 
@@ -56,7 +58,7 @@ def _speech_models(key: ProviderKey, capability: Capability) -> list[str]:
 
 
 @router.get("/settings")
-async def read_settings(access: AdminDep) -> VoiceSettingsOut:
+async def read_settings(access: AdminDep, services: ServicesDep) -> VoiceSettingsOut:
     chosen = await access.session.scalar(select(VoiceSettings)) or VoiceSettings()
     workspace = await current_workspace(access.session)
     choices = []
@@ -83,6 +85,7 @@ async def read_settings(access: AdminDep) -> VoiceSettingsOut:
         tts_model=chosen.tts_model,
         tts_voice=chosen.tts_voice,
         paid_tier_confirmed=bool(chosen.paid_tier_confirmed),
+        local_speaker=services.settings.local_speaker,
         choices=choices,
     )
 
@@ -105,7 +108,9 @@ async def _check(
 
 
 @router.put("/settings")
-async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSettingsOut:
+async def save_settings(
+    body: VoiceSettingsIn, access: AdminDep, services: ServicesDep
+) -> VoiceSettingsOut:
     hearing = (body.stt_provider, body.stt_model)
     speaking = (body.tts_provider, body.tts_model)
     if any(any(half) and not all(half) for half in (hearing, speaking)):
@@ -144,7 +149,7 @@ async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSetting
     if gemini:
         access.audit("voice_settings.gemini_paid_tier_confirmed", chosen.id)
     await access.session.commit()
-    return await read_settings(access)
+    return await read_settings(access, services)
 
 
 # Sessions
@@ -167,7 +172,7 @@ class SessionOut(BaseModel):
 async def start_session(body: SessionIn, access: MemberDep, services: ServicesDep) -> SessionOut:
     """Opens a room and asks for a worker. Ends the session this member had before."""
     try:
-        await chosen_voice(access.session)
+        await chosen_voice(access.session, services.settings.local_speaker)
         if body.conversation_id is not None:
             await own_conversation(access.session, access.user_id, body.conversation_id)
     except ProviderError as error:

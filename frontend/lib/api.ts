@@ -168,6 +168,8 @@ export type VoiceChoice = {
 };
 
 export type VoiceSettings = {
+  /** The server has a voice of its own, used while no provider is chosen to speak. */
+  local_speaker: boolean;
   stt_provider: Provider | null;
   stt_model: string | null;
   tts_provider: Provider | null;
