@@ -225,6 +225,8 @@ const en = {
   voiceBuiltIn: "Built-in voice (no key needed)",
   voiceBuiltInText:
     "The built-in voice is free and needs no other settings. To use a different voice, choose its provider here.",
+  voiceOpenaiListensOnly:
+    "OpenAI is not listed because it is ending its text-to-speech models. It can still listen.",
   voiceArabicBeta: "Arabic voice is in beta. Answers are spoken in Modern Standard Arabic.",
   voiceNoHearing:
     "No saved key lists a model that writes down speech. Add or test a key under AI providers.",
@@ -709,6 +711,8 @@ const ar: Record<Key, string> = {
   voiceBuiltIn: "الصوت المدمج (لا يحتاج إلى مفتاح)",
   voiceBuiltInText:
     "الصوت المدمج مجاني ولا يحتاج إلى إعدادات أخرى. لاستخدام صوت آخر، اختر مزوّده هنا.",
+  voiceOpenaiListensOnly:
+    "لا يظهر OpenAI في القائمة لأنه سيوقف نماذج تحويل النص إلى كلام. ما زال بإمكانه الاستماع.",
   voiceArabicBeta: "الصوت العربي في مرحلة تجريبية. تُنطق الإجابات بالعربية الفصحى.",
   voiceNoHearing:
     "لا يوجد مفتاح محفوظ يتيح نموذجًا يحوّل الكلام إلى نص. أضف مفتاحًا أو اختبره ضمن مزوّدي الذكاء الاصطناعي.",

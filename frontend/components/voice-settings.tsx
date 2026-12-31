@@ -50,6 +50,10 @@ export function VoiceSettings({ id }: { id: string }) {
   const hears = choices.filter((choice) => choice.stt_models.length > 0);
   const speaks = choices.filter((choice) => choice.tts_models.length > 0);
   const speaker = speaks.find((choice) => choice.provider === chosen.tts_provider);
+  // Its own site still shows speaking models, so its absence is explained (D087, D142).
+  const openaiListensOnly = choices.some(
+    (choice) => choice.provider === "openai" && choice.tts_models.length === 0,
+  );
   const field = voiceField(speaker?.voices, chosen.tts_model);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -108,6 +112,7 @@ export function VoiceSettings({ id }: { id: string }) {
             })
           }
         />
+        {openaiListensOnly && <p className="muted">{t("voiceOpenaiListensOnly")}</p>}
         {localSpeaker && !chosen.tts_provider ? (
           <p className="muted">{t("voiceBuiltInText")}</p>
         ) : (
