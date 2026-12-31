@@ -3,13 +3,14 @@
 import asyncio
 import contextlib
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.adapters.embeddings import build_embedder
+from app.adapters.embeddings import Embedder, build_embedder
 from app.adapters.files import build_files
 from app.adapters.mailer import build_mailer
 from app.adapters.vector_store import build_vector_store
@@ -37,6 +38,20 @@ from app.rag.pipeline import Pipeline
 from app.voice.local_speech import build_speaker
 from app.voice.sessions import VoiceSessions
 from app.voice.speech import build_voices
+
+log = logging.getLogger(__name__)
+
+
+async def _warm(embedder: Embedder) -> None:
+    """Loads the search model, so that the first question after a start does not wait for it."""
+    started = time.monotonic()
+    try:
+        await embedder.embed_queries(["ready"])
+    except Exception as error:
+        # Said again, with its reason, by whatever needs the model.
+        log.error("Search model not loaded: %s", type(error).__name__)
+    else:
+        log.info("Search model ready: ms=%d", int((time.monotonic() - started) * 1000))
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -74,6 +89,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Before anything else, so that missing files stop the start with a clear reason.
             await speaker.load()
         await expire_all_uploads(database, files)
+        # Beside the start, which does not wait for it.
+        warming = asyncio.create_task(_warm(embedder))
         stop = asyncio.Event()
         task = None
         if settings.run_worker:
@@ -83,6 +100,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             task = asyncio.create_task(worker.run(stop))
         yield
         stop.set()
+        warming.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await warming
         if task is not None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

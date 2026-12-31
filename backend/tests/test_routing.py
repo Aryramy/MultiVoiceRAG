@@ -13,7 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
-from app.adapters.embeddings import current_space
+from app.adapters.embeddings import ModelNotInstalled, current_space
 from app.core.config import Settings, VerificationMode
 from app.core.safe_http import SafeClient
 from app.db.models import Document, Page, Role, Visibility
@@ -176,7 +176,81 @@ def test_only_a_complete_document_lets_the_model_say_what_it_does_not_hold(langu
     assert "{" not in "".join(said.values())
 
 
+def test_the_model_is_told_to_keep_digits_and_to_cite_only_what_comes_closest():
+    for reading in Reading:
+        said = system_text("en", reading)
+        assert "what is in digits there stays in digits" in said
+        # It read this as "write the numbers in words" (D143).
+        assert "in words instead" not in said
+    assert "never list the other passages" in system_text("en", Reading.WHOLE)
+
+
+def test_without_a_name_a_question_on_a_whole_document_stays_with_the_last_answer():
+    services = {"table": "Services", "columns": [{"name": "Price", "type": "REAL"}], "rows": 8}
+    menu, hours = shelf("Sample Food Menu.pdf", "ساعات العمل.pdf")
+    garden = Listed(uuid.uuid4(), "sidra-garden.xlsx", "xlsx", 2, (services,))
+    shown = {"d1": menu, "d2": garden, "d3": hours}
+    after_menu = [Turn("Which services are there?", (garden.id,)), Turn(SOUP, (menu.id,))]
+
+    def documents(question, turns, language="en", route="full_doc", ids=(), **more):
+        reply = json.loads(routed(question, "", route, ids)) | more
+        return router.read(json.dumps(reply), question, turns, shown, language).documents
+
+    asked = "Are there any items with a price below 149?"
+    for route in ("full_doc", "table_sql"):
+        assert documents(asked, after_menu, route=route) == (menu.id,)
+    assert documents("ما الأصناف التي يقل سعرها عن 149؟", after_menu, "ar") == (menu.id,)
+    # The words of the title may be used too.
+    assert documents("Any food below 149?", after_menu) == (menu.id,)
+    # Another document may be meant: by the name of its sheet or its title, in any form.
+    assert documents("Which services cost less than 100?", after_menu) == ()
+    assert documents("What does the garden list hold?", after_menu) == ()
+    assert documents("لخص وساعات العمل", after_menu, "ar") == ()
+    # Everything is meant, or a particular fact.
+    assert documents("Sum up everything.", after_menu, all_documents=True) == ()
+    assert documents(asked, after_menu, route="chunk_search") == ()
+    # A spreadsheet nobody spoke of is read after the menu, and one that is meant at once.
+    for route in ("full_doc", "table_sql"):
+        reply = routed(asked, "", route, ["d2"])
+        plan = router.read(reply, "Any below 149?", after_menu, shown, "en")
+        assert (plan.documents, plan.otherwise) == ((menu.id,), (garden.id,))
+        assert plan.complete == asked
+        about = [Turn("Which services are there?", (garden.id,))]
+        assert router.read(reply, asked, about, shown, "en").documents == (garden.id,)
+        assert router.read(reply, asked, [], shown, "en").documents == (garden.id,)
+    for named in ("Which services cost less than 100?", "Anything on the garden list below 100?"):
+        reply = routed(named, "", "table_sql", ["d2"])
+        plan = router.read(reply, named, after_menu, shown, "en")
+        assert (plan.documents, plan.otherwise) == ((garden.id,), ())
+    # Any other document the router names counts, and what does not exist is not replaced.
+    assert documents("Which dishes cost less?", after_menu[:1], ids=["d1"]) == (menu.id,)
+    assert documents(asked, after_menu, ids=["d3"]) == (hours.id,)
+    assert documents(asked, after_menu, route="chunk_search", ids=["d2"]) == (garden.id,)
+    assert documents(asked, after_menu, ids=["d9"]) == ()
+    # Nothing was answered before, or from a document that is no longer there for this member.
+    for turns in ([], [Turn(SOUP)], [*after_menu, Turn("Oyster soup?")]):
+        assert documents(asked, turns) == ()
+    assert documents(asked, [Turn(SOUP, (uuid.uuid4(),))]) == ()
+
+
 # In a conversation
+
+
+async def test_a_question_without_a_subject_stays_with_the_menu(site):  # noqa: F811
+    prices = "Garden price list\n\nHedge trimming costs 95 riyals. Leaf clearing costs 80 riyals."
+    model = await with_menu(site, (prices, "internal"))
+    model.will(SOUP, "chunk_search", ["doc-0.txt"])
+    model.pieces = ["The creamy mushroom soup costs 165 riyals [1]."]
+    first = await ask(site.boss, site, SOUP)
+    model.will("Is there any item below 149?")
+    model.pieces = [NONE_BELOW]
+    await ask(site.boss, site, BELOW, first.conversation)
+    assert {s.title for s in model.requests[-1].sources} == {"doc-0.txt"}
+    assert WHOLE.splitlines()[0] in model.requests[-1].system
+    # The menu does not hold it: then the rest is read too.
+    model.pieces = ["NO_ANSWER"]
+    await ask(site.boss, site, BELOW, first.conversation)
+    assert {s.title for s in model.requests[-1].sources} == {"doc-0.txt", "doc-1.txt"}
 
 
 async def test_a_follow_up_reads_the_whole_menu(site):  # noqa: F811
@@ -252,6 +326,58 @@ async def test_a_search_starts_in_the_document_the_question_is_about(site, monke
     assert system_text("en") == model.requests[-1].system
 
 
+class Looking(Routing):
+    """Answers from the menu, and finds nothing in any other document."""
+
+    async def stream(self, request):
+        self.pieces = ["The creamy mushroom soup costs 165 riyals [1]."]
+        if "mushroom soup is made fresh" not in "".join(s.text for s in request.sources):
+            self.pieces = ["NO_ANSWER"]
+        async for piece in super().stream(request):
+            yield piece
+
+
+@pytest.mark.parametrize("route", ["full_doc", "chunk_search"])
+async def test_a_wrong_choice_of_the_router_does_not_hide_the_answer(site, route):  # noqa: F811
+    prices = "Garden services price list.\n\nHow much is each service? Hedge trimming costs 95."
+    await with_menu(site, (prices, "internal"))
+    model = site.services.pipeline.answers = Looking()
+    model.will(SOUP, route, ["doc-1.txt"])
+    reply = await ask(site.boss, site, SOUP)
+    assert reply.refusal is None and [s["text"] for s in reply.sentences] == [
+        "The creamy mushroom soup costs 165 riyals [1]."
+    ]
+    assert "doc-0.txt" in {s.title for s in model.requests[-1].sources}
+    if route == "full_doc":
+        assert [{s.title for s in r.sources} == {"doc-1.txt"} for r in model.requests] == [
+            True,
+            False,
+        ]
+
+
+async def test_what_no_document_holds_is_refused_after_one_more_look(site):  # noqa: F811
+    model = await with_menu(site, (HOURS, "internal"))
+    model.pieces = ["NO_ANSWER"]
+    question = "How much is the oyster soup?"
+    # Named one, then all. All at once: there is nothing more to read.
+    for titles, calls in ((["doc-1.txt"], 2), ([], 1), (["doc-0.txt", "doc-1.txt"], 1)):
+        model.requests.clear()
+        model.will(question, titles=titles)
+        reply = await ask(site.boss, site, question)
+        assert reply.refusal == "no_evidence" and reply.sentences == []
+        assert len(model.requests) == calls, titles
+
+
+async def test_looking_further_never_shows_a_hidden_document(site):  # noqa: F811
+    await with_menu(site, (HOURS, "internal"), visibility="admin_only")
+    model = site.services.pipeline.answers = Looking()
+    staff = await site.world.join(site.boss, site.workspace_id, "staff")
+    model.will(SOUP, titles=["doc-1.txt"])
+    reply = await ask(staff, site, SOUP)
+    assert reply.refusal == "no_evidence"
+    assert {s.title for r in model.requests for s in r.sources} == {"doc-1.txt"}
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -274,6 +400,28 @@ async def test_without_a_usable_reply_the_search_is_as_it_was(site, monkeypatch,
     assert answer.refusal is None and "understood" not in answer.kinds
     assert model.answered == [question] and len(model.asked) == 1
     assert searches == [(evidence.SEARCH_LIMIT, 0)]
+
+
+async def test_the_search_model_is_loaded_at_the_start_and_may_be_missing(caplog):
+    from app.main import _warm
+
+    class Search:
+        def __init__(self, error=None) -> None:
+            self.error, self.asked = error, 0
+
+        async def embed_queries(self, texts):
+            self.asked += 1
+            if self.error:
+                raise self.error
+            return [[1.0]]
+
+    caplog.set_level(logging.INFO)
+    works, missing = Search(), Search(ModelNotInstalled("a/model"))
+    await _warm(works)
+    await _warm(missing)
+    said = [r.getMessage() for r in caplog.records if r.name == "app.main"]
+    assert works.asked == missing.asked == 1
+    assert said[0].startswith("Search model ready") and said[1].endswith("ModelNotInstalled")
 
 
 # When a document is complete

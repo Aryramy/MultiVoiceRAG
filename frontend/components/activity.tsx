@@ -13,6 +13,7 @@ import {
   type Usage,
 } from "@/lib/api";
 import { auditKey } from "@/lib/i18n";
+import { byDocument } from "@/lib/source-list";
 
 /** Counts only: questions and answers are never shown here. */
 export function UsageView({ id }: { id: string }) {
@@ -140,9 +141,9 @@ export function Reports({ id }: { id: string }) {
             {report.answer}
           </p>
           {report.citations.length > 0 && (
-            <ol className="sources">
-              {report.citations.map((citation) => (
-                <li key={citation.marker} value={citation.marker}>
+            <ul className="sources">
+              {byDocument(report.citations).map(({ first: citation }) => (
+                <li key={citation.marker}>
                   {citation.available ? (
                     <bdi>{citation.title}</bdi>
                   ) : (
@@ -150,7 +151,7 @@ export function Reports({ id }: { id: string }) {
                   )}
                 </li>
               ))}
-            </ol>
+            </ul>
           )}
           <button
             className="link"
