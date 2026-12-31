@@ -46,9 +46,7 @@ export function VoiceSettings({ id }: { id: string }) {
     setSaved(false);
     setChosen({ ...chosen, ...values });
   };
-  // The server speaks by itself: the saved speaking model is not used, so it is not shown.
-  const gemini =
-    chosen.stt_provider === "gemini" || (!localSpeaker && chosen.tts_provider === "gemini");
+  const gemini = chosen.stt_provider === "gemini" || chosen.tts_provider === "gemini";
   const hears = choices.filter((choice) => choice.stt_models.length > 0);
   const speaks = choices.filter((choice) => choice.tts_models.length > 0);
   const speaker = speaks.find((choice) => choice.provider === chosen.tts_provider);
@@ -95,27 +93,25 @@ export function VoiceSettings({ id }: { id: string }) {
           required={Boolean(chosen.stt_provider)}
           onChange={(model) => change({ stt_model: model })}
         />
-        {localSpeaker ? (
-          <div className="field">
-            <strong>{t("voiceBuiltIn")}</strong>
-            <p>{t("voiceBuiltInText")}</p>
-          </div>
+        <Pick
+          id="voice-tts-provider"
+          label="voiceTtsProvider"
+          value={chosen.tts_provider}
+          options={speaks.map((choice) => choice.provider)}
+          name={(provider) => t(`provider_${provider as Provider}`)}
+          empty={localSpeaker ? t("voiceBuiltIn") : undefined}
+          onChange={(provider) =>
+            change({
+              tts_provider: provider as Provider | null,
+              tts_model: null,
+              tts_voice: null,
+            })
+          }
+        />
+        {localSpeaker && !chosen.tts_provider ? (
+          <p className="muted">{t("voiceBuiltInText")}</p>
         ) : (
           <>
-            <Pick
-              id="voice-tts-provider"
-              label="voiceTtsProvider"
-              value={chosen.tts_provider}
-              options={speaks.map((choice) => choice.provider)}
-              name={(provider) => t(`provider_${provider as Provider}`)}
-              onChange={(provider) =>
-                change({
-                  tts_provider: provider as Provider | null,
-                  tts_model: null,
-                  tts_voice: null,
-                })
-              }
-            />
             <Pick
               id="voice-tts-model"
               label="voiceTtsModel"
@@ -184,6 +180,7 @@ function Pick({
   value,
   options,
   name,
+  empty,
   required = false,
   onChange,
 }: {
@@ -193,6 +190,8 @@ function Pick({
   options: string[];
   /** Shown instead of the value. Without it the value is a technical name, always left to right. */
   name?: (option: string) => string;
+  /** What choosing nothing means, when it means something. */
+  empty?: string;
   required?: boolean;
   onChange: (value: string | null) => void;
 }) {
@@ -209,7 +208,7 @@ function Pick({
         dir={name ? undefined : "ltr"}
         onChange={(event) => onChange(event.target.value || null)}
       >
-        <option value="" />
+        <option value="">{empty}</option>
         {shown.map((option) => (
           <option key={option} value={option}>
             {name ? name(option) : option}

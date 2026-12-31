@@ -154,7 +154,7 @@ class Settings(BaseSettings):
     speech_seconds: float = Field(default=60, gt=0)
     speech_idle_seconds: float = Field(default=15, gt=0)
 
-    # Who speaks. The settings below are for `supertonic` alone (app.voice.local_speech).
+    # Who can speak. The settings below are for `supertonic` alone (app.voice.local_speech).
     tts_provider: TtsProvider = TtsProvider.WORKSPACE
     # The folder with its files (default: data_dir/models/supertonic-3). Never downloaded.
     supertonic_model_dir: Path | None = None

@@ -43,7 +43,7 @@ class VoiceChoice(BaseModel):
 
 
 class VoiceSettingsOut(VoiceSettingsIn):
-    # This server speaks for every workspace: the speaking model above waits, unused.
+    # This server has a voice of its own. It speaks when no provider is chosen for it.
     local_speaker: bool
     choices: list[VoiceChoice]
 
@@ -111,10 +111,6 @@ async def _check(
 async def save_settings(
     body: VoiceSettingsIn, access: AdminDep, services: ServicesDep
 ) -> VoiceSettingsOut:
-    local = services.settings.local_speaker
-    if local:
-        # The page does not show who speaks then, so nothing about it may stop the admin.
-        body = body.model_copy(update={"tts_provider": None, "tts_model": None, "tts_voice": None})
     hearing = (body.stt_provider, body.stt_model)
     speaking = (body.tts_provider, body.tts_model)
     if any(any(half) and not all(half) for half in (hearing, speaking)):
@@ -144,15 +140,10 @@ async def save_settings(
         access.session.add(chosen)
     chosen.stt_provider = body.stt_provider.value if body.stt_provider else None
     chosen.stt_model = body.stt_model
-    if local:
-        # What was saved about it stays as it was, for when it is used again.
-        kept = chosen.tts_provider == Provider.GEMINI.value and bool(chosen.paid_tier_confirmed)
-        chosen.paid_tier_confirmed = gemini or kept
-    else:
-        chosen.tts_provider = body.tts_provider.value if body.tts_provider else None
-        chosen.tts_model = body.tts_model
-        chosen.tts_voice = body.tts_voice
-        chosen.paid_tier_confirmed = gemini
+    chosen.tts_provider = body.tts_provider.value if body.tts_provider else None
+    chosen.tts_model = body.tts_model
+    chosen.tts_voice = body.tts_voice
+    chosen.paid_tier_confirmed = gemini
     await access.session.flush()
     access.audit("voice_settings.saved", chosen.id)
     if gemini:

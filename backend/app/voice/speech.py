@@ -1,6 +1,6 @@
 """Who hears and who speaks. `VR_SPEECH_BACKEND` picks the simulated voice or the workspace's own
-speech models. `VR_TTS_PROVIDER` can put a model on this server in the place of the one that
-speaks. The voice turn never checks which one it has.
+speech models. `VR_TTS_PROVIDER` can add a speaking model on this server, for the workspaces that
+have not chosen a provider to speak. The voice turn never checks which one it has.
 
 The workspace's rules are read here for every turn, for both backends, so a change of privacy
 setting applies to the next turn.
@@ -33,7 +33,7 @@ class Voice(Protocol):
 
 
 class Speaker(Protocol):
-    """A speaking model on this server, for every workspace."""
+    """A speaking model on this server, for the workspaces that chose no other."""
 
     def speak(self, text: str) -> AsyncIterator[bytes]:
         """The text as 24 kHz audio."""
@@ -45,12 +45,12 @@ class Voices(Protocol):
 
 
 async def chosen_voice(session: AsyncSession, local_speaker: bool = False) -> VoiceSettings:
-    """With a local speaker the workspace's own speaking model is not used, so it is not checked."""
+    """With a local speaker, choosing no provider to speak means that one."""
     chosen = await session.scalar(select(VoiceSettings))
     if chosen is None or not (chosen.stt_provider and chosen.stt_model):
         raise ProviderError("voice_not_set_up")
     used = [chosen.stt_provider]
-    if not local_speaker:
+    if chosen.tts_provider or not local_speaker:
         if not (chosen.tts_provider and chosen.tts_model):
             raise ProviderError("voice_not_set_up")
         used.append(chosen.tts_provider)
@@ -127,7 +127,7 @@ class ProviderVoices:
     async def voice(self, session: AsyncSession) -> Voice:
         chosen = await chosen_voice(session, self.speaker is not None)
         ears = await stored_key_permit(session, self.box, Provider(chosen.stt_provider))
-        if self.speaker is not None:
+        if self.speaker is not None and chosen.tts_provider is None:
             heard = ProviderVoice(self.client, ears, None, chosen, self.settings)
             return LocallySpoken(heard, self.speaker)
         mouth = await stored_key_permit(session, self.box, Provider(chosen.tts_provider))
@@ -180,9 +180,11 @@ class SimulatedVoices:
         self.speaker = speaker
 
     async def voice(self, session: AsyncSession) -> Voice:
-        await chosen_voice(session, self.speaker is not None)
+        chosen = await chosen_voice(session, self.speaker is not None)
         voice = SimulatedVoice()
-        return voice if self.speaker is None else LocallySpoken(voice, self.speaker)
+        if self.speaker is not None and chosen.tts_provider is None:
+            return LocallySpoken(voice, self.speaker)
+        return voice
 
 
 def build_voices(

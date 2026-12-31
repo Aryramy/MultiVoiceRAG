@@ -4,7 +4,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-31
-- **Supertonic 3 as an optional local speaking model is on the branch `feat/supertonic-tts`, not pushed (D141, F065).** Off by default; `VR_TTS_PROVIDER=supertonic` switches it on, for local instances only. No migration, no change to the website or the voice worker
+- **Supertonic 3 as an optional local speaking model is on the branch `feat/supertonic-tts`, not pushed (D141, F065).** Off by default; `VR_TTS_PROVIDER=supertonic` offers it as "Built-in voice" in each workspace's voice settings, beside the providers, for local instances only. A saved provider keeps speaking until the admin changes it. No migration, no change to the voice worker
 - Three fixes after the user's test with OpenAI and OpenRouter (F060, F061) are merged: pull request 35, `main` is `d4559ad`:
   - each speaking model offers and accepts only its own voices; where the provider publishes none, the name is optional (D137)
   - the answer model is told "there are more" only of a list the app cut (D138, prompt `answer-8`)
@@ -14,7 +14,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33. Its live check found one incomplete list and one wrong Arabic count (F053)
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run: `feat/supertonic-tts` on the laptop, 2026-12-31, on SQLite only: 1,373 passed, 42 skipped, none failed. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. The website was not changed and its checks were not run. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
+- Last full run: `feat/supertonic-tts` on the laptop, 2026-12-31, on SQLite only: 1,373 passed, 42 skipped, none failed. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. Since then the choice in the voice settings was added: only the related backend tests and the website's checks were run, not the full suite again. **PostgreSQL not run for this branch**: the checks on GitHub do that after a push
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -31,7 +31,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 | Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
-- Supertonic in the running app with real listening and answers, by ear, and its delay there; more than one voice session at a time; the search model and it in memory together (F065)
+- Supertonic with more than one voice session at a time (F065). The user heard it in the app and found it good
 - With a real provider: the new error messages, a list that was cut, a model without published voices. Why OpenRouter refused to speak at first is not known (F061)
 - Excel and CSV beyond four live questions on an invented workbook (F058): how often the query is right, questions on a CSV file, a mended query, more than 100 matches, voice. Real workbooks from Excel or LibreOffice (the tests make theirs with `openpyxl`). A large file on the laptop: 240 CSV rows took 104 s to become searchable
 - The router beyond six live questions: how often it is not used or chooses wrongly, long documents, voice
@@ -51,7 +51,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. The user listens to Supertonic in the app, then decides about pushing `feat/supertonic-tts` and a pull request. No push, merge or Auto-fix without their word
+1. The user tries the choice between the built-in voice and a provider, then decides about pushing `feat/supertonic-tts` and a pull request. No push, merge or Auto-fix without their word
 2. A task of its own, plan first: Gemini's speech limits are too low for voice at the user's tier (F059)
 
 Do not tune the judge, the voice delay or the search
@@ -59,7 +59,7 @@ Do not tune the judge, the voice delay or the search
 ## Know before starting
 - GitHub CLI: `& "$env:USERPROFILE\tools\gh\bin\gh.exe"`. Ports 3000 and 8000 belong to another project; use 3100 and 8100 and build the frontend with `VR_API_URL` set (B008). The worker then needs `VR_VOICE_API_URL=http://127.0.0.1:8100`
 - To run the app with real models, start the API on 8100 with `VR_ANSWER_BACKEND`, `VR_SPEECH_BACKEND` = `provider`, `VR_OCR_BACKEND` = `vision`, `VR_EMBEDDING_BACKEND` = `local`, `VR_WEB_ORIGINS` = `["http://127.0.0.1:3100"]`, `VR_EMBEDDING_THREADS` = `4`. `VR_VERIFICATION_MODE` can stay unset (`standard`). Start the voice worker after the API with the same settings, LiveKit as in `CLAUDE.md`, and the website with `npm.cmd --prefix frontend run start -- --port 3100` and `VR_API_URL` = `http://127.0.0.1:8100` (built already). They were started from a Claude session and may stop with it. Only for Ollama also: `.tools\ollama-https\bridge.py` running, `SSL_CERT_FILE` = `.tools\ollama-https\bridge-cert.crt`, `VR_ALLOW_PRIVATE_ENDPOINTS` = `true`, `VR_ANSWER_SECONDS` = `300`, `VR_ANSWER_IDLE_SECONDS` = `180`
-- The laptop runs `main` with v1.2: migration `0012`, website built for 8100
+- The laptop runs `feat/supertonic-tts`: migration `0012`, website built for 8100
 - Supertonic: the package is in the laptop's `.venv` (`pip check` names its missing `soundfile`, which is not needed, D141). Its model is in `.cache/supertonic3` in the user's home folder, so `VR_SUPERTONIC_MODEL_DIR` must point there. Tests with the real model: `VR_SPEECH_MODEL_TEST` = that folder, `-m local_speech`
 - Key lists saved before D137 need "Test again" once before the voice settings can be changed, Gemini's too
 - The invented workbook and CSV file are made by `backend/tests/tabular_set.py`; no spreadsheet is committed

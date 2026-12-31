@@ -1,4 +1,4 @@
-"""Text to speech on this server's own CPU, for every workspace. Chosen by VR_TTS_PROVIDER; without
+"""Text to speech on this server's own CPU. Offered by VR_TTS_PROVIDER; without
 it nothing here is loaded and each workspace's own speaking model is used.
 
 It makes no outside call, so `strict_local_only` does not affect it and it needs no Permit. It never

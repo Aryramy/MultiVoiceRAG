@@ -279,9 +279,15 @@ async def test_missing_files_stop_the_start_with_a_reason(tmp_path):
 HEARD_ONLY = VOICE | {"tts_provider": None, "tts_model": None, "tts_voice": None}
 
 
+async def built_in_ready(site):  # noqa: F811
+    await voice_ready(site, (HOURS, "internal"))
+    saved = await site.boss.http.put(settings_url(site), json=HEARD_ONLY)
+    assert saved.status_code == 200, saved.text
+
+
 async def test_the_answer_is_the_same_and_spoken_here(site, caplog):  # noqa: F811
     caplog.set_level(logging.DEBUG)
-    await voice_ready(site, (HOURS, "internal"))
+    await built_in_ready(site)
     site.services.pipeline.answers = Scripted(TWO)
     engine = Hums()
     services = site.services
@@ -332,34 +338,46 @@ async def test_a_workspace_needs_only_a_listening_model(site):  # noqa: F811
     assert started.status_code == 201, started.text
 
 
-async def test_the_settings_say_so_and_keep_the_choice_that_waits(site):  # noqa: F811
-    await voice_ready(site)
+async def test_the_admin_can_switch_between_the_built_in_voice_and_a_provider(site):  # noqa: F811
+    await voice_ready(site, (HOURS, "internal"))
+    services, engine = site.services, Hums()
     assert (await site.boss.http.get(settings_url(site))).json()["local_speaker"] is False
+    services.settings.tts_provider = TtsProvider.SUPERTONIC
+    voices = build_voices(services.settings, services.box, SafeClient(), LocalSpeaker(engine))
+
+    async def who_speaks():
+        async with services.database.session(_scope(site)) as session:
+            return await voices.voice(session)
+
+    # What was chosen before the server had a voice stays chosen.
+    assert (await site.boss.http.get(settings_url(site))).json().items() >= VOICE.items()
+    assert isinstance(await who_speaks(), SimulatedVoice)
+    for body, kind in ((HEARD_ONLY, LocallySpoken), (VOICE, SimulatedVoice)):
+        saved = await site.boss.http.put(settings_url(site), json=body)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["local_speaker"] is True and body.items() <= saved.json().items()
+        assert isinstance(await who_speaks(), kind)
+
+
+async def test_a_provider_chosen_to_speak_is_checked_beside_the_built_in_voice(site):  # noqa: F811
+    await voice_ready(site)
+    site.services.settings.tts_provider = TtsProvider.SUPERTONIC
+    half = await site.boss.http.put(settings_url(site), json=VOICE | {"tts_model": None})
+    assert (half.status_code, half.json()["detail"]) == (422, "invalid_input")
+    other = await site.boss.http.put(settings_url(site), json=VOICE | {"tts_voice": "Other"})
+    assert (other.status_code, other.json()["detail"]) == (422, "voice_not_available")
+
+
+async def test_voice_is_ready_without_a_key_that_speaks(site):  # noqa: F811
+    await voice_ready(site)
     await change_key(site, models=[{"id": "a/hear", "capabilities": ["stt"]}], voices=[])
     providers = f"/api/workspaces/{site.workspace_id}/providers"
     site.services.settings.tts_provider = TtsProvider.SUPERTONIC
     assert (await site.boss.http.get(providers)).json()["features"]["tts"] is True
-    # The saved speaking model is gone from the list. It is not used, so it stops nobody.
-    for body in (VOICE, HEARD_ONLY):
-        saved = await site.boss.http.put(settings_url(site), json=body)
-        assert saved.status_code == 200, saved.text
-        assert saved.json()["local_speaker"] is True
-        assert VOICE.items() <= saved.json().items()
-
-
-async def test_a_paid_gemini_plan_stays_confirmed_for_the_voice_that_waits(site):  # noqa: F811
-    await add_speech_key(site)
-    await add_speech_key(site, "gemini")
-    speaks = {"tts_provider": "gemini", "tts_model": "gemini-x/speak", "paid_tier_confirmed": True}
-    saved = await site.boss.http.put(settings_url(site), json=VOICE | speaks)
-    assert saved.status_code == 200, saved.text
-    site.services.settings.tts_provider = TtsProvider.SUPERTONIC
-    saved = await site.boss.http.put(settings_url(site), json=HEARD_ONLY)
-    assert saved.status_code == 200 and speaks.items() <= saved.json().items()
 
 
 async def test_the_workspaces_rules_still_hold_for_who_listens(site):  # noqa: F811
-    await voice_ready(site, (HOURS, "internal"))
+    await built_in_ready(site)
     await change_workspace(
         site.services.database, uuid.UUID(site.workspace_id), strict_local_only=True
     )

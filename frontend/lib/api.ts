@@ -168,7 +168,7 @@ export type VoiceChoice = {
 };
 
 export type VoiceSettings = {
-  /** The server reads answers aloud by itself, so there is no speaking model to choose. */
+  /** The server has a voice of its own, used while no provider is chosen to speak. */
   local_speaker: boolean;
   stt_provider: Provider | null;
   stt_model: string | null;

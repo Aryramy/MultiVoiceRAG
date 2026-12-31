@@ -221,10 +221,10 @@ const en = {
   voiceSettingsText:
     "One model writes down spoken questions and another reads the answers aloud. They can come from different providers. Voice stays off until both are chosen, and recordings are never stored.",
   voiceSettingsTextBuiltIn:
-    "Choose the model that writes down spoken questions. Recordings are never stored.",
-  voiceBuiltIn: "Voice that reads the answers",
+    "Choose the model that writes down spoken questions, and the voice that reads the answers aloud. Recordings are never stored.",
+  voiceBuiltIn: "Built-in voice (no key needed)",
   voiceBuiltInText:
-    "The voice built into this app reads the answers aloud. It is already on, so there is nothing to choose here.",
+    "The built-in voice is free and needs no other settings. To use a different voice, choose its provider here.",
   voiceArabicBeta: "Arabic voice is in beta. Answers are spoken in Modern Standard Arabic.",
   voiceNoHearing:
     "No saved key lists a model that writes down speech. Add or test a key under AI providers.",
@@ -705,10 +705,10 @@ const ar: Record<Key, string> = {
   voiceSettingsText:
     "نموذج يحوّل الأسئلة المنطوقة إلى نص، وآخر يقرأ الإجابات بصوت مسموع. يمكن أن يكونا من مزوّدين مختلفين. يبقى الصوت متوقفًا حتى تختار الاثنين، ولا تُحفظ التسجيلات أبدًا.",
   voiceSettingsTextBuiltIn:
-    "اختر النموذج الذي يحوّل الأسئلة المنطوقة إلى نص. لا تُحفظ التسجيلات أبدًا.",
-  voiceBuiltIn: "الصوت الذي يقرأ الإجابات",
+    "اختر النموذج الذي يحوّل الأسئلة المنطوقة إلى نص، والصوت الذي يقرأ الإجابات. لا تُحفظ التسجيلات أبدًا.",
+  voiceBuiltIn: "الصوت المدمج (لا يحتاج إلى مفتاح)",
   voiceBuiltInText:
-    "يقرأ الصوت المدمج في هذا التطبيق الإجابات بصوت مسموع. وهو يعمل بالفعل، فلا حاجة إلى اختيار أي شيء هنا.",
+    "الصوت المدمج مجاني ولا يحتاج إلى إعدادات أخرى. لاستخدام صوت آخر، اختر مزوّده هنا.",
   voiceArabicBeta: "الصوت العربي في مرحلة تجريبية. تُنطق الإجابات بالعربية الفصحى.",
   voiceNoHearing:
     "لا يوجد مفتاح محفوظ يتيح نموذجًا يحوّل الكلام إلى نص. أضف مفتاحًا أو اختبره ضمن مزوّدي الذكاء الاصطناعي.",
