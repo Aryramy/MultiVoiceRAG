@@ -4,8 +4,8 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 
 ## Current state
 - **Last updated:** 2026-12-31
-- **Supertonic 3 as an optional local speaking model is on the branch `feat/supertonic-tts`, pull request 36 open, not merged (D141, F065).** Off by default; `VR_TTS_PROVIDER=supertonic` offers it as "Built-in voice" in each workspace's voice settings, beside the providers, for local instances only. A saved provider keeps speaking until the admin changes it. No migration, no change to the voice worker
-- **Answers keep digits, and sources are listed once for each page: branch `answer-figures-and-sources`, on top of `feat/supertonic-tts`, not pushed (D143, D144).** Prompt `answer-10`; a wrong choice of the router no longer ends in a refusal. A follow-up question without a subject stays with the document of the last answer (D145, D146)
+- **Supertonic 3 as an optional local speaking model is on `main` (pull request 36, `7373ee1`; D141, F065).** Off by default; `VR_TTS_PROVIDER=supertonic` offers it as "Built-in voice" in each workspace's voice settings, beside the providers, for local instances only. A saved provider keeps speaking until the admin changes it. No migration, no change to the voice worker
+- **Answers keep digits, and sources are listed once for each page: branch `answer-figures-and-sources`, pull request open, not merged (D143, D144).** Prompt `answer-10`; a wrong choice of the router no longer ends in a refusal. A follow-up question without a subject stays with the document of the last answer (D145, D146)
 - Three fixes after the user's test with OpenAI and OpenRouter (F060, F061) are merged: pull request 35, `main` is `d4559ad`:
   - each speaking model offers and accepts only its own voices; where the provider publishes none, the name is optional (D137)
   - the answer model is told "there are more" only of a list the app cut (D138, prompt `answer-8`)
@@ -15,7 +15,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 - v1.1 pull request 1 (router, whole documents; D133, D134) is merged: pull request 33. Its live check found one incomplete list and one wrong Arabic count (F053)
 - v1 answers in standard mode (D132, pull request 32). No second model checks the sentences, so a wrong one can be sent. Strict mode is built and waits for v2: `VR_VERIFICATION_MODE=strict`
 - **Workspaces with `strict_local_only` send nothing outside, in both modes** (F048, `test_standard_mode.py`). In standard mode a model on their own server may answer them; in strict mode they are refused, because no local model has met the marks (F046)
-- Last full run: `answer-figures-and-sources` (`94155a3`) on the laptop, 2026-12-31, on SQLite only: 1,386 passed, 42 skipped, none failed. `feat/supertonic-tts` before it: 1,376 passed, 42 skipped. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. This includes the choice in the voice settings; the website's checks passed too. **PostgreSQL not run for `answer-figures-and-sources`**: the checks on GitHub do that after a push
+- Last full run: `answer-figures-and-sources` (`94155a3`) on the laptop, 2026-12-31, on SQLite only: 1,386 passed, 42 skipped, none failed. `feat/supertonic-tts` before it: 1,376 passed, 42 skipped. Lint clean. The API started with the default speaker, with Supertonic, and refused to start without the model's files. This includes the choice in the voice settings; the website's checks passed too. PostgreSQL runs in the checks of the pull request
 - **Phase 7 (deployment) is on hold** until the user starts it
 - **Rule:** `AGENTS.md`, open source only
 
@@ -52,7 +52,7 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 - Phase 7: the server vendor, which costs money, a lawyer for the terms and privacy wording, and their written sign-off of the remaining risk of false sentences (`TASKS.md`)
 
 ## Next Exact Task
-1. Pull request 36 (`feat/supertonic-tts`): read its checks; the user merges. Then ask about pushing `answer-figures-and-sources`. No push, merge or Auto-fix without their word
+1. The pull request of `answer-figures-and-sources`: read its checks; the user merges. No push, merge or Auto-fix without their word
 2. A task of its own, plan first: Gemini's speech limits are too low for voice at the user's tier (F059)
 
 Do not tune the judge, the voice delay or the search
