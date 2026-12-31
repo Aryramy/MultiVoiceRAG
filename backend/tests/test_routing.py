@@ -185,7 +185,57 @@ def test_the_model_is_told_to_keep_digits_and_to_cite_only_what_comes_closest():
     assert "never list the other passages" in system_text("en", Reading.WHOLE)
 
 
+def test_without_a_name_a_question_on_a_whole_document_stays_with_the_last_answer():
+    services = {"table": "Services", "columns": [{"name": "Price", "type": "REAL"}], "rows": 8}
+    menu, hours = shelf("Sample Food Menu.pdf", "ساعات العمل.pdf")
+    garden = Listed(uuid.uuid4(), "sidra-garden.xlsx", "xlsx", 2, (services,))
+    shown = {"d1": menu, "d2": garden, "d3": hours}
+    after_menu = [Turn("Which services are there?", (garden.id,)), Turn(SOUP, (menu.id,))]
+
+    def documents(question, turns, language="en", route="full_doc", ids=(), **more):
+        reply = json.loads(routed(question, "", route, ids)) | more
+        return router.read(json.dumps(reply), question, turns, shown, language).documents
+
+    asked = "Are there any items with a price below 149?"
+    for route in ("full_doc", "table_sql"):
+        assert documents(asked, after_menu, route=route) == (menu.id,)
+    assert documents("ما الأصناف التي يقل سعرها عن 149؟", after_menu, "ar") == (menu.id,)
+    # The words of the title may be used too.
+    assert documents("Any food below 149?", after_menu) == (menu.id,)
+    # Another document may be meant: by the name of its sheet or its title, in any form.
+    assert documents("Which services cost less than 100?", after_menu) == ()
+    assert documents("What does the garden list hold?", after_menu) == ()
+    assert documents("لخص وساعات العمل", after_menu, "ar") == ()
+    # Everything is meant, or a particular fact.
+    assert documents("Sum up everything.", after_menu, all_documents=True) == ()
+    assert documents(asked, after_menu, route="chunk_search") == ()
+    # What the router names counts, and what does not exist is not replaced.
+    assert documents(asked, after_menu, ids=["d2"]) == (garden.id,)
+    assert documents(asked, after_menu, ids=["d9"]) == ()
+    # Nothing was answered before, or from a document that is no longer there for this member.
+    for turns in ([], [Turn(SOUP)], [*after_menu, Turn("Oyster soup?")]):
+        assert documents(asked, turns) == ()
+    assert documents(asked, [Turn(SOUP, (uuid.uuid4(),))]) == ()
+
+
 # In a conversation
+
+
+async def test_a_question_without_a_subject_stays_with_the_menu(site):  # noqa: F811
+    prices = "Garden price list\n\nHedge trimming costs 95 riyals. Leaf clearing costs 80 riyals."
+    model = await with_menu(site, (prices, "internal"))
+    model.will(SOUP, "chunk_search", ["doc-0.txt"])
+    model.pieces = ["The creamy mushroom soup costs 165 riyals [1]."]
+    first = await ask(site.boss, site, SOUP)
+    model.will("Is there any item below 149?")
+    model.pieces = [NONE_BELOW]
+    await ask(site.boss, site, BELOW, first.conversation)
+    assert {s.title for s in model.requests[-1].sources} == {"doc-0.txt"}
+    assert WHOLE.splitlines()[0] in model.requests[-1].system
+    # The menu does not hold it: then the rest is read too.
+    model.pieces = ["NO_ANSWER"]
+    await ask(site.boss, site, BELOW, first.conversation)
+    assert {s.title for s in model.requests[-1].sources} == {"doc-0.txt", "doc-1.txt"}
 
 
 async def test_a_follow_up_reads_the_whole_menu(site):  # noqa: F811
