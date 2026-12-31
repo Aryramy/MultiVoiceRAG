@@ -42,6 +42,11 @@ embed = ["onnxruntime>=1.20,<2", "tokenizers>=0.21,<2", "numpy>=2"]
 # (Apache-2.0); numpy and protobuf are already installed through qdrant-client.
 voice = ["livekit==1.4.0"]
 
+# Not an extra: `supertonic` (MIT), speech on this computer's CPU, is installed by hand with
+# `pip install --no-deps supertonic==1.3.1`. It needs what `embed` installs. Its remaining
+# requirement, soundfile, writes audio files, which this app never does, and contains libsndfile
+# (LGPL-2.1). Its model has a licence of its own: see AGENTS.md.
+
 [tool.setuptools.packages.find]
 include = ["app*"]
 
@@ -54,6 +59,7 @@ markers = [
     "live: calls real providers with saved keys; needs VR_LIVE_OCR=1",
     "scale: the 1,000-page run; needs VR_SCALE=1 and runs in GitHub Actions",
     "benchmark: real embedding models; needs VR_BENCHMARK=1 and the `embed` extra",
+    "local_speech: the real local speech model; needs VR_SPEECH_MODEL_TEST, its folder",
     "livekit: a real LiveKit room; needs VR_LIVEKIT_SERVER, the path of livekit-server",
 ]
 
@@ -72,3 +78,5 @@ extend-immutable-calls = ["fastapi.Depends"]
 "tests/*" = ["S", "ASYNC110", "ASYNC220"]
 # Policies are built from constants, never from input.
 "migrations/*" = ["S608"]
+# Patterns and tables of words, easier to check in one line.
+"app/voice/number_words.py" = ["E501"]

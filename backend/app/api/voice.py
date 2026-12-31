@@ -167,7 +167,7 @@ class SessionOut(BaseModel):
 async def start_session(body: SessionIn, access: MemberDep, services: ServicesDep) -> SessionOut:
     """Opens a room and asks for a worker. Ends the session this member had before."""
     try:
-        await chosen_voice(access.session)
+        await chosen_voice(access.session, services.settings.local_speaker)
         if body.conversation_id is not None:
             await own_conversation(access.session, access.user_id, body.conversation_id)
     except ProviderError as error:

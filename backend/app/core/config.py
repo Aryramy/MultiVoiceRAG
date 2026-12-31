@@ -57,6 +57,13 @@ class SpeechBackend(StrEnum):
     PROVIDER = "provider"
 
 
+class TtsProvider(StrEnum):
+    # The speaking model each workspace chose, through its saved key.
+    WORKSPACE = "workspace"
+    # One model on this server's CPU, for every workspace. Local instances only.
+    SUPERTONIC = "supertonic"
+
+
 def local_worker_secret(data_dir: Path) -> str:
     """Shared by the API and the voice worker on one laptop. A file of its own, because the
     worker must never open the one with the master key."""
@@ -147,6 +154,18 @@ class Settings(BaseSettings):
     speech_seconds: float = Field(default=60, gt=0)
     speech_idle_seconds: float = Field(default=15, gt=0)
 
+    # Who speaks. The settings below are for `supertonic` alone (app.voice.local_speech).
+    tts_provider: TtsProvider = TtsProvider.WORKSPACE
+    # The folder with its files (default: data_dir/models/supertonic-3). Never downloaded.
+    supertonic_model_dir: Path | None = None
+    supertonic_threads: int = Field(default=2, ge=1, le=64)
+    # More steps sound cleaner and take longer.
+    supertonic_steps: int = Field(default=8, ge=4, le=10)
+    supertonic_speed: float = Field(default=1.0, ge=0.7, le=2.0)
+    # The voice for sentences in each language.
+    supertonic_voice_en: str = "F1"
+    supertonic_voice_ar: str = "M1"
+
     # Where browsers and the voice worker reach LiveKit, and its key pair. The defaults are the
     # public ones of `livekit-server --dev`.
     livekit_url: str = "ws://127.0.0.1:7880"
@@ -168,6 +187,11 @@ class Settings(BaseSettings):
     @property
     def hosted(self) -> bool:
         return self.deployment_mode is DeploymentMode.HOSTED
+
+    @property
+    def local_speaker(self) -> bool:
+        """This server speaks for every workspace, so none needs a speaking model of its own."""
+        return self.tts_provider is not TtsProvider.WORKSPACE
 
     @property
     def public_url(self) -> str:
@@ -217,6 +241,11 @@ class Settings(BaseSettings):
         if self.speech_backend is not SpeechBackend.PROVIDER:
             problems.append(
                 "VR_SPEECH_BACKEND=provider is required: simulated speech hears nothing"
+            )
+        if self.tts_provider is not TtsProvider.WORKSPACE:
+            problems.append(
+                "VR_TTS_PROVIDER=workspace is required: the local speech model's licence is "
+                "approved for local instances only"
             )
         if not self.livekit_url.startswith("wss://"):
             problems.append("VR_LIVEKIT_URL must be a wss address")
