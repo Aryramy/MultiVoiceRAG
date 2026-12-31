@@ -36,6 +36,7 @@ from tests.test_voice import (
     FixedVoices,
     add_speech_key,
     answers,
+    change_key,
     listen,
     new_turn,
     saved_messages,
@@ -329,6 +330,32 @@ async def test_a_workspace_needs_only_a_listening_model(site):  # noqa: F811
     services.settings.tts_provider = TtsProvider.SUPERTONIC
     started = await site.boss.http.post(sessions, json={})
     assert started.status_code == 201, started.text
+
+
+async def test_the_settings_say_so_and_keep_the_choice_that_waits(site):  # noqa: F811
+    await voice_ready(site)
+    assert (await site.boss.http.get(settings_url(site))).json()["local_speaker"] is False
+    await change_key(site, models=[{"id": "a/hear", "capabilities": ["stt"]}], voices=[])
+    providers = f"/api/workspaces/{site.workspace_id}/providers"
+    site.services.settings.tts_provider = TtsProvider.SUPERTONIC
+    assert (await site.boss.http.get(providers)).json()["features"]["tts"] is True
+    # The saved speaking model is gone from the list. It is not used, so it stops nobody.
+    for body in (VOICE, HEARD_ONLY):
+        saved = await site.boss.http.put(settings_url(site), json=body)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["local_speaker"] is True
+        assert VOICE.items() <= saved.json().items()
+
+
+async def test_a_paid_gemini_plan_stays_confirmed_for_the_voice_that_waits(site):  # noqa: F811
+    await add_speech_key(site)
+    await add_speech_key(site, "gemini")
+    speaks = {"tts_provider": "gemini", "tts_model": "gemini-x/speak", "paid_tier_confirmed": True}
+    saved = await site.boss.http.put(settings_url(site), json=VOICE | speaks)
+    assert saved.status_code == 200, saved.text
+    site.services.settings.tts_provider = TtsProvider.SUPERTONIC
+    saved = await site.boss.http.put(settings_url(site), json=HEARD_ONLY)
+    assert saved.status_code == 200 and speaks.items() <= saved.json().items()
 
 
 async def test_the_workspaces_rules_still_hold_for_who_listens(site):  # noqa: F811

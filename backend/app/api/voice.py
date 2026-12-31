@@ -43,6 +43,8 @@ class VoiceChoice(BaseModel):
 
 
 class VoiceSettingsOut(VoiceSettingsIn):
+    # This server speaks for every workspace: the speaking model above waits, unused.
+    local_speaker: bool
     choices: list[VoiceChoice]
 
 
@@ -56,7 +58,7 @@ def _speech_models(key: ProviderKey, capability: Capability) -> list[str]:
 
 
 @router.get("/settings")
-async def read_settings(access: AdminDep) -> VoiceSettingsOut:
+async def read_settings(access: AdminDep, services: ServicesDep) -> VoiceSettingsOut:
     chosen = await access.session.scalar(select(VoiceSettings)) or VoiceSettings()
     workspace = await current_workspace(access.session)
     choices = []
@@ -83,6 +85,7 @@ async def read_settings(access: AdminDep) -> VoiceSettingsOut:
         tts_model=chosen.tts_model,
         tts_voice=chosen.tts_voice,
         paid_tier_confirmed=bool(chosen.paid_tier_confirmed),
+        local_speaker=services.settings.local_speaker,
         choices=choices,
     )
 
@@ -105,7 +108,13 @@ async def _check(
 
 
 @router.put("/settings")
-async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSettingsOut:
+async def save_settings(
+    body: VoiceSettingsIn, access: AdminDep, services: ServicesDep
+) -> VoiceSettingsOut:
+    local = services.settings.local_speaker
+    if local:
+        # The page does not show who speaks then, so nothing about it may stop the admin.
+        body = body.model_copy(update={"tts_provider": None, "tts_model": None, "tts_voice": None})
     hearing = (body.stt_provider, body.stt_model)
     speaking = (body.tts_provider, body.tts_model)
     if any(any(half) and not all(half) for half in (hearing, speaking)):
@@ -135,16 +144,21 @@ async def save_settings(body: VoiceSettingsIn, access: AdminDep) -> VoiceSetting
         access.session.add(chosen)
     chosen.stt_provider = body.stt_provider.value if body.stt_provider else None
     chosen.stt_model = body.stt_model
-    chosen.tts_provider = body.tts_provider.value if body.tts_provider else None
-    chosen.tts_model = body.tts_model
-    chosen.tts_voice = body.tts_voice
-    chosen.paid_tier_confirmed = gemini
+    if local:
+        # What was saved about it stays as it was, for when it is used again.
+        kept = chosen.tts_provider == Provider.GEMINI.value and bool(chosen.paid_tier_confirmed)
+        chosen.paid_tier_confirmed = gemini or kept
+    else:
+        chosen.tts_provider = body.tts_provider.value if body.tts_provider else None
+        chosen.tts_model = body.tts_model
+        chosen.tts_voice = body.tts_voice
+        chosen.paid_tier_confirmed = gemini
     await access.session.flush()
     access.audit("voice_settings.saved", chosen.id)
     if gemini:
         access.audit("voice_settings.gemini_paid_tier_confirmed", chosen.id)
     await access.session.commit()
-    return await read_settings(access)
+    return await read_settings(access, services)
 
 
 # Sessions

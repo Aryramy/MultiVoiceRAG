@@ -168,6 +168,8 @@ export type VoiceChoice = {
 };
 
 export type VoiceSettings = {
+  /** The server reads answers aloud by itself, so there is no speaking model to choose. */
+  local_speaker: boolean;
   stt_provider: Provider | null;
   stt_model: string | null;
   tts_provider: Provider | null;
