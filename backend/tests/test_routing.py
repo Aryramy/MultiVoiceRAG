@@ -209,8 +209,23 @@ def test_without_a_name_a_question_on_a_whole_document_stays_with_the_last_answe
     # Everything is meant, or a particular fact.
     assert documents("Sum up everything.", after_menu, all_documents=True) == ()
     assert documents(asked, after_menu, route="chunk_search") == ()
-    # What the router names counts, and what does not exist is not replaced.
-    assert documents(asked, after_menu, ids=["d2"]) == (garden.id,)
+    # A spreadsheet nobody spoke of is read after the menu, and one that is meant at once.
+    for route in ("full_doc", "table_sql"):
+        reply = routed(asked, "", route, ["d2"])
+        plan = router.read(reply, "Any below 149?", after_menu, shown, "en")
+        assert (plan.documents, plan.otherwise) == ((menu.id,), (garden.id,))
+        assert plan.complete == asked
+        about = [Turn("Which services are there?", (garden.id,))]
+        assert router.read(reply, asked, about, shown, "en").documents == (garden.id,)
+        assert router.read(reply, asked, [], shown, "en").documents == (garden.id,)
+    for named in ("Which services cost less than 100?", "Anything on the garden list below 100?"):
+        reply = routed(named, "", "table_sql", ["d2"])
+        plan = router.read(reply, named, after_menu, shown, "en")
+        assert (plan.documents, plan.otherwise) == ((garden.id,), ())
+    # Any other document the router names counts, and what does not exist is not replaced.
+    assert documents("Which dishes cost less?", after_menu[:1], ids=["d1"]) == (menu.id,)
+    assert documents(asked, after_menu, ids=["d3"]) == (hours.id,)
+    assert documents(asked, after_menu, route="chunk_search", ids=["d2"]) == (garden.id,)
     assert documents(asked, after_menu, ids=["d9"]) == ()
     # Nothing was answered before, or from a document that is no longer there for this member.
     for turns in ([], [Turn(SOUP)], [*after_menu, Turn("Oyster soup?")]):

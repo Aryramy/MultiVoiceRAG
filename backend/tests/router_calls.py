@@ -2,11 +2,13 @@
 
 Not part of the app. Each run is paid and needs approval first:
 
-    python -m tests.router_calls <replies.json>
+    python -m tests.router_calls <replies.json> <provider>
 
 Only the invented questions, titles and column names below are sent, through the same provider
 gate, prompt and time limit as in the app. No document is read and no question is answered: it
-shows how often the right document is chosen, by the model alone and with the rule of D145.
+shows how often the right document is chosen, by the model alone and with the rules of D145 and
+D146. It opens the app's database for the saved key, so it needs the user's yes for that too, and
+stops when the workspace uses another provider. In a worktree, set VR_DATA_DIR to the app's folder.
 """
 
 import asyncio
@@ -29,7 +31,7 @@ from app.rag.language import detect
 from app.rag.models import build_answer_models
 from app.rag.router import Listed, Turn
 
-MAX_CALLS = 20
+MAX_CALLS = 10
 
 
 def _sheet(name: str, *columns: str) -> dict:
@@ -65,27 +67,16 @@ class Case:
 
 CASES = (
     Case("Any item below 149?", (SOUP,), MENU),
-    Case("Any item below 149", (SOUP,), MENU),
     Case("Which ones are under 100?", (SOUP,), MENU),
     Case("What is the cheapest?", (SOUP,), MENU),
-    Case("And the most expensive one?", (SOUP,), MENU),
     Case("How many items are there?", (SOUP,), MENU),
-    Case("List everything above 200", (HEDGE, SOUP), MENU),
     Case("هل يوجد صنف أقل من 149؟", (SOUP_AR,), MENU),
     Case("ما هو الأرخص؟", (SOUP_AR,), MENU),
-    Case("ما الأصناف التي يزيد سعرها عن 200؟", (SOUP_AR,), MENU),
     Case("Anything below 100?", (HEDGE,), GARDEN),
-    Case("What is the cheapest?", (SOUP, HEDGE), GARDEN),
-    Case("Sum it up", (LEAVE,), POLICY),
     # About something else than the last answer.
-    Case("Which garden services cost less than 100?", (SOUP,), GARDEN),
     Case("Which services cost less than 100?", (SOUP,), GARDEN),
-    Case("Sum up the leave policy", (SOUP,), POLICY),
     Case("Which dishes cost less than 150?", (HEDGE,), MENU),
     Case("Sum up all documents", (SOUP,), None),
-    Case("لخص جميع المستندات", (SOUP_AR,), None),
-    # Nothing was asked before.
-    Case("Which dishes cost less than 150?", (), MENU),
 )
 
 
@@ -93,17 +84,16 @@ def _judge(reply: str, case: Case, ruled: bool) -> str:
     """right, wrong, or open: all documents are read although one is meant."""
     shown = router.listed(SHELF, case.earlier)
     data = json.loads(reply[reply.find("{") : reply.rfind("}") + 1])
-    if not ruled:
-        data["all_documents"] = True
-    plan = router.read(
-        json.dumps(data), case.question, case.earlier, shown, detect(case.question), True
-    )
-    if not plan.documents:
+    documents = tuple(shown[key].id for key in data["target_doc_ids"] if key in shown)
+    if ruled:
+        plan = router.read(reply, case.question, case.earlier, shown, detect(case.question), True)
+        documents = plan.documents
+    if not documents:
         return "right" if case.about is None else "open"
-    return "right" if case.about and plan.documents == (case.about.id,) else "wrong"
+    return "right" if case.about and documents == (case.about.id,) else "wrong"
 
 
-async def run() -> dict:
+async def run(provider: str) -> dict:
     assert len(CASES) <= MAX_CALLS
     settings = Settings()
     if settings.hosted or settings.answer_backend is not AnswerBackend.PROVIDER:
@@ -117,6 +107,9 @@ async def run() -> dict:
         models = build_answer_models(settings, build_box(settings), client)
         model = await models.model(session, chosen)
         await session.commit()
+    if model.provider != provider:
+        await database.close()
+        raise SystemExit(f"The workspace answers with {model.provider}: nothing was sent")
     rows = []
     for case in CASES:
         row = {"question": case.question, "reply": "", "alone": "failed", "ruled": "failed"}
@@ -143,10 +136,10 @@ async def run() -> dict:
     }
 
 
-def main(file: Path) -> None:
+def main(file: Path, provider: str) -> None:
     if file.exists():
         raise SystemExit("The file exists: these calls were already made")
-    saved = asyncio.run(run())
+    saved = asyncio.run(run(provider))
     file.write_text(json.dumps(saved, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{saved['provider']} {saved['model']} {saved['prompt']}: {len(saved['rows'])} calls")
     for way in ("alone", "ruled"):
@@ -155,4 +148,4 @@ def main(file: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), sys.argv[2])

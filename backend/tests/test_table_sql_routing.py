@@ -27,7 +27,7 @@ from tests import tabular_set
 from tests.tabular_set import ORDERS_FILE, SERVICES, STOCK, WORKBOOK, workbook
 from tests.test_chat import HOURS, add_key, ask, choose, ready, site  # noqa: F401 (a fixture)
 from tests.test_document_lifecycle import process, upload
-from tests.test_routing import Routing
+from tests.test_routing import MENU, SOUP, Routing
 from tests.test_strict_local_only import (  # noqa: F401 (looked_up is a fixture)
     LOCAL,
     NO_CHECK,
@@ -324,6 +324,40 @@ async def test_a_question_sent_to_the_wrong_spreadsheet_is_answered_from_the_rig
     reply = await ask(site.boss, site, question)
     assert reply.refusal is None and "5 dollars" in reply.sentences[0]["text"]
     assert told[0] == {WORKBOOK} and len(told) == 2
+
+
+async def test_a_question_on_prices_is_not_drawn_away_by_a_price_column(site):  # noqa: F811
+    """As it happened twice, and in 2 of 10 calls of a real model (F068)."""
+    model = await with_tables(site, (MENU, "internal"))
+    scripted = model.stream
+
+    async def after_the_soup() -> str:
+        model.stream = scripted
+        model.ask(SOUP, "", titles=("doc-0.txt",), route="chunk_search")
+        model.pieces = ["The creamy mushroom soup costs 165 riyals [1]."]
+        return (await ask(site.boss, site, SOUP)).conversation
+
+    talk = await after_the_soup()
+    asked = "Is there any item below 149?"
+    model.ask(asked, BELOW_SQL)
+    model.pieces = ["No item costs less than 149 [1]."]
+    reply = await ask(site.boss, site, asked, talk)
+    assert reply.refusal is None and model.told == [] and len(model.requests) == 1
+    assert {s.title for s in model.given.request.sources} == {"doc-0.txt"}
+    # The menu does not hold it: the query is made after all, then everything is read.
+    for answers_at, calls in ((WORKBOOK, 2), (None, 3)):
+        talk = await after_the_soup()
+        model.ask(asked, BELOW_SQL)
+        told = []
+
+        async def stream(request, told=told, answers_at=answers_at):
+            told.append({s.title for s in request.sources})
+            yield ANSWER if told[-1] == {answers_at} else "NO_ANSWER"
+
+        model.stream = stream
+        reply = await ask(site.boss, site, asked, talk)
+        assert told[:2] == [{"doc-0.txt"}, {WORKBOOK}] and len(told) == calls
+        assert len(model.told) == 1 and (reply.refusal is None) == (calls == 2)
 
 
 async def test_a_long_file_read_as_text_is_never_called_complete(site):  # noqa: F811

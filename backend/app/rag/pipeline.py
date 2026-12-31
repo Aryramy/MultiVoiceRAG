@@ -270,6 +270,7 @@ class Pipeline:
             return
 
         yield Searched()
+        seen: set[uuid.UUID] = set()
         while True:
             sent, outcome, nothing = 0, "answered", False
             stream = self._judged(prepared) if prepared.judge else self._direct(prepared)
@@ -312,11 +313,14 @@ class Pipeline:
                     await self._record(asker, "check", None, prepared.judge.provider)
             if not nothing:
                 return
-            wider = await self._look_further(asker, allowed, question, language, plan, prepared)
+            seen |= prepared.read
+            wider = await self._look_further(
+                asker, allowed, question, language, plan, prepared, seen
+            )
             if wider is None:
                 yield self._refused("no_evidence", language)
                 return
-            prepared = wider
+            plan, prepared = wider
 
     # Steps
 
@@ -328,20 +332,26 @@ class Pipeline:
         language: str,
         plan: Plan,
         before: _Ready,
-    ) -> _Ready | None:
-        """The router chose these documents from their titles alone and may be wrong. When they do
-        not hold the answer, all documents are read before the member is told that it is not there
-        (D144). None: that was done, or gives nothing new."""
-        if not before.named:
-            return None
-        everywhere = replace(plan, documents=(), table=False)
-        found = await self._prepare(asker, allowed, question, language, everywhere)
-        ready = isinstance(found, _Ready)
-        if ready:
-            # Not when these are the only documents there are: the same question costs again.
-            ready = found.read != before.read
-        log.info("Looked further: %s again=%s", asker.workspace_id, ready)
-        return found if ready else None
+        seen: set[uuid.UUID],
+    ) -> tuple[Plan, _Ready] | None:
+        """The documents were chosen from their titles alone, and the choice may be wrong. When they
+        do not hold the answer, those that the router named instead are read, and then all, before
+        the member is told that it is not there (D144, D146). `seen`: the passages the model was
+        given already. None: there is nothing new to read."""
+        while True:
+            if plan.otherwise:
+                plan = replace(plan, documents=plan.otherwise, otherwise=())
+            elif before.named and plan.documents:
+                plan = replace(plan, documents=(), table=False)
+            else:
+                return None
+            table = await self._query(asker, allowed, question, plan) if plan.table else None
+            found = await self._prepare(asker, allowed, question, language, plan, table)
+            # Nothing new when these are the only documents: the same question costs again.
+            again = isinstance(found, _Ready) and (table is not None or not found.read <= seen)
+            log.info("Looked further: %s again=%s", asker.workspace_id, again)
+            if again:
+                return plan, found
 
     async def _allow(self, asker: Asker, language: str) -> "_Allowed | Refused":
         async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
