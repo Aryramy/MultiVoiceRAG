@@ -307,6 +307,25 @@ async def test_without_a_result_the_sheet_is_read_as_text(site):  # noqa: F811
         assert WHOLE[:60] in given.system, queries
 
 
+async def test_a_question_sent_to_the_wrong_spreadsheet_is_answered_from_the_right_file(
+    site,  # noqa: F811
+):
+    """As it happened: the price of a dish was looked for in a list of garden services (F067)."""
+    model = await with_tables(site, (HOURS, "internal"))
+    question = "How much is parking at the clinic?"
+    model.ask(question, '{"sql": "", "cannot_answer_reason": "no such column"}')
+    told = []
+
+    async def stream(request):
+        told.append({s.title for s in request.sources})
+        yield "Parking costs 5 dollars [1]." if "doc-0.txt" in told[-1] else "NO_ANSWER"
+
+    model.stream = stream
+    reply = await ask(site.boss, site, question)
+    assert reply.refusal is None and "5 dollars" in reply.sentences[0]["text"]
+    assert told[0] == {WORKBOOK} and len(told) == 2
+
+
 async def test_a_long_file_read_as_text_is_never_called_complete(site):  # noqa: F811
     await ready(site)
     rows = [("n", "name")] + [(n, "x") for n in range(1100)]

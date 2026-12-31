@@ -17,7 +17,8 @@ Order. `VR_VERIFICATION_MODE` decides about step 7 alone; no setting can skip an
 5. evidence check: no passage close enough means a refusal, before an answer is written. Not for a
    document given whole or queried: how close its passages are says nothing about a question on
    all of it;
-6. generation by the workspace's model, from the passages only;
+6. generation by the workspace's model, from the passages only. When it finds no answer in the
+   documents that step 3 named, steps 4 to 6 are done once more in all documents;
 7. strict mode only, the sentence check: citations by code, support by the judge the workspace
    chose. A written answer is checked whole, in one call. Of a spoken one the first sentence is
    checked by itself, so it can be said while the rest is written and checked;
@@ -37,7 +38,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from datetime import time as day_start
 
@@ -193,6 +194,12 @@ class _Ready:
     together: tuple[int, int]
     # The sentences an answer may have.
     most: int = MAX_SENTENCES
+    # Only documents that the router named were read.
+    named: bool = False
+
+    @property
+    def read(self) -> set[uuid.UUID]:
+        return {passage.chunk_id for passage in self.cited.values()}
 
 
 @dataclass(frozen=True)
@@ -246,61 +253,95 @@ class Pipeline:
             yield Fixed(kind, replies.GREETINGS[kind][language])
             return
 
-        prepared = await self._allow(asker, language)
-        if isinstance(prepared, _Allowed):
-            plan = await self._route(asker, prepared, question, earlier, language)
-            if plan.complete is not None:
-                question = plan.complete
-                yield Understood(question)
-            table = await self._query(asker, prepared, question, plan) if plan.table else None
-            prepared = await self._prepare(asker, prepared, question, language, plan, table)
+        allowed = await self._allow(asker, language)
+        if isinstance(allowed, Refused):
+            log.info("Refused: %s %s", asker.workspace_id, allowed.code)
+            yield allowed
+            return
+        plan = await self._route(asker, allowed, question, earlier, language)
+        if plan.complete is not None:
+            question = plan.complete
+            yield Understood(question)
+        table = await self._query(asker, allowed, question, plan) if plan.table else None
+        prepared = await self._prepare(asker, allowed, question, language, plan, table)
         if isinstance(prepared, Refused):
             log.info("Refused: %s %s", asker.workspace_id, prepared.code)
             yield prepared
             return
 
         yield Searched()
-        sent, outcome = 0, "answered"
-        stream = self._judged(prepared) if prepared.judge else self._direct(prepared)
-        try:
-            async for sentence, verdict in stream:
-                if verdict.code == NO_ANSWER:
-                    if not sent:
-                        outcome = "model_found_no_answer"
-                        yield self._refused("no_evidence", language)
-                    return
-                if not verdict.passed:
-                    outcome = verdict.code
-                    yield self._stopped(outcome, language, sent)
-                    return
-                sent += 1
-                yield SentenceOut(sentence, tuple(prepared.cited[n] for n in verdict.cited))
-                if sent >= prepared.most:
-                    return
-            if not sent:
-                outcome = "empty_answer"
-                yield self._refused("answer_unconfirmed", language)
-        except ProviderError as error:
-            outcome = error.code
-            if sent and prepared.judge is None:
-                yield Stopped(error.code, replies.CUT_OFF[language])
-            else:
-                yield self._stopped(error.code, language, sent, provider=True)
-        finally:
-            await stream.aclose()
-            elapsed = int((time.monotonic() - started) * 1000)
-            log.info(
-                "Answer: %s sentences=%d outcome=%s ms=%d",
-                asker.workspace_id,
-                sent,
-                outcome,
-                elapsed,
-            )
-            await self._record(asker, "answer", elapsed, prepared.model.provider)
-            if prepared.judge:
-                await self._record(asker, "check", None, prepared.judge.provider)
+        while True:
+            sent, outcome, nothing = 0, "answered", False
+            stream = self._judged(prepared) if prepared.judge else self._direct(prepared)
+            try:
+                async for sentence, verdict in stream:
+                    if verdict.code == NO_ANSWER:
+                        if sent:
+                            return
+                        outcome, nothing = "model_found_no_answer", True
+                        break
+                    if not verdict.passed:
+                        outcome = verdict.code
+                        yield self._stopped(outcome, language, sent)
+                        return
+                    sent += 1
+                    yield SentenceOut(sentence, tuple(prepared.cited[n] for n in verdict.cited))
+                    if sent >= prepared.most:
+                        return
+                if not sent and not nothing:
+                    outcome = "empty_answer"
+                    yield self._refused("answer_unconfirmed", language)
+            except ProviderError as error:
+                outcome = error.code
+                if sent and prepared.judge is None:
+                    yield Stopped(error.code, replies.CUT_OFF[language])
+                else:
+                    yield self._stopped(error.code, language, sent, provider=True)
+            finally:
+                await stream.aclose()
+                elapsed = int((time.monotonic() - started) * 1000)
+                log.info(
+                    "Answer: %s sentences=%d outcome=%s ms=%d",
+                    asker.workspace_id,
+                    sent,
+                    outcome,
+                    elapsed,
+                )
+                await self._record(asker, "answer", elapsed, prepared.model.provider)
+                if prepared.judge:
+                    await self._record(asker, "check", None, prepared.judge.provider)
+            if not nothing:
+                return
+            wider = await self._look_further(asker, allowed, question, language, plan, prepared)
+            if wider is None:
+                yield self._refused("no_evidence", language)
+                return
+            prepared = wider
 
     # Steps
+
+    async def _look_further(
+        self,
+        asker: Asker,
+        allowed: _Allowed,
+        question: str,
+        language: str,
+        plan: Plan,
+        before: _Ready,
+    ) -> _Ready | None:
+        """The router chose these documents from their titles alone and may be wrong. When they do
+        not hold the answer, all documents are read before the member is told that it is not there
+        (D144). None: that was done, or gives nothing new."""
+        if not before.named:
+            return None
+        everywhere = replace(plan, documents=(), table=False)
+        found = await self._prepare(asker, allowed, question, language, everywhere)
+        ready = isinstance(found, _Ready)
+        if ready:
+            # Not when these are the only documents there are: the same question costs again.
+            ready = found.read != before.read
+        log.info("Looked further: %s again=%s", asker.workspace_id, ready)
+        return found if ready else None
 
     async def _allow(self, asker: Asker, language: str) -> "_Allowed | Refused":
         async with self.database.session(Scope(asker.workspace_id, asker.user_id)) as session:
@@ -546,7 +587,9 @@ class Pipeline:
             tuple(sources),
             MAX_LIST_OUTPUT_TOKENS if long else MAX_OUTPUT_TOKENS,
         )
-        return _Ready(model, request, cited, judge, TOGETHER.get(asker.source, WHOLE), most)
+        named = {document_id for document_id, _ in passages} <= set(plan.documents)
+        together = TOGETHER.get(asker.source, WHOLE)
+        return _Ready(model, request, cited, judge, together, most, named)
 
     async def _table_passages(
         self, session: AsyncSession, asker: Asker, table: _Table

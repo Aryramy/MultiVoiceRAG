@@ -5,7 +5,7 @@ Rewrite this file at the end of each session. Keep it under 80 lines.
 ## Current state
 - **Last updated:** 2026-12-31
 - **Supertonic 3 as an optional local speaking model is on the branch `feat/supertonic-tts`, not pushed (D141, F065).** Off by default; `VR_TTS_PROVIDER=supertonic` offers it as "Built-in voice" in each workspace's voice settings, beside the providers, for local instances only. A saved provider keeps speaking until the admin changes it. No migration, no change to the voice worker
-- **Answers keep digits, and sources are listed once for each page: branch `answer-figures-and-sources`, on top of `feat/supertonic-tts`, not pushed (D143, F066).** Prompt `answer-10`
+- **Answers keep digits, and sources are listed once for each page: branch `answer-figures-and-sources`, on top of `feat/supertonic-tts`, not pushed (D143, D144).** Prompt `answer-10`; a wrong choice of the router no longer ends in a refusal. **Open: a follow-up question without a subject can get wrong items (F067)**
 - Three fixes after the user's test with OpenAI and OpenRouter (F060, F061) are merged: pull request 35, `main` is `d4559ad`:
   - each speaking model offers and accepts only its own voices; where the provider publishes none, the name is optional (D137)
   - the answer model is told "there are more" only of a list the app cut (D138, prompt `answer-8`)
@@ -32,12 +32,11 @@ In `ARCHITECTURE.md`, section 9. In short, with `gemini-3.8-flash` (low) as the 
 | Time to the first spoken answer | typical 9.8 s, 17.4 s at 95%, accepted (D130) |
 
 ## Not tested
-- Prompt `answer-10` with a real model (D143)
+- The second look before a refusal with a real model (D144)
 - Supertonic with more than one voice session at a time (F065). The user heard it in the app and found it good
 - With a real provider: the new error messages, a list that was cut, a model without published voices. Why OpenRouter refused to speak at first is not known (F061)
 - Excel and CSV beyond four live questions on an invented workbook (F058): how often the query is right, questions on a CSV file, a mended query, more than 100 matches, voice. Real workbooks from Excel or LibreOffice (the tests make theirs with `openpyxl`). A large file on the laptop: 240 CSV rows took 104 s to become searchable
 - The router beyond six live questions: how often it is not used or chooses wrongly, long documents, voice
-- Why one list came out incomplete (F053)
 - Standard mode beyond its tests and one live question: how often it is wrong, planted instructions, Arabic, real voice and its delay
 - The cause of the answer that stopped after one sentence (F052): it did not repeat
 - English voice beyond the user's own few questions: other speakers and accents

@@ -13,7 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import select, update
 
-from app.adapters.embeddings import current_space
+from app.adapters.embeddings import ModelNotInstalled, current_space
 from app.core.config import Settings, VerificationMode
 from app.core.safe_http import SafeClient
 from app.db.models import Document, Page, Role, Visibility
@@ -261,6 +261,58 @@ async def test_a_search_starts_in_the_document_the_question_is_about(site, monke
     assert system_text("en") == model.requests[-1].system
 
 
+class Looking(Routing):
+    """Answers from the menu, and finds nothing in any other document."""
+
+    async def stream(self, request):
+        self.pieces = ["The creamy mushroom soup costs 165 riyals [1]."]
+        if "mushroom soup is made fresh" not in "".join(s.text for s in request.sources):
+            self.pieces = ["NO_ANSWER"]
+        async for piece in super().stream(request):
+            yield piece
+
+
+@pytest.mark.parametrize("route", ["full_doc", "chunk_search"])
+async def test_a_wrong_choice_of_the_router_does_not_hide_the_answer(site, route):  # noqa: F811
+    prices = "Garden services price list.\n\nHow much is each service? Hedge trimming costs 95."
+    await with_menu(site, (prices, "internal"))
+    model = site.services.pipeline.answers = Looking()
+    model.will(SOUP, route, ["doc-1.txt"])
+    reply = await ask(site.boss, site, SOUP)
+    assert reply.refusal is None and [s["text"] for s in reply.sentences] == [
+        "The creamy mushroom soup costs 165 riyals [1]."
+    ]
+    assert "doc-0.txt" in {s.title for s in model.requests[-1].sources}
+    if route == "full_doc":
+        assert [{s.title for s in r.sources} == {"doc-1.txt"} for r in model.requests] == [
+            True,
+            False,
+        ]
+
+
+async def test_what_no_document_holds_is_refused_after_one_more_look(site):  # noqa: F811
+    model = await with_menu(site, (HOURS, "internal"))
+    model.pieces = ["NO_ANSWER"]
+    question = "How much is the oyster soup?"
+    # Named one, then all. All at once: there is nothing more to read.
+    for titles, calls in ((["doc-1.txt"], 2), ([], 1), (["doc-0.txt", "doc-1.txt"], 1)):
+        model.requests.clear()
+        model.will(question, titles=titles)
+        reply = await ask(site.boss, site, question)
+        assert reply.refusal == "no_evidence" and reply.sentences == []
+        assert len(model.requests) == calls, titles
+
+
+async def test_looking_further_never_shows_a_hidden_document(site):  # noqa: F811
+    await with_menu(site, (HOURS, "internal"), visibility="admin_only")
+    model = site.services.pipeline.answers = Looking()
+    staff = await site.world.join(site.boss, site.workspace_id, "staff")
+    model.will(SOUP, titles=["doc-1.txt"])
+    reply = await ask(staff, site, SOUP)
+    assert reply.refusal == "no_evidence"
+    assert {s.title for r in model.requests for s in r.sources} == {"doc-1.txt"}
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -283,6 +335,28 @@ async def test_without_a_usable_reply_the_search_is_as_it_was(site, monkeypatch,
     assert answer.refusal is None and "understood" not in answer.kinds
     assert model.answered == [question] and len(model.asked) == 1
     assert searches == [(evidence.SEARCH_LIMIT, 0)]
+
+
+async def test_the_search_model_is_loaded_at_the_start_and_may_be_missing(caplog):
+    from app.main import _warm
+
+    class Search:
+        def __init__(self, error=None) -> None:
+            self.error, self.asked = error, 0
+
+        async def embed_queries(self, texts):
+            self.asked += 1
+            if self.error:
+                raise self.error
+            return [[1.0]]
+
+    caplog.set_level(logging.INFO)
+    works, missing = Search(), Search(ModelNotInstalled("a/model"))
+    await _warm(works)
+    await _warm(missing)
+    said = [r.getMessage() for r in caplog.records if r.name == "app.main"]
+    assert works.asked == missing.asked == 1
+    assert said[0].startswith("Search model ready") and said[1].endswith("ModelNotInstalled")
 
 
 # When a document is complete
